@@ -551,6 +551,7 @@ CREATE TABLE secrets (
     updated_at          TIMESTAMPTZ     NOT NULL DEFAULT now(),
     deleted_at          TIMESTAMPTZ,                    -- set when trashed
     expiry_warned_at    TIMESTAMPTZ,                    -- 000028: the 7-day warning's claim; cleared when expires_at changes
+    origin_id           UUID,                           -- 000058: the secret a copy was first made from (ADR-088); no FK, so it outlives it
 
     CONSTRAINT secrets_label_length_chk CHECK (char_length(btrim(label)) BETWEEN 1 AND 128),
     CONSTRAINT secrets_description_length_chk CHECK (char_length(description) <= 1000),

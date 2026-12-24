@@ -52,6 +52,10 @@ const (
 	// days" warning (Slice 5.3); AuditSecretExpiryExtended an extend action.
 	AuditSecretExpiryWarned   = "secret.expiry_warned"
 	AuditSecretExpiryExtended = "secret.expiry_extended"
+	// AuditSecretMoved: into another vault. AuditSecretCopied: its values
+	// went into a new secret, which is on record as created (ADR-088).
+	AuditSecretMoved  = "secret.moved"
+	AuditSecretCopied = "secret.copied"
 	// AuditSecretMarkedChanged: someone took it off the list of what a person
 	// knows (ADR-087), without a new value.
 	AuditSecretMarkedChanged = "secret.marked_changed"
@@ -83,7 +87,7 @@ const systemActor = "system"
 
 // AuditActions lists every action, for the viewer's filter.
 var AuditActions = []string{
-	AuditSecretCreated, AuditSecretUpdated, AuditSecretViewed, AuditSecretDeleted, AuditSecretRestored, AuditSecretExpired, AuditSecretPurged, AuditSecretExpiryWarned, AuditSecretExpiryExtended, AuditSecretMarkedChanged,
+	AuditSecretCreated, AuditSecretUpdated, AuditSecretViewed, AuditSecretDeleted, AuditSecretRestored, AuditSecretExpired, AuditSecretPurged, AuditSecretExpiryWarned, AuditSecretExpiryExtended, AuditSecretMarkedChanged, AuditSecretMoved, AuditSecretCopied,
 	AuditSecretVersionViewed, AuditSecretVersionsCompared, AuditSecretVersionRestored, AuditSecretVersionLabeled,
 	AuditVaultCreated, AuditVaultUpdated, AuditVaultDeleted, AuditVaultRestored, AuditVaultPurged, AuditVaultExported, AuditVaultExportBuilt, AuditVaultImported, AuditVaultAccessGranted, AuditVaultAccessChanged,
 	AuditVaultAccessRevoked, AuditVaultAccessExpired, AuditVaultAccessExported,

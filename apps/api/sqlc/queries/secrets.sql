@@ -5,12 +5,13 @@
 -- name: CreateSecret :one
 INSERT INTO secrets (id, vault_id, workspace_id, type, label, description, tags,
                      environment_tag, current_version_id, expires_at, created_by,
-                     expiry_warned_at)
+                     expiry_warned_at, origin_id)
 VALUES (@id, @vault_id, @workspace_id, @type, @label, @description, @tags::text[],
         @environment_tag, @current_version_id, sqlc.narg(expires_at), @created_by,
         -- An expiry set less than 7 days away is warned of at once: whoever set
         -- it knows, and nobody is emailed straight away (Slice 5.3).
-        CASE WHEN sqlc.narg(expires_at)::timestamptz < now() + interval '7 days' THEN now() END)
+        CASE WHEN sqlc.narg(expires_at)::timestamptz < now() + interval '7 days' THEN now() END,
+        sqlc.narg(origin_id))
 RETURNING *;
 
 -- name: CreateSecretVersion :one
@@ -309,6 +310,32 @@ WITH trashed AS (
 )
 SELECT (SELECT count(*) FROM trashed)::bigint AS trashed,
        (SELECT count(*) FROM revoked)::bigint AS revoked_links;
+
+-- name: MoveSecret :one
+-- Into another vault of the workspace (tenancy_fixed refuses any other). Its
+-- share links are revoked: they were made for those who could open the first
+-- vault. moved is 0 when there was no such untrashed secret.
+WITH moved AS (
+    UPDATE secrets AS sec
+    SET vault_id = @to_vault_id, updated_at = now()
+    WHERE sec.id = @id
+      AND sec.vault_id = @vault_id
+      AND sec.workspace_id = @workspace_id
+      AND sec.deleted_at IS NULL
+    RETURNING sec.id AS secret_id
+), revoked AS (
+    UPDATE share_links AS l
+    SET revoked_at = now()
+    WHERE l.secret_id IN (SELECT m.secret_id FROM moved AS m)
+      AND l.revoked_at IS NULL
+    RETURNING l.id
+)
+SELECT (SELECT count(*) FROM moved)::bigint AS moved,
+       (SELECT count(*) FROM revoked)::bigint AS revoked_links;
+
+-- name: GetSecretVault :one
+-- Which vault a secret is in now, for a link from before it was moved.
+SELECT vault_id FROM secrets WHERE id = @id AND workspace_id = @workspace_id;
 
 -- name: RestoreSecret :execrows
 -- Out of the trash: active, or expired if its date passed meanwhile.

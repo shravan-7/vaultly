@@ -108,6 +108,22 @@ type ExtendSecretRequest struct {
 	Days int `json:"days" validate:"required,oneof=30 90 365"`
 }
 
+// BulkSecretsRequest is the POST .../secrets/bulk body: one change to several
+// secrets of a vault.
+type BulkSecretsRequest struct {
+	Action     string   `json:"action" validate:"required,oneof=move copy trash restore tag extend"`
+	SecretIDs  []string `json:"secretIds" validate:"required,min=1,max=100,dive,uuid"`
+	ToVaultID  string   `json:"toVaultId" validate:"required_if=Action move,required_if=Action copy,omitempty,uuid"`
+	AddTags    []string `json:"addTags" validate:"max=20"`
+	RemoveTags []string `json:"removeTags" validate:"max=20"`
+	Days       int      `json:"days"`
+}
+
+// BulkSecretsResponse names the secrets changed; for a copy, the new ones.
+type BulkSecretsResponse struct {
+	SecretIDs []string `json:"secretIds"`
+}
+
 // ExpiringSecretResponse is a secret about to expire, for the dashboard.
 type ExpiringSecretResponse struct {
 	ID        string `json:"id"`

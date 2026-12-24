@@ -140,13 +140,14 @@ const createSecret = `-- name: CreateSecret :one
 
 INSERT INTO secrets (id, vault_id, workspace_id, type, label, description, tags,
                      environment_tag, current_version_id, expires_at, created_by,
-                     expiry_warned_at)
+                     expiry_warned_at, origin_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7::text[],
         $8, $9, $10, $11,
         -- An expiry set less than 7 days away is warned of at once: whoever set
         -- it knows, and nobody is emailed straight away (Slice 5.3).
-        CASE WHEN $10::timestamptz < now() + interval '7 days' THEN now() END)
-RETURNING id, vault_id, workspace_id, type, label, description, tags, environment_tag, current_version_id, expires_at, status, created_by, created_at, updated_at, deleted_at, expiry_warned_at
+        CASE WHEN $10::timestamptz < now() + interval '7 days' THEN now() END,
+        $12)
+RETURNING id, vault_id, workspace_id, type, label, description, tags, environment_tag, current_version_id, expires_at, status, created_by, created_at, updated_at, deleted_at, expiry_warned_at, origin_id
 `
 
 type CreateSecretParams struct {
@@ -161,6 +162,7 @@ type CreateSecretParams struct {
 	CurrentVersionID pgtype.UUID        `json:"current_version_id"`
 	ExpiresAt        pgtype.Timestamptz `json:"expires_at"`
 	CreatedBy        pgtype.UUID        `json:"created_by"`
+	OriginID         pgtype.UUID        `json:"origin_id"`
 }
 
 // Secret queries (Slice 1.4). Every query is scoped by vault_id AND
@@ -179,6 +181,7 @@ func (q *Queries) CreateSecret(ctx context.Context, arg CreateSecretParams) (Sec
 		arg.CurrentVersionID,
 		arg.ExpiresAt,
 		arg.CreatedBy,
+		arg.OriginID,
 	)
 	var i Secret
 	err := row.Scan(
@@ -198,6 +201,7 @@ func (q *Queries) CreateSecret(ctx context.Context, arg CreateSecretParams) (Sec
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.ExpiryWarnedAt,
+		&i.OriginID,
 	)
 	return i, err
 }
@@ -328,7 +332,7 @@ func (q *Queries) GetCurrentSecretVersion(ctx context.Context, arg GetCurrentSec
 }
 
 const getSecret = `-- name: GetSecret :one
-SELECT s.id, s.vault_id, s.workspace_id, s.type, s.label, s.description, s.tags, s.environment_tag, s.current_version_id, s.expires_at, s.status, s.created_by, s.created_at, s.updated_at, s.deleted_at, s.expiry_warned_at, cv.version_number AS current_version_number
+SELECT s.id, s.vault_id, s.workspace_id, s.type, s.label, s.description, s.tags, s.environment_tag, s.current_version_id, s.expires_at, s.status, s.created_by, s.created_at, s.updated_at, s.deleted_at, s.expiry_warned_at, s.origin_id, cv.version_number AS current_version_number
 FROM secrets s
 LEFT JOIN secret_versions cv ON cv.id = s.current_version_id
 WHERE s.id = $1
@@ -359,6 +363,7 @@ type GetSecretRow struct {
 	UpdatedAt            pgtype.Timestamptz `json:"updated_at"`
 	DeletedAt            pgtype.Timestamptz `json:"deleted_at"`
 	ExpiryWarnedAt       pgtype.Timestamptz `json:"expiry_warned_at"`
+	OriginID             pgtype.UUID        `json:"origin_id"`
 	CurrentVersionNumber pgtype.Int4        `json:"current_version_number"`
 }
 
@@ -383,9 +388,27 @@ func (q *Queries) GetSecret(ctx context.Context, arg GetSecretParams) (GetSecret
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.ExpiryWarnedAt,
+		&i.OriginID,
 		&i.CurrentVersionNumber,
 	)
 	return i, err
+}
+
+const getSecretVault = `-- name: GetSecretVault :one
+SELECT vault_id FROM secrets WHERE id = $1 AND workspace_id = $2
+`
+
+type GetSecretVaultParams struct {
+	ID          pgtype.UUID `json:"id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+}
+
+// Which vault a secret is in now, for a link from before it was moved.
+func (q *Queries) GetSecretVault(ctx context.Context, arg GetSecretVaultParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, getSecretVault, arg.ID, arg.WorkspaceID)
+	var vault_id pgtype.UUID
+	err := row.Scan(&vault_id)
+	return vault_id, err
 }
 
 const getSecretVersion = `-- name: GetSecretVersion :one
@@ -713,7 +736,7 @@ func (q *Queries) ListSecretVersions(ctx context.Context, arg ListSecretVersions
 }
 
 const listSecrets = `-- name: ListSecrets :many
-SELECT s.id, s.vault_id, s.workspace_id, s.type, s.label, s.description, s.tags, s.environment_tag, s.current_version_id, s.expires_at, s.status, s.created_by, s.created_at, s.updated_at, s.deleted_at, s.expiry_warned_at, cv.version_number AS current_version_number, r.rank AS search_rank,
+SELECT s.id, s.vault_id, s.workspace_id, s.type, s.label, s.description, s.tags, s.environment_tag, s.current_version_id, s.expires_at, s.status, s.created_by, s.created_at, s.updated_at, s.deleted_at, s.expiry_warned_at, s.origin_id, cv.version_number AS current_version_number, r.rank AS search_rank,
        count(*) OVER () AS total_count
 FROM secrets s
 LEFT JOIN secret_versions cv ON cv.id = s.current_version_id
@@ -803,6 +826,7 @@ type ListSecretsRow struct {
 	UpdatedAt            pgtype.Timestamptz `json:"updated_at"`
 	DeletedAt            pgtype.Timestamptz `json:"deleted_at"`
 	ExpiryWarnedAt       pgtype.Timestamptz `json:"expiry_warned_at"`
+	OriginID             pgtype.UUID        `json:"origin_id"`
 	CurrentVersionNumber pgtype.Int4        `json:"current_version_number"`
 	SearchRank           int32              `json:"search_rank"`
 	TotalCount           int64              `json:"total_count"`
@@ -856,6 +880,7 @@ func (q *Queries) ListSecrets(ctx context.Context, arg ListSecretsParams) ([]Lis
 			&i.UpdatedAt,
 			&i.DeletedAt,
 			&i.ExpiryWarnedAt,
+			&i.OriginID,
 			&i.CurrentVersionNumber,
 			&i.SearchRank,
 			&i.TotalCount,
@@ -954,6 +979,53 @@ func (q *Queries) LockSecretForUpdate(ctx context.Context, arg LockSecretForUpda
 	return i, err
 }
 
+const moveSecret = `-- name: MoveSecret :one
+WITH moved AS (
+    UPDATE secrets AS sec
+    SET vault_id = $1, updated_at = now()
+    WHERE sec.id = $2
+      AND sec.vault_id = $3
+      AND sec.workspace_id = $4
+      AND sec.deleted_at IS NULL
+    RETURNING sec.id AS secret_id
+), revoked AS (
+    UPDATE share_links AS l
+    SET revoked_at = now()
+    WHERE l.secret_id IN (SELECT m.secret_id FROM moved AS m)
+      AND l.revoked_at IS NULL
+    RETURNING l.id
+)
+SELECT (SELECT count(*) FROM moved)::bigint AS moved,
+       (SELECT count(*) FROM revoked)::bigint AS revoked_links
+`
+
+type MoveSecretParams struct {
+	ToVaultID   pgtype.UUID `json:"to_vault_id"`
+	ID          pgtype.UUID `json:"id"`
+	VaultID     pgtype.UUID `json:"vault_id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+}
+
+type MoveSecretRow struct {
+	Moved        int64 `json:"moved"`
+	RevokedLinks int64 `json:"revoked_links"`
+}
+
+// Into another vault of the workspace (tenancy_fixed refuses any other). Its
+// share links are revoked: they were made for those who could open the first
+// vault. moved is 0 when there was no such untrashed secret.
+func (q *Queries) MoveSecret(ctx context.Context, arg MoveSecretParams) (MoveSecretRow, error) {
+	row := q.db.QueryRow(ctx, moveSecret,
+		arg.ToVaultID,
+		arg.ID,
+		arg.VaultID,
+		arg.WorkspaceID,
+	)
+	var i MoveSecretRow
+	err := row.Scan(&i.Moved, &i.RevokedLinks)
+	return i, err
+}
+
 const restoreSecret = `-- name: RestoreSecret :execrows
 UPDATE secrets
 SET status = CASE WHEN expires_at IS NOT NULL AND expires_at <= now()
@@ -982,7 +1054,7 @@ func (q *Queries) RestoreSecret(ctx context.Context, arg RestoreSecretParams) (i
 }
 
 const searchWorkspaceSecrets = `-- name: SearchWorkspaceSecrets :many
-SELECT s.id, s.vault_id, s.workspace_id, s.type, s.label, s.description, s.tags, s.environment_tag, s.current_version_id, s.expires_at, s.status, s.created_by, s.created_at, s.updated_at, s.deleted_at, s.expiry_warned_at, cv.version_number AS current_version_number, r.rank AS search_rank,
+SELECT s.id, s.vault_id, s.workspace_id, s.type, s.label, s.description, s.tags, s.environment_tag, s.current_version_id, s.expires_at, s.status, s.created_by, s.created_at, s.updated_at, s.deleted_at, s.expiry_warned_at, s.origin_id, cv.version_number AS current_version_number, r.rank AS search_rank,
        v.name AS vault_name
 FROM secrets s
 JOIN vaults v ON v.id = s.vault_id AND v.deleted_at IS NULL
@@ -1075,6 +1147,7 @@ type SearchWorkspaceSecretsRow struct {
 	UpdatedAt            pgtype.Timestamptz `json:"updated_at"`
 	DeletedAt            pgtype.Timestamptz `json:"deleted_at"`
 	ExpiryWarnedAt       pgtype.Timestamptz `json:"expiry_warned_at"`
+	OriginID             pgtype.UUID        `json:"origin_id"`
 	CurrentVersionNumber pgtype.Int4        `json:"current_version_number"`
 	SearchRank           int32              `json:"search_rank"`
 	VaultName            string             `json:"vault_name"`
@@ -1127,6 +1200,7 @@ func (q *Queries) SearchWorkspaceSecrets(ctx context.Context, arg SearchWorkspac
 			&i.UpdatedAt,
 			&i.DeletedAt,
 			&i.ExpiryWarnedAt,
+			&i.OriginID,
 			&i.CurrentVersionNumber,
 			&i.SearchRank,
 			&i.VaultName,

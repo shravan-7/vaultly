@@ -2142,6 +2142,44 @@ Takes a trashed secret out of the trash: `active`, or `expired` if its
 
 ---
 
+### POST /vaults/:vault_id/secrets/bulk
+
+One change to several secrets of a vault: all of them or, when one can't be
+changed, none (ADR-088).
+
+**Request:** `{ "action": "move", "secretIds": ["uuid"], "toVaultId": "uuid" }`,
+with 1 to 100 secrets.
+
+| `action`           | Also takes                          | Permission here  | What it does                                                                 |
+| ------------------ | ----------------------------------- | ---------------- | ---------------------------------------------------------------------------- |
+| `move`             | `toVaultId`                         | `trash_secrets`  | Into the other vault with its history. Ends its share links                  |
+| `copy`             | `toVaultId` (may be the same vault) | `reveal_secrets` | A new secret with the current values, tags and expiry. The history stays     |
+| `trash`, `restore` |                                     | `trash_secrets`  | As for one secret                                                            |
+| `tag`              | `addTags`, `removeTags`             | `edit_secrets`   | Adds and removes tags                                                        |
+| `extend`           | `days` (30, 90 or 365)              | `edit_secrets`   | As for one secret                                                            |
+
+`move` and `copy` also need `edit_secrets` in the other vault. Each secret gets
+its own audit event: `secret.moved` (metadata `fromVaultId`), `secret.copied`
+(`toVaultId`, `copyId`) with `secret.created` for the copy, or the action's usual
+one.
+
+**Response `200`:** `{ "data": { "secretIds": ["uuid"] } }`: the secrets changed;
+for a copy, the new ones.
+
+**Errors:** `validation_error` (the message names the secret), `not_found` (one
+isn't in the vault any more), `vault_access_denied`
+
+---
+
+### GET /secrets/:id
+
+**Role:** any member · **Header:** `X-Workspace-ID`
+
+A secret's metadata in whichever vault it's in now, for a link from before it was
+moved. **Errors:** `not_found` (also when it's in a vault you can't open)
+
+---
+
 ### POST /vaults/:vault_id/secrets/:id/extend
 
 **Role:** owner, admin, member (`edit_secrets`, ADR-042)

@@ -80,6 +80,14 @@ export function describeEntry(e: AuditEntry): string {
       const changed = list("changed");
       return str("from") ? `renamed from “${str("from")}”` : changed.join(", ");
     }
+    case "secret.moved": {
+      const revoked = num("revokedShareLinks");
+      return revoked
+        ? `from another vault · ${revoked} share link${revoked === 1 ? "" : "s"} revoked`
+        : "from another vault";
+    }
+    case "secret.copied":
+      return `v${num("version")} copied to a new secret`;
     case "secret.marked_changed":
       return `off the list of what ${str("email") ?? "someone"} knows`;
     case "vault.export_built": {

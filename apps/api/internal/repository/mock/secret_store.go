@@ -428,3 +428,27 @@ func (s *SecretStore) StoredStatus(id uuid.UUID) service.SecretStatus {
 	defer s.mu.Unlock()
 	return s.secrets[id].Status
 }
+
+// Move puts a live secret in another vault. The mock keeps no share links.
+func (s *SecretStore) Move(_ context.Context, ref service.SecretRef, to uuid.UUID) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sec, ok := s.find(ref.WorkspaceID, ref.VaultID, ref.SecretID)
+	if !ok || s.isTrashed(ref.SecretID) {
+		return 0, service.ErrSecretNotFound
+	}
+	sec.VaultID = to
+	return 0, nil
+}
+
+// VaultOf returns the vault a secret is in.
+func (s *SecretStore) VaultOf(_ context.Context, workspaceID, secretID uuid.UUID) (uuid.UUID, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, sec := range s.secrets {
+		if sec.ID == secretID && sec.WorkspaceID == workspaceID {
+			return sec.VaultID, nil
+		}
+	}
+	return uuid.Nil, service.ErrSecretNotFound
+}

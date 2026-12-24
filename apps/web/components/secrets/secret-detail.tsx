@@ -3,7 +3,17 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Eye, EyeOff, KeyRound, Pencil, RotateCcw, Share2, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Eye,
+  EyeOff,
+  FolderInput,
+  KeyRound,
+  Pencil,
+  RotateCcw,
+  Share2,
+  Trash2,
+} from "lucide-react";
 import {
   ConfirmDialog,
   EmptyState,
@@ -18,7 +28,13 @@ import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useTrashDays } from "@/lib/instance";
-import { useRestoreSecret, useRevealSecret, useSecret, useTrashSecret } from "@/lib/secrets/hooks";
+import {
+  useFindSecret,
+  useRestoreSecret,
+  useRevealSecret,
+  useSecret,
+  useTrashSecret,
+} from "@/lib/secrets/hooks";
 import { secretTypeSpec } from "@/lib/secrets/types";
 import { useShareLinksEnabled } from "@/lib/shares/hooks";
 import { useCan } from "@/lib/workspace/permissions";
@@ -27,6 +43,7 @@ import { EnvBadge, StatusBadge, TagChip } from "./badges";
 import { ExtendSecretDialog } from "./extend-secret-dialog";
 import { HiddenValues } from "./hidden-values";
 import { OpenedSheet, type OpenedValues } from "./opened-sheet";
+import { PlaceSecretsDialog } from "./place-secrets-dialog";
 import { ShareDialog } from "@/components/shares/share-dialog";
 import { ShareLinkList } from "@/components/shares/share-link-list";
 import { VersionHistory } from "./version-history";
@@ -62,6 +79,14 @@ function SecretBody({ vault, secretId }: { vault: Vault; secretId: string }) {
     error,
     refetch,
   } = useSecret(vault.id, secretId);
+  const router = useRouter();
+  // It may have been moved since this address was saved.
+  const missing = isError && getErrorCode(error) === "not_found";
+  const moved = useFindSecret(secretId, missing);
+  const movedTo = moved.data && moved.data.vaultId !== vault.id ? moved.data.vaultId : null;
+  useEffect(() => {
+    if (missing && movedTo) router.replace(`/vaults/${movedTo}/secrets/${secretId}`);
+  }, [missing, movedTo, router, secretId]);
   // The tab names the secret once it loads; until then the route's own
   // title ("Secret | Vaultly") stands.
   useDocumentTitle(secret?.label);
@@ -76,7 +101,7 @@ function SecretBody({ vault, secretId }: { vault: Vault; secretId: string }) {
     </Link>
   );
 
-  if (isPending) {
+  if (isPending || (missing && (moved.isPending || movedTo))) {
     return (
       <>
         {back}
@@ -84,14 +109,14 @@ function SecretBody({ vault, secretId }: { vault: Vault; secretId: string }) {
       </>
     );
   }
-  if (isError && getErrorCode(error) === "not_found") {
+  if (missing) {
     return (
       <>
         {back}
         <EmptyState
           icon={KeyRound}
           title="Secret not found"
-          description="It isn't in this vault. It may have been moved or the link is wrong."
+          description="It isn't in this vault. It may be in one you can't open, or the link is wrong."
         />
       </>
     );
@@ -125,6 +150,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
   const [sharing, setSharing] = useState(false);
   const sharingOn = useShareLinksEnabled();
   const [extending, setExtending] = useState(false);
+  const [placing, setPlacing] = useState(false);
   const trashed = secret.status === "trashed";
   const trashDays = useTrashDays();
   // A new version or a restore seals the values again. Only them: someone
@@ -209,6 +235,16 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
                   Share
                 </button>
               )}
+              {allowed("edit_secrets") && (
+                <button
+                  type="button"
+                  className={buttonStyles.outline}
+                  onClick={() => setPlacing(true)}
+                >
+                  <FolderInput size={14} strokeWidth={1.75} aria-hidden="true" />
+                  {allowed("trash_secrets") ? "Move or copy" : "Copy"}
+                </button>
+              )}
               {allowed("trash_secrets") && (
                 <button
                   type="button"
@@ -223,6 +259,16 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
           )
         }
       />
+
+      {placing && (
+        <PlaceSecretsDialog
+          vault={vault}
+          secrets={[secret]}
+          open
+          onOpenChange={setPlacing}
+          onDone={(_, to, [id]) => router.push(`/vaults/${to}/secrets/${id}`)}
+        />
+      )}
 
       {secret.status === "expired" && secret.expiresAt && (
         <div

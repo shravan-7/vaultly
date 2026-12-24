@@ -233,6 +233,8 @@ type Querier interface {
 	GetSavedFilter(ctx context.Context, arg GetSavedFilterParams) (SavedFilter, error)
 	// Includes trashed secrets, so the trash can be viewed and restored.
 	GetSecret(ctx context.Context, arg GetSecretParams) (GetSecretRow, error)
+	// Which vault a secret is in now, for a link from before it was moved.
+	GetSecretVault(ctx context.Context, arg GetSecretVaultParams) (pgtype.UUID, error)
 	GetSecretVersion(ctx context.Context, arg GetSecretVersionParams) (GetSecretVersionRow, error)
 	GetSecretVersionByID(ctx context.Context, arg GetSecretVersionByIDParams) (SecretVersion, error)
 	// One live account, with the list's columns.
@@ -508,6 +510,10 @@ type Querier interface {
 	MarkVaultExportFailed(ctx context.Context, id pgtype.UUID) (int64, error)
 	MarkVaultExportReady(ctx context.Context, arg MarkVaultExportReadyParams) (int64, error)
 	MarkWebhookFailing(ctx context.Context, id pgtype.UUID) (pgtype.Timestamptz, error)
+	// Into another vault of the workspace (tenancy_fixed refuses any other). Its
+	// share links are revoked: they were made for those who could open the first
+	// vault. moved is 0 when there was no such untrashed secret.
+	MoveSecret(ctx context.Context, arg MoveSecretParams) (MoveSecretRow, error)
 	// Keeps a link's newest keep_newest history rows. Links without a view
 	// limit can be opened any number of times; view_count and the audit log
 	// still count every view.

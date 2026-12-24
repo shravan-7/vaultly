@@ -417,6 +417,11 @@ func (s *ShareService) Create(ctx context.Context, ref SecretRef, userID uuid.UU
 
 	var link ShareLink
 	err = s.tx.RunInTx(ctx, func(ctx context.Context) error {
+		// Moving or trashing the secret ends its links: neither can happen
+		// between here and this one being there to end.
+		if _, lockErr := s.secrets.LockForUpdate(ctx, ref); lockErr != nil {
+			return lockErr
+		}
 		var createErr error
 		link, createErr = s.links.Create(ctx, &NewShareLinkRecord{
 			WorkspaceID: ref.WorkspaceID, VaultID: ref.VaultID, SecretID: ref.SecretID, SecretVersionID: version.ID,
