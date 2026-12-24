@@ -625,7 +625,7 @@ func (s *SecretService) Create(ctx context.Context, workspaceID, vaultID, userID
 			return createErr
 		}
 		return s.record(ctx, &created, userID, AuditSecretCreated, map[string]any{
-			"type": created.Type, metaVersion: created.CurrentVersion,
+			metaType: created.Type, metaVersion: created.CurrentVersion,
 		})
 	})
 	return created, err

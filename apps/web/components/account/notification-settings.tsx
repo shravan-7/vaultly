@@ -29,6 +29,10 @@ const LABELS: Record<NotificationKind, { label: string; hint: string }> = {
     label: "Secrets due to change",
     hint: "A secret you look after is past the time it should have a new value.",
   },
+  secret_received: {
+    label: "Secrets you asked for",
+    hint: "Someone sends the secret you gave them a link for.",
+  },
   workspace_invited: {
     label: "Workspace invitations",
     hint: "Someone invites you. Without the email, accept from the bell.",

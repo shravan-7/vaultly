@@ -791,6 +791,30 @@ At most 50 per person per workspace. Removing a member deletes theirs. What
 someone opened last isn't stored apart: it's read from their own `secret.viewed`
 entries in `audit_logs`, which `audit_logs_opened_idx` (000062) serves.
 
+### 4.11d secret_requests
+
+Links for someone without an account to send a secret with (ADR-092).
+
+```sql
+-- 000063_secret_requests.up.sql
+CREATE TABLE secret_requests (
+    id           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    workspace_id UUID        NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    vault_id     UUID        NOT NULL REFERENCES vaults (id) ON DELETE CASCADE,
+    type         secret_type NOT NULL,
+    label        TEXT        NOT NULL,
+    message      TEXT        NOT NULL DEFAULT '',
+    token_hash   TEXT        NOT NULL UNIQUE,    -- SHA-256 (hex); the token itself is never stored
+    created_by   UUID        NOT NULL REFERENCES users (id),
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at   TIMESTAMPTZ NOT NULL,
+    withdrawn_at TIMESTAMPTZ,
+    answered_at  TIMESTAMPTZ
+);
+```
+
+The nightly share link purge deletes those that ended over 30 days ago.
+
 ### 4.12 share_links
 
 Signed, time-limited links for cross-org secret sharing. No Vaultly account required to view.

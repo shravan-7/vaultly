@@ -91,6 +91,10 @@ var chatPhrases = map[string]string{
 	AuditWorkspaceIPAllowlistChanged: "changed where the workspace may be used from",
 	AuditOwnershipTransferred:        "made {toEmail} the owner of the workspace",
 
+	AuditSecretRequestCreated:   "made a link to ask for the secret {label}",
+	AuditSecretRequestAnswered:  "sent the secret {label} that was asked for",
+	AuditSecretRequestWithdrawn: "withdrew the request for the secret {label}",
+
 	AuditShareLinkCreated:      "shared the secret {label} with a link",
 	AuditShareLinkViewed:       "opened a share link to the secret {label}",
 	AuditShareLinkRevoked:      "revoked a share link to the secret {label}",
@@ -245,6 +249,8 @@ func chatPath(e *AuditEntry, meta map[string]any) string {
 		return "/vaults/" + id
 	case ResourceSecret:
 		return secretPath(metaString(meta, metaVaultID), id)
+	case ResourceSecretRequest:
+		return "/vaults/" + metaString(meta, metaVaultID)
 	case ResourceShareLink:
 		return secretPath(metaString(meta, metaVaultID), metaString(meta, "secretId"))
 	case ResourceMember, ResourceInvite:

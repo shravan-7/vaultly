@@ -34,6 +34,8 @@ const (
 	NotifySecretExpiring NotificationKind = "secret_expiring"
 	// NotifySecretRotationDue: a secret's values should have changed by now.
 	NotifySecretRotationDue NotificationKind = "secret_rotation_due"
+	// NotifySecretReceived: someone sent a secret the person asked for (ADR-092).
+	NotifySecretReceived NotificationKind = "secret_received"
 	// NotifyWorkspaceInvited: an invitation, to an account that exists.
 	NotifyWorkspaceInvited NotificationKind = "workspace_invited"
 	// NotifyRoleChanged: the person's role in a workspace changed.
@@ -50,7 +52,7 @@ const (
 func NotificationKinds() []NotificationKind {
 	return []NotificationKind{
 		NotifyAccessRequested, NotifyAccessDecided, NotifyAccessExpiring, NotifySecretExpiring,
-		NotifySecretRotationDue, NotifyWorkspaceInvited, NotifyRoleChanged, NotifyWebhookDisabled, NotifyTwoFactorReset,
+		NotifySecretRotationDue, NotifySecretReceived, NotifyWorkspaceInvited, NotifyRoleChanged, NotifyWebhookDisabled, NotifyTwoFactorReset,
 	}
 }
 

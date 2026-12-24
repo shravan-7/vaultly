@@ -292,6 +292,15 @@ func (o *Outbox) SendSecretRotationEmail(ctx context.Context, e *service.SecretE
 	return o.sendSecretEmail(ctx, TemplateSecretRotationDue, e)
 }
 
+// SendSecretReceivedEmail queues the "your secret came" email (ADR-092).
+func (o *Outbox) SendSecretReceivedEmail(ctx context.Context, e *service.SecretReceivedEmail) error {
+	return o.enqueue(ctx, &envelope{Template: TemplateSecretReceived, To: e.To, Data: Data{
+		Link:          o.webURL + "/vaults/" + url.PathEscape(e.VaultID.String()) + "/secrets/" + url.PathEscape(e.SecretID.String()),
+		VaultName:     clip(e.VaultName, inviteTextMax),
+		WorkspaceName: clip(e.WorkspaceName, inviteTextMax),
+	}})
+}
+
 func (o *Outbox) sendSecretEmail(ctx context.Context, t Template, e *service.SecretExpiryEmail) error {
 	return o.enqueue(ctx, &envelope{Template: t, To: e.To, Data: Data{
 		Link:          o.webURL + "/vaults/" + url.PathEscape(e.VaultID.String()) + "/secrets/" + url.PathEscape(e.SecretID.String()),

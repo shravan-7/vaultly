@@ -514,6 +514,21 @@ type SecretFavorite struct {
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 }
 
+type SecretRequest struct {
+	ID          pgtype.UUID        `json:"id"`
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	VaultID     pgtype.UUID        `json:"vault_id"`
+	Type        SecretType         `json:"type"`
+	Label       string             `json:"label"`
+	Message     string             `json:"message"`
+	TokenHash   string             `json:"token_hash"`
+	CreatedBy   pgtype.UUID        `json:"created_by"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
+	WithdrawnAt pgtype.Timestamptz `json:"withdrawn_at"`
+	AnsweredAt  pgtype.Timestamptz `json:"answered_at"`
+}
+
 type SecretVersion struct {
 	ID                    pgtype.UUID        `json:"id"`
 	SecretID              pgtype.UUID        `json:"secret_id"`

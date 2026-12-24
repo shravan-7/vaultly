@@ -214,27 +214,28 @@ func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtMana
 		Instance: handler.NewInstanceHandler(svcs.signup, handler.PublicSettings{
 			ShareLinks: cfg.ShareLinksEnabled, TrashDays: cfg.TrashRetentionDays, IdleMinutes: cfg.IdleSignOutMinutes,
 		}),
-		User:          userHandler,
-		TwoFactor:     twoFactorHandler,
-		Passkeys:      handler.NewPasskeyHandler(svcs.passkeys, twoFactorHandler),
-		Reverify:      handler.NewReverifyHandler(svcs.reverify),
-		OAuth:         handler.NewOAuthHandler(svcs.oauth, userHandler, cfg, log).WithPasskeys(svcs.passkeys.Available()),
-		Workspace:     handler.NewWorkspaceHandler(svcs.workspaces, time.Duration(cfg.TrashRetentionDays)*24*time.Hour),
-		Vault:         handler.NewVaultHandler(svcs.vaults),
-		Access:        handler.NewVaultAccessHandler(svcs.vaultAccess),
-		Requests:      handler.NewAccessRequestHandler(svcs.requests),
-		Secret:        secretHandler,
-		Version:       handler.NewSecretVersionHandler(svcs.secrets, secretHandler),
-		Audit:         handler.NewAuditHandler(svcs.audit, log),
-		Share:         handler.NewShareHandler(svcs.shares, log),
-		SavedFilter:   handler.NewSavedFilterHandler(svcs.savedFilters),
-		Favorites:     handler.NewFavoriteHandler(service.NewFavoriteService(postgres.NewFavoriteStore(db))),
-		Groups:        handler.NewGroupHandler(svcs.groups),
-		Invite:        handler.NewInviteHandler(svcs.invites),
-		Member:        handler.NewMemberHandler(svcs.members),
-		Account:       handler.NewAccountHandler(svcs.accounts, userHandler),
-		Sessions:      handler.NewSessionListHandler(svcs.sessionList),
-		Notifications: handler.NewNotificationHandler(svcs.notifications),
+		User:           userHandler,
+		TwoFactor:      twoFactorHandler,
+		Passkeys:       handler.NewPasskeyHandler(svcs.passkeys, twoFactorHandler),
+		Reverify:       handler.NewReverifyHandler(svcs.reverify),
+		OAuth:          handler.NewOAuthHandler(svcs.oauth, userHandler, cfg, log).WithPasskeys(svcs.passkeys.Available()),
+		Workspace:      handler.NewWorkspaceHandler(svcs.workspaces, time.Duration(cfg.TrashRetentionDays)*24*time.Hour),
+		Vault:          handler.NewVaultHandler(svcs.vaults),
+		Access:         handler.NewVaultAccessHandler(svcs.vaultAccess),
+		Requests:       handler.NewAccessRequestHandler(svcs.requests),
+		Secret:         secretHandler,
+		Version:        handler.NewSecretVersionHandler(svcs.secrets, secretHandler),
+		Audit:          handler.NewAuditHandler(svcs.audit, log),
+		Share:          handler.NewShareHandler(svcs.shares, log),
+		SavedFilter:    handler.NewSavedFilterHandler(svcs.savedFilters),
+		Favorites:      handler.NewFavoriteHandler(service.NewFavoriteService(postgres.NewFavoriteStore(db))),
+		Groups:         handler.NewGroupHandler(svcs.groups),
+		SecretRequests: handler.NewSecretRequestHandler(svcs.secretRequests),
+		Invite:         handler.NewInviteHandler(svcs.invites),
+		Member:         handler.NewMemberHandler(svcs.members),
+		Account:        handler.NewAccountHandler(svcs.accounts, userHandler),
+		Sessions:       handler.NewSessionListHandler(svcs.sessionList),
+		Notifications:  handler.NewNotificationHandler(svcs.notifications),
 		// The dashboard counts through the pages' own listings (Slice 7.5).
 		Dashboard: handler.NewDashboardHandler(service.NewDashboardService(postgres.NewDashboardStore(db), svcs.shares, svcs.requests)),
 		Export:    newExportHandler(svcs.exports, log),
@@ -376,31 +377,32 @@ func newLoggers(cfg *config.Config) (root, access *zap.Logger, atom *zap.AtomicL
 // auth middleware.
 type services struct {
 	// recorder writes the audit log and publishes live updates.
-	recorder     service.AuditRecorder
-	user         *service.UserService
-	signup       *service.SignupPolicy
-	refresh      *service.RefreshTokenService
-	accessTokens *service.AccessTokenService
-	sessions     *service.SessionRevoker
-	workspaces   *service.WorkspaceService
-	vaults       *service.VaultService
-	secrets      *service.SecretService
-	audit        *service.AuditService
-	shares       *service.ShareService
-	savedFilters *service.SavedFilterService
-	groups       *service.GroupService
-	invites      *service.InviteService
-	members      *service.MemberService
-	accounts     *service.AccountService
-	sessionList  *service.SessionListService
-	vaultAccess  *service.VaultAccessService
-	requests     *service.AccessRequestService
-	twoFactor    *service.TwoFactorService
-	passkeys     *service.PasskeyService
-	reverify     *service.ReverifyService
-	oauth        *service.OAuthService
-	admin        *service.InstanceAdminService
-	exports      vaultExports
+	recorder       service.AuditRecorder
+	user           *service.UserService
+	signup         *service.SignupPolicy
+	refresh        *service.RefreshTokenService
+	accessTokens   *service.AccessTokenService
+	sessions       *service.SessionRevoker
+	workspaces     *service.WorkspaceService
+	vaults         *service.VaultService
+	secrets        *service.SecretService
+	audit          *service.AuditService
+	shares         *service.ShareService
+	savedFilters   *service.SavedFilterService
+	groups         *service.GroupService
+	secretRequests *service.SecretRequestService
+	invites        *service.InviteService
+	members        *service.MemberService
+	accounts       *service.AccountService
+	sessionList    *service.SessionListService
+	vaultAccess    *service.VaultAccessService
+	requests       *service.AccessRequestService
+	twoFactor      *service.TwoFactorService
+	passkeys       *service.PasskeyService
+	reverify       *service.ReverifyService
+	oauth          *service.OAuthService
+	admin          *service.InstanceAdminService
+	exports        vaultExports
 	// notifications is the notification center (Slice 10.1).
 	notifications *service.NotificationService
 }
@@ -473,6 +475,14 @@ func newSignupPolicy(db *database.Pool, tx service.Transactor, cfg *config.Confi
 	return signup
 }
 
+// newSecretRequests is the service that asks people for secrets (ADR-092).
+func newSecretRequests(db *database.Pool, secrets *service.SecretService, audit service.AuditRecorder, tx service.Transactor, notify *service.NotificationService, mailer service.SecretReceivedMailer, cfg *config.Config, log *zap.Logger) *service.SecretRequestService {
+	return service.NewSecretRequestService(&service.SecretRequestDeps{
+		Requests: postgres.NewSecretRequestStore(db), Secrets: secrets, Vaults: postgres.NewVaultStore(db), Audit: audit,
+		Tx: tx, Notify: notify, Mailer: mailer, Log: log, Disabled: !cfg.ShareLinksEnabled,
+	})
+}
+
 // newGroups returns the group service (ADR-090).
 func newGroups(db *database.Pool, audit service.AuditRecorder, tx service.Transactor) *service.GroupService {
 	return service.NewGroupService(&service.GroupDeps{
@@ -509,6 +519,7 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, up
 	workspaces := service.NewWorkspaceService(workspaceStore, memberships, auditStore, transactor)
 	notifications := service.NewNotificationService(postgres.NewNotificationStore(db), log).WithLive(updates)
 	shareLinks, invites, grants := postgres.NewShareLinkStore(db), postgres.NewInviteStore(db), postgres.NewVaultGrantStore(db)
+	secrets := service.NewSecretService(secretStore, vaultStore, cipher, transactor, auditStore)
 	vaultAccess := service.NewVaultAccessService(&service.VaultAccessDeps{
 		Vaults: vaultStore, Members: memberships, Grants: grants, Links: shareLinks, Audit: auditStore, Tx: transactor, Invites: invites,
 	})
@@ -546,22 +557,21 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, up
 			TTL: time.Duration(cfg.EmailInviteTTLHours) * time.Hour, Notifications: notifications,
 			Access: vaultAccess,
 		}),
-		members: members,
+		members: members, vaultAccess: vaultAccess, secrets: secrets,
 		accounts: service.NewAccountService(&service.AccountDeps{
 			Users: userStore, Accounts: postgres.NewAccountStore(db), Workspaces: workspaceStore, Members: members,
 			Links: shareLinks, Sessions: sessionRevoker, Emails: accountEmails, Hasher: newPasswordHasher(cfg),
 			Audit: auditStore, Tx: transactor, Signup: signup, Log: log,
 		}),
-		vaultAccess: vaultAccess,
 		requests: service.NewAccessRequestService(&service.AccessRequestDeps{
 			Requests: postgres.NewAccessRequestStore(db), Access: vaultAccess, Workspaces: workspaces,
 			Mailer: outbox, Audit: auditStore, Tx: transactor, Log: log, Notifications: notifications,
 		}),
-		vaults:       service.NewVaultService(vaultStore, auditStore, transactor, notifications),
-		secrets:      service.NewSecretService(secretStore, vaultStore, cipher, transactor, auditStore),
-		audit:        service.NewAuditService(postgres.NewAuditStore(db)),
-		groups:       newGroups(db, auditStore, transactor),
-		savedFilters: service.NewSavedFilterService(postgres.NewSavedFilterStore(db), vaultStore, transactor),
+		vaults:         service.NewVaultService(vaultStore, auditStore, transactor, notifications),
+		secretRequests: newSecretRequests(db, secrets, auditStore, transactor, notifications, outbox, cfg, log),
+		audit:          service.NewAuditService(postgres.NewAuditStore(db)),
+		groups:         newGroups(db, auditStore, transactor),
+		savedFilters:   service.NewSavedFilterService(postgres.NewSavedFilterStore(db), vaultStore, transactor),
 		shares: service.NewShareService(&service.ShareDeps{
 			Links: shareLinks, Secrets: secretStore, Vaults: vaultStore, Cipher: cipher,
 			Unlocks: shareunlock.NewRedisStore(rdb.Client), Throttle: ratelimit.NewRedisLoginThrottle(rdb.Client),

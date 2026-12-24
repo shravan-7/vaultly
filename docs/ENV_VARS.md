@@ -346,7 +346,7 @@ Who may create an account, by password or Google/GitHub. On an instance with no 
 
 | Variable              | Type   | Required | Default | Description |
 | --------------------- | ------ | -------- | ------- | ----------- |
-| `SHARE_LINKS_ENABLED` | `bool` | No       | `true`  | Whether a secret can be shared by link with someone who has no account. `false`: creating a link answers `403 feature_disabled`, and existing links answer as expired. People can still list and revoke them; they open again if this is turned back on, unless they've expired or been revoked. |
+| `SHARE_LINKS_ENABLED` | `bool` | No       | `true`  | Whether a secret can be shared by link with someone who has no account. `false`: creating a link answers `403 feature_disabled`, and existing links answer as expired. People can still list and revoke them; they open again if this is turned back on, unless they've expired or been revoked. Links that ask for a secret (ADR-092) go with it. |
 
 ---
 

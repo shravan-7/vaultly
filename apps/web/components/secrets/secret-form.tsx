@@ -3,7 +3,14 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Controller, useFieldArray, useForm, useWatch, type Control } from "react-hook-form";
+import {
+  Controller,
+  useFieldArray,
+  useForm,
+  useWatch,
+  type Control,
+  type UseFormRegisterReturn,
+} from "react-hook-form";
 import { ArrowLeft, Eye, EyeOff, Plus, WandSparkles, X } from "lucide-react";
 import {
   ConfirmDialog,
@@ -38,7 +45,7 @@ import { GeneratorPanel } from "./generator-panel";
 import { TagInput } from "./tag-input";
 
 /** Shown values are covered after this long without a key or a click. */
-const COVER_AFTER_MS = 60_000;
+export const COVER_AFTER_MS = 60_000;
 
 interface FormValues {
   label: string;
@@ -429,13 +436,7 @@ function SecretFields({
                   : undefined
               }
               registration={register(`fields.${field.name}`, {
-                validate: (v) => {
-                  const text = (v ?? "").trim();
-                  if (!text) return !field.required || `${field.label} is required`;
-                  if (field.oneTime && !parseOneTimeKey(text))
-                    return "This isn't a one-time code key";
-                  return true;
-                },
+                validate: (v) => valueProblem(field, v) ?? true,
               })}
             />
           ))}
@@ -497,7 +498,15 @@ function CoveredValue({ label, errorId }: { label: string; errorId?: string | un
   );
 }
 
-function ValueField({
+/** What's wrong with a value, or null. */
+export function valueProblem(field: SecretFieldSpec, value: string | undefined): string | null {
+  const text = (value ?? "").trim();
+  if (!text) return field.required ? `${field.label} is required` : null;
+  if (field.oneTime && !parseOneTimeKey(text)) return "This isn't a one-time code key";
+  return null;
+}
+
+export function ValueField({
   field,
   disabled,
   idle,
@@ -515,7 +524,7 @@ function ValueField({
   error: string | undefined;
   /** Sensitive single-line fields can be filled by the generator. */
   onGenerated?: ((value: string) => void) | undefined;
-  registration: ReturnType<ReturnType<typeof useForm<FormValues>>["register"]>;
+  registration: UseFormRegisterReturn;
 }) {
   // A new long value is typed in the open; one that's already there isn't shown unasked.
   const startShown = !!field.multiline && !filled;

@@ -20,6 +20,7 @@ import { useSecrets, useWorkspaceTags } from "@/lib/secrets/hooks";
 import { SECRET_TYPES, secretTypeSpec } from "@/lib/secrets/types";
 import { useCan } from "@/lib/workspace/permissions";
 import { ENVIRONMENT_TAGS, type Vault } from "@/types";
+import { AskSecretButton } from "@/components/shares/ask-secret-dialog";
 import { EnvBadge, StatusBadge, TagChip } from "./badges";
 import { BulkBar } from "./bulk-bar";
 import { SaveFilterButton, SavedFiltersMenu } from "./saved-filters";
@@ -192,6 +193,7 @@ export function SecretList({ vault }: { vault: Vault }) {
                 <FileUp size={15} strokeWidth={1.75} aria-hidden="true" />
                 Import
               </Link>
+              <AskSecretButton vault={vault} />
             </span>
           )
         }
@@ -261,6 +263,7 @@ export function SecretList({ vault }: { vault: Vault }) {
             Import
           </Link>
         )}
+        {canCreate && <AskSecretButton vault={vault} />}
         {canCreate && (
           <Link href={newHref} className={`${buttonStyles.primary}`}>
             <Plus size={15} strokeWidth={2} aria-hidden="true" />

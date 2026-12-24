@@ -60,7 +60,7 @@ func FromService(err error, internalMsg string) *apperrors.AppError {
 // domainMappers map each domain's sentinels; each returns nil for errors that
 // aren't its own, so FromService tries them in turn.
 var domainMappers = []func(error) *apperrors.AppError{
-	fromSessionError, fromAccountEmailError, fromAccountError, fromNotificationError, fromSignupError, fromTwoFactorError, fromPasskeyError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromSavedFilterError, fromGroupError, fromAuditError, fromExportError, fromServiceAccountError, fromWebhookError, fromDeviceLoginError, fromInstanceAdminError,
+	fromSessionError, fromAccountEmailError, fromAccountError, fromNotificationError, fromSignupError, fromTwoFactorError, fromPasskeyError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromSecretRequestError, fromSavedFilterError, fromGroupError, fromAuditError, fromExportError, fromServiceAccountError, fromWebhookError, fromDeviceLoginError, fromInstanceAdminError,
 }
 
 // fromSessionError maps the errors of making and renewing a session.
@@ -502,6 +502,18 @@ func fromGroupError(err error) *apperrors.AppError {
 	case errors.Is(err, service.ErrGroupLimit):
 		return apperrors.New(apperrors.ErrValidation,
 			fmt.Sprintf("A workspace can have %d groups. Delete one first.", service.GroupLimit), http.StatusUnprocessableEntity)
+	default:
+		return nil
+	}
+}
+
+// fromSecretRequestError maps the secret request errors (ADR-092).
+func fromSecretRequestError(err error) *apperrors.AppError {
+	switch {
+	case errors.Is(err, service.ErrSecretRequestNotFound):
+		return apperrors.NotFound("This request doesn't exist.")
+	case errors.Is(err, service.ErrSecretRequestEnded):
+		return apperrors.New(apperrors.ErrShareLinkExpired, "This link has been used, has expired or was withdrawn.", http.StatusGone)
 	default:
 		return nil
 	}

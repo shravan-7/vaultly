@@ -70,3 +70,22 @@ export const SHARE_TTLS: { value: ShareTTL; label: string }[] = [
   { value: "24h", label: "24 hours" },
   { value: "7d", label: "7 days" },
 ];
+
+/** A secret someone was asked for that hasn't come yet (ADR-092). */
+export interface SecretRequest {
+  id: string;
+  vaultId: string;
+  vaultName: string;
+  type: SecretType;
+  label: string;
+  message: string;
+  askedBy: string;
+  createdAt: string;
+  expiresAt: string;
+}
+
+/** What someone with the link sees. */
+export type PublicSecretRequest = Pick<
+  SecretRequest,
+  "type" | "label" | "message" | "askedBy" | "expiresAt"
+> & { workspaceName: string };

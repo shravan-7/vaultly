@@ -9,6 +9,7 @@ import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { can } from "@/lib/workspace/permissions";
 import { useShareLinksEnabled } from "@/lib/shares/hooks";
 import type { ShareStatusFilter } from "@/types";
+import { SecretRequestList } from "./secret-request-list";
 import { ShareLinkList } from "./share-link-list";
 
 const TABS: { value: ShareStatusFilter; label: string; empty: string }[] = [
@@ -73,6 +74,7 @@ export function ShareLinksView() {
               <div className="mt-6">
                 <ShareLinkList status={status} showSecret emptyText={tab?.empty ?? ""} />
               </div>
+              <SecretRequestList />
             </>
           )
         }

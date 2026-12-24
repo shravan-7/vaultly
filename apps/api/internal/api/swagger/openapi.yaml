@@ -5187,6 +5187,145 @@ paths:
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/vaults/{id}/secret-requests:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, description: Vault id., schema: { type: string, format: uuid } }
+    post:
+      tags: [Share links]
+      operationId: createSecretRequest
+      summary: Make a link for someone to send you a secret
+      description: For someone without an account (ADR-092). It works once. The token is returned only here. Needs `edit_secrets`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateSecretRequestRequest" }
+      responses:
+        "201":
+          description: The link.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/CreatedSecretRequest" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/secret-requests:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      tags: [Share links]
+      operationId: listSecretRequests
+      summary: The secrets asked for that have not come yet
+      description: Your own, and for owners and admins everyone's. Newest first.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/SecretRequest" } }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/secret-requests/{id}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, description: Request id., schema: { type: string, format: uuid } }
+    delete:
+      tags: [Share links]
+      operationId: withdrawSecretRequest
+      summary: Withdraw a request
+      description: Its link stops working at once.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Withdrawn.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/MessageOK" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/secret-request:
+    parameters:
+      - { name: X-Share-Token, in: header, required: true, schema: { type: string }, description: "The link's token: what follows `#` in its URL." }
+    get:
+      tags: [Share links]
+      operationId: openSecretRequest
+      summary: What a link asks for (public)
+      description: No account. Who asks, and for what.
+      responses:
+        "200":
+          description: The request.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/PublicSecretRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "410": { $ref: "#/components/responses/ShareLinkGone" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Share links]
+      operationId: answerSecretRequest
+      summary: Send the secret a link asks for (public)
+      description: No account. Works once. The fields are those of the request's type.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AnswerSecretRequest" }
+      responses:
+        "200":
+          description: Sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/MessageOK" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "410": { $ref: "#/components/responses/ShareLinkGone" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /api/v1/share:
     parameters:
       - { name: X-Share-Token, in: header, required: true, schema: { type: string }, description: "The link's token: what follows `#` in its URL." }
@@ -6276,6 +6415,50 @@ components:
           properties:
             id: { type: string, format: uuid }
             name: { type: string }
+    CreateSecretRequestRequest:
+      type: object
+      required: [type, label, ttl]
+      properties:
+        type: { $ref: "#/components/schemas/SecretType" }
+        label: { type: string, maxLength: 128, description: The label the secret will have. }
+        message: { type: string, maxLength: 500, description: Shown to whoever has the link. }
+        ttl: { type: string, enum: [1h, 24h, 7d] }
+    CreatedSecretRequest:
+      type: object
+      required: [id, token, path, expiresAt]
+      properties:
+        id: { type: string, format: uuid }
+        token: { type: string }
+        path: { type: string, description: "The link's path in the web app: `/send#<token>`." }
+        expiresAt: { type: string, format: date-time }
+    SecretRequest:
+      type: object
+      required: [id, vaultId, vaultName, type, label, message, askedBy, createdAt, expiresAt]
+      properties:
+        id: { type: string, format: uuid }
+        vaultId: { type: string, format: uuid }
+        vaultName: { type: string }
+        type: { $ref: "#/components/schemas/SecretType" }
+        label: { type: string }
+        message: { type: string }
+        askedBy: { type: string }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+    PublicSecretRequest:
+      type: object
+      required: [type, label, message, askedBy, workspaceName, expiresAt]
+      properties:
+        type: { $ref: "#/components/schemas/SecretType" }
+        label: { type: string }
+        message: { type: string }
+        askedBy: { type: string }
+        workspaceName: { type: string }
+        expiresAt: { type: string, format: date-time }
+    AnswerSecretRequest:
+      type: object
+      required: [fields]
+      properties:
+        fields: { type: object, additionalProperties: { type: string } }
     SecretAtHand:
       type: object
       required: [id, vaultId, vaultName, type, label]
@@ -6476,7 +6659,7 @@ components:
           type: string
           description: |
             One of access_requested, access_decided, access_expiring,
-            secret_expiring, secret_rotation_due, workspace_invited, role_changed,
+            secret_expiring, secret_rotation_due, secret_received, workspace_invited, role_changed,
             webhook_disabled and two_factor_reset. Expect new ones.
         workspace:
           type: [object, "null"]

@@ -176,7 +176,7 @@ func TestIPAllowlist_EveryRoute(t *testing.T) {
 	routes, ok := handler.(chi.Routes)
 	require.True(t, ok)
 
-	outside := regexp.MustCompile(`^(/healthz|/readyz|/metrics|/api/v1/(ping|instance|auth/|users/me|invites/|share(/|$)|admin/|exports/|openapi|docs)|/api/v1/workspaces/?$|/api/v1/workspaces/\{id\}/leave$|/api/v1/workspaces/(deleted|\{id\}/restore)$)`)
+	outside := regexp.MustCompile(`^(/healthz|/readyz|/metrics|/api/v1/(ping|instance|auth/|users/me|invites/|share(/|$)|secret-request$|admin/|exports/|openapi|docs)|/api/v1/workspaces/?$|/api/v1/workspaces/\{id\}/leave$|/api/v1/workspaces/(deleted|\{id\}/restore)$)`)
 	param := regexp.MustCompile(`\{[^}]+\}`)
 	refused := 0
 	require.NoError(t, chi.Walk(routes, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {

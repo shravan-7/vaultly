@@ -248,7 +248,7 @@ func (s *SecretService) copyTo(ctx context.Context, ref SecretRef, userID, to uu
 		return uuid.Nil, err
 	}
 	return created.ID, s.record(ctx, &created, userID, AuditSecretCreated, map[string]any{
-		"type": created.Type, metaVersion: created.CurrentVersion, "copiedFrom": ref.SecretID.String(), "originId": rec.OriginID.String(),
+		metaType: created.Type, metaVersion: created.CurrentVersion, "copiedFrom": ref.SecretID.String(), "originId": rec.OriginID.String(),
 	})
 }
 

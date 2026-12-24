@@ -12,7 +12,8 @@ import (
 // history stays in the audit log, for as long as that is kept (ADR-076).
 const ShareLinkEndedRetention = 30 * 24 * time.Hour
 
-// ShareLinkPurgeStore deletes share links that ended before a cutoff.
+// ShareLinkPurgeStore deletes share links and secret requests (ADR-092) that
+// ended before a cutoff.
 type ShareLinkPurgeStore interface {
 	PurgeEndedShareLinks(ctx context.Context, endedBefore time.Time) (int64, error)
 }
@@ -31,8 +32,8 @@ func NewShareLinkPurgeService(store ShareLinkPurgeStore, log *zap.Logger) *Share
 	return &ShareLinkPurgeService{store: store, log: log, now: time.Now}
 }
 
-// PurgeEndedShareLinks deletes links that expired or were revoked more than
-// ShareLinkEndedRetention ago. Idempotent.
+// PurgeEndedShareLinks deletes links that expired or were revoked, and secret
+// requests that ended, more than ShareLinkEndedRetention ago. Idempotent.
 func (s *ShareLinkPurgeService) PurgeEndedShareLinks(ctx context.Context) error {
 	n, err := s.store.PurgeEndedShareLinks(ctx, s.now().Add(-ShareLinkEndedRetention))
 	if err != nil {

@@ -54,6 +54,12 @@ export function describeNotification(n: AppNotification): NotificationText {
         detail: d.expiresAt ? `Since ${formatDateTime(d.expiresAt)}` : "",
         href: d.secretId ? `${vaultPath(d.vaultId)}/secrets/${d.secretId}` : vaultPath(d.vaultId),
       };
+    case "secret_received":
+      return {
+        title: "The secret you asked for is here",
+        detail: `Someone sent it to ${vault}`,
+        href: d.secretId ? `${vaultPath(d.vaultId)}/secrets/${d.secretId}` : vaultPath(d.vaultId),
+      };
     case "workspace_invited":
       return {
         title: `${who} invited you to ${workspace}`,
