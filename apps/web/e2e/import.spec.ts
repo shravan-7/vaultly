@@ -21,7 +21,8 @@ test("import a .env file: preview, then one secret per variable", async ({ page,
   await signInForFeatureTest(page, email);
 
   await page.goto(`/vaults/${vaultId}`);
-  await page.getByRole("link", { name: "Import" }).first().click();
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Import secrets" }).click();
   await expect(page.getByRole("heading", { name: "Import secrets" })).toBeVisible();
 
   await page.getByLabel(".env file file").setInputFiles({

@@ -2,25 +2,33 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ArrowLeft, Download, Pencil, Trash2 } from "lucide-react";
-import { ConfirmDialog, PageHeader, buttonStyles, toast } from "@/components/app";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { ArrowLeft, Download, FileUp, Inbox, Pencil, Trash2 } from "lucide-react";
+import { ConfirmDialog, PageHeader, tabBar, tabStyle, toast } from "@/components/app";
+import { MoreMenu, type MoreItem } from "@/components/app/more-menu";
+import { NewSecret } from "@/components/secrets/new-secret";
 import { SecretList } from "@/components/secrets/secret-list";
 import { accessEnds, useNow } from "@/lib/access/expiry";
-import { formatDate } from "@/lib/format";
+import { count, formatDate } from "@/lib/format";
 import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useTrashDays } from "@/lib/instance";
+import { useShareLinksEnabled } from "@/lib/shares/hooks";
 import { useDeleteVault } from "@/lib/vaults/hooks";
 import { useCan } from "@/lib/workspace/permissions";
 import type { Vault } from "@/types";
+import { AskSecretDialog } from "@/components/shares/ask-secret-dialog";
 import { ExportDialog } from "./export-dialog";
 import { VaultAccessPanel } from "./vault-access";
+import { VaultActivity } from "./vault-activity";
 import { VaultFormDialog } from "./vault-form-dialog";
 import { VaultLoader } from "./vault-loader";
 import { VaultSwatch } from "./vault-swatch";
 
 /**
- * VaultDetail - one vault: its identity, its actions, and its secrets.
+ * VaultDetail - one vault
+ *
+ * Its secrets first; who can open it and what happened in it are tabs, for
+ * those who may see them. One main button, the rest behind "More".
  */
 export function VaultDetail({ vaultId }: { vaultId: string }) {
   return (
@@ -49,6 +57,41 @@ function VaultBody({ vault }: { vault: Vault }) {
   const now = useNow();
   const trashDays = useTrashDays();
 
+  const [asking, setAsking] = useState(false);
+  const sharingOn = useShareLinksEnabled();
+  const pathname = usePathname();
+  const asked = useSearchParams().get("tab");
+  const tabs = [
+    { value: "secrets", label: "Secrets", show: true },
+    { value: "access", label: "Access", show: allowed("manage_vault_access") },
+    { value: "activity", label: "Activity", show: allowed("view_audit") },
+  ].filter((t) => t.show);
+  const tab = tabs.find((t) => t.value === asked)?.value ?? "secrets";
+
+  const more: MoreItem[] = [
+    ...(allowed("edit_secrets")
+      ? [
+          {
+            label: "Import secrets",
+            icon: FileUp,
+            onSelect: () => router.push(`/vaults/${vault.id}/import`),
+          },
+        ]
+      : []),
+    ...(allowed("edit_secrets") && sharingOn
+      ? [{ label: "Ask for a secret", icon: Inbox, onSelect: () => setAsking(true) }]
+      : []),
+    ...(allowed("reveal_secrets")
+      ? [{ label: "Export", icon: Download, onSelect: () => setExporting(true) }]
+      : []),
+    ...(allowed("manage_vaults")
+      ? [
+          { label: "Edit vault", icon: Pencil, onSelect: () => setEditing(true) },
+          { label: "Delete vault", icon: Trash2, onSelect: () => setDeleting(true) },
+        ]
+      : []),
+  ];
+
   const onDelete = async () => {
     await remove.mutateAsync(vault.id);
     toast.success("Vault deleted", `${vault.name} and its secrets are in the trash.`);
@@ -61,77 +104,65 @@ function VaultBody({ vault }: { vault: Vault }) {
         title={vault.name}
         description={vault.description || undefined}
         actions={
-          (allowed("reveal_secrets") || allowed("manage_vaults")) && (
-            <>
-              {allowed("reveal_secrets") && (
-                <button
-                  type="button"
-                  className={buttonStyles.outline}
-                  onClick={() => setExporting(true)}
-                  disabled={exporting}
-                >
-                  <Download size={14} strokeWidth={1.75} aria-hidden="true" />
-                  {exporting ? "Exporting…" : "Export"}
-                </button>
-              )}
-              {allowed("manage_vaults") && (
-                <>
-                  <button
-                    type="button"
-                    className={buttonStyles.outline}
-                    onClick={() => setEditing(true)}
-                  >
-                    <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    className={buttonStyles.ghost}
-                    onClick={() => setDeleting(true)}
-                  >
-                    <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
-                    Delete
-                  </button>
-                </>
-              )}
-            </>
-          )
+          <>
+            <MoreMenu items={more} />
+            {/* An empty vault offers it in the list's place. */}
+            {allowed("edit_secrets") && secretCount > 0 && <NewSecret vault={vault} />}
+          </>
         }
       />
-      <dl className="text-muted-foreground mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 font-mono text-[13px] tabular-nums">
+      <dl className="text-muted-foreground mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px]">
         <div className="flex items-center gap-2">
           <dt className="sr-only">Color</dt>
-          <VaultSwatch color={vault.color} size="lg" />
+          <dd>
+            <VaultSwatch color={vault.color} size="lg" />
+          </dd>
         </div>
-        <div className="flex gap-1.5">
-          <dt>secrets</dt>
-          <dd className="text-foreground tabular-nums">{secretCount}</dd>
+        <div>
+          <dt className="sr-only">Secrets</dt>
+          <dd>{count(secretCount, "secret")}</dd>
         </div>
         {vault.access === "granted" && (
           <div className="flex gap-1.5">
-            <dt>access</dt>
+            <dt>Your access</dt>
             <dd className="text-foreground">
               {vault.accessExpiresAt ? accessEnds(vault.accessExpiresAt, now) : "permanent"}
             </dd>
           </div>
         )}
         <div className="flex gap-1.5">
-          <dt>created</dt>
-          <dd className="text-foreground">{formatDate(vault.createdAt)}</dd>
+          <dt>Created</dt>
+          <dd>{formatDate(vault.createdAt)}</dd>
         </div>
       </dl>
 
-      <div className="mt-8">
-        {/* Keyed: another vault starts with its own search and filter state. */}
-        <SecretList key={vault.id} vault={vault} />
+      {tabs.length > 1 && (
+        <nav aria-label="Vault" className={`${tabBar} mt-6`}>
+          {tabs.map((t) => (
+            <Link
+              key={t.value}
+              href={t.value === "secrets" ? pathname : `${pathname}?tab=${t.value}`}
+              scroll={false}
+              aria-current={t.value === tab ? "page" : undefined}
+              className={tabStyle(t.value === tab)}
+            >
+              {t.label}
+            </Link>
+          ))}
+        </nav>
+      )}
+      <div className="mt-6">
+        {tab === "access" ? (
+          <VaultAccessPanel vault={vault} />
+        ) : tab === "activity" ? (
+          <VaultActivity vaultId={vault.id} />
+        ) : (
+          // Keyed: another vault starts with its own search and filter state.
+          <SecretList key={vault.id} vault={vault} />
+        )}
       </div>
 
-      {allowed("manage_vault_access") && (
-        <div className="mt-10">
-          <VaultAccessPanel vault={vault} />
-        </div>
-      )}
-
+      {asking && <AskSecretDialog vault={vault} onClose={() => setAsking(false)} />}
       <VaultFormDialog open={editing} onOpenChange={setEditing} vault={vault} />
       <ExportDialog vault={vault} open={exporting} onOpenChange={setExporting} />
       <ConfirmDialog

@@ -38,6 +38,8 @@ nightly trash purge is much faster on a large instance.
 
 ### Added
 
+- A vault's page has tabs: its secrets, who can open it, and what happened in it (for those who read the
+  audit log). A secret's main value can be copied, and the secret shared, from its row in any list.
 - The vault list shows how many people can open each vault (to owners and admins), how many of its
   secrets are expiring, and when it last changed, and sorts by them. Pin the vaults you use to keep them
   first. Migration 000067.

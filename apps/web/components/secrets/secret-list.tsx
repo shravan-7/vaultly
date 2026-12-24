@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { FileUp, KeyRound, Search, SlidersHorizontal, Star, X } from "lucide-react";
+import { FileUp, KeyRound, Search, Share2, SlidersHorizontal, Star, X } from "lucide-react";
 import { EmptyState, Kbd, LoadError, buttonStyles, fieldStyles } from "@/components/app";
 import { useUrlState } from "@/hooks/use-url-state";
 import { formatDate, relativeDays } from "@/lib/format";
@@ -16,15 +16,19 @@ import {
   type SecretFilters,
   type SecretSort,
 } from "@/lib/secrets/filters";
-import { useSecrets, useWorkspaceTags } from "@/lib/secrets/hooks";
-import { SECRET_TYPES, secretTypeSpec } from "@/lib/secrets/types";
+import { useRevealField, useSecrets, useWorkspaceTags } from "@/lib/secrets/hooks";
+import { SECRET_TYPES, mainField, secretTypeSpec } from "@/lib/secrets/types";
 import { useAllVaults } from "@/lib/vaults/hooks";
 import { useCan } from "@/lib/workspace/permissions";
-import { ENVIRONMENT_TAGS, type Vault } from "@/types";
+import { ENVIRONMENT_TAGS, type Secret, type Vault } from "@/types";
 import { AskSecretButton } from "@/components/shares/ask-secret-dialog";
+import { ShareDialog } from "@/components/shares/share-dialog";
+import { CopyButton } from "@/components/app/copy-button";
+import { useShareLinksEnabled } from "@/lib/shares/hooks";
 import { EnvBadge, StatusBadge, TagChip } from "./badges";
 import { BulkBar } from "./bulk-bar";
 import { FavoriteButton } from "./favorite-button";
+import { fieldError } from "./hidden-values";
 import { NewSecret } from "./new-secret";
 import { SaveFilterButton, SavedFiltersMenu } from "./saved-filters";
 import { Loading } from "@/components/app/loading";
@@ -291,14 +295,6 @@ export function SecretList({ vault }: { vault?: Vault }) {
             </button>
           </>
         )}
-        {vault && canCreate && (
-          <Link href={`/vaults/${vault.id}/import`} className={buttonStyles.outline}>
-            <FileUp size={15} strokeWidth={1.75} aria-hidden="true" />
-            Import
-          </Link>
-        )}
-        {vault && canCreate && <AskSecretButton vault={vault} />}
-        {vault && newButton}
       </div>
 
       {panelOpen && <FilterPanel filters={filters} onChange={setFilters} />}
@@ -431,7 +427,8 @@ export function SecretList({ vault }: { vault?: Vault }) {
                     </span>
                     {secret.status !== "trashed" && (
                       // Above the row link, like the checkbox.
-                      <span className="relative z-10 -mr-2">
+                      <span className="relative z-10 -mr-2 flex">
+                        <RowActions secret={secret} />
                         <FavoriteButton secretId={secret.id} label={secret.label} />
                       </span>
                     )}
@@ -455,6 +452,42 @@ export function SecretList({ vault }: { vault?: Vault }) {
         </div>
       )}
     </section>
+  );
+}
+
+/** Copy the main value or share the secret, without opening its page. */
+function RowActions({ secret }: { secret: Secret }) {
+  const allowed = useCan();
+  const sharingOn = useShareLinksEnabled();
+  const [sharing, setSharing] = useState(false);
+  const { mutateAsync: revealField } = useRevealField(secret.vaultId, secret.id);
+  const main = mainField(secretTypeSpec(secret.type));
+  return (
+    <>
+      {allowed("reveal_secrets") && (
+        <CopyButton
+          secret
+          value={() => revealField(main.name)}
+          what={`${main.label.toLowerCase()} of ${secret.label}`}
+          explain={fieldError}
+          className="hover:bg-background"
+        />
+      )}
+      {secret.status === "active" && allowed("share_secrets") && sharingOn && (
+        <button
+          type="button"
+          aria-label={`Share ${secret.label}`}
+          title="Share"
+          onClick={() => setSharing(true)}
+          className="text-muted-foreground hover:text-foreground hover:bg-background flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors max-sm:hidden"
+        >
+          <Share2 size={14} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      )}
+      {sharing && (
+        <ShareDialog vaultId={secret.vaultId} secret={secret} open onOpenChange={setSharing} />
+      )}
+    </>
   );
 }
 

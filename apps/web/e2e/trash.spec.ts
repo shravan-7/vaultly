@@ -33,7 +33,8 @@ test("a deleted secret and vault come back from the trash", async ({ page, reque
 
   // The vault, with that secret in it.
   await page.goto(`/vaults/${vaultId}`);
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Delete vault" }).click();
   const confirm = page.getByRole("dialog", { name: "Delete Production?" });
   await expect(confirm).toContainText("restore it from the trash for 30 days");
   await confirm.getByRole("textbox").fill("Production");
