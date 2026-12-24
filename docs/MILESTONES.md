@@ -1336,8 +1336,8 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 
 **Acceptance Criteria:**
 - [x] Go fuzz tests for the crypto, the blob format, import parsers and export, run in CI
-- [ ] The OpenSSF Best Practices badge (passing)
-- [ ] A third-party security review, its findings fixed or recorded, and its report published
+- [x] The OpenSSF Best Practices badge (passing): [project 18664](https://www.bestpractices.dev/projects/18664)
+- [ ] A third-party security review, its findings fixed or recorded, and its report published. Set aside for now (December 2026)
 - [x] The API stability policy (8.4) applies from 1.0; upgrading from every 0.x release is tested
 
 ---

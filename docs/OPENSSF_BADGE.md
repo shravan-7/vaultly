@@ -5,6 +5,10 @@ The answers for the *passing* badge, for whoever fills in the form at
 maintainer has to do it: it asks what the maintainers know and do, and signs in
 with their GitHub account.
 
+Vaultly has the passing badge since December 2026:
+[project 18664](https://www.bestpractices.dev/projects/18664). How it was
+applied for, and what to go through again when an answer changes:
+
 1. Sign in with GitHub, choose **Get Your Badge Now**, and enter
    `https://github.com/shravan-7/vaultly` for both the project and the repository.
 2. Answer each criterion as below. Leave the ones marked **You decide** until

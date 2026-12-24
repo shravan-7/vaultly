@@ -8,6 +8,7 @@ Open-source, self-hosted secret sharing for teams.
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-336791?style=flat&logo=postgresql)](https://www.postgresql.org/)
 [![CI](https://github.com/shravan-7/vaultly/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/shravan-7/vaultly/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/shravan-7/vaultly/badge)](https://scorecard.dev/viewer/?uri=github.com/shravan-7/vaultly)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18664/badge)](https://www.bestpractices.dev/projects/18664)
 
 Vaultly is a credential store you run yourself. Your team keeps API keys,
 passwords, SSH keys, `.env` files and database credentials in shared vaults,
