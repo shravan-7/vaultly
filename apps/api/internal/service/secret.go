@@ -108,6 +108,7 @@ type Secret struct {
 	CreatedBy      uuid.UUID
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	DeletedAt      *time.Time // when it was moved to the trash
 	// SearchRank is how well the secret matched the search: 3 label, 2
 	// description, 1 tag; 0 when not searching. Listings only.
 	SearchRank int
@@ -876,7 +877,7 @@ func (s *SecretService) Trash(ctx context.Context, ref SecretRef, userID uuid.UU
 		}
 		var meta map[string]any
 		if revoked > 0 {
-			meta = map[string]any{"revokedShareLinks": revoked}
+			meta = map[string]any{metaRevokedLinks: revoked}
 		}
 		return s.record(ctx, &sec, userID, AuditSecretDeleted, meta)
 	})

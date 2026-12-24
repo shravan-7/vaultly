@@ -108,3 +108,21 @@ func RequireManagerTwoFactorForPath(authz WorkspaceAuthorizer, users UserLookup,
 		})
 	}
 }
+
+// RequireOwnerTwoFactor asks for a second factor whatever the caller's role:
+// for restoring a deleted workspace, which only its owner can do, and which
+// the gates above can't look up.
+func RequireOwnerTwoFactor(users UserLookup, log *zap.Logger) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			userID, err := UserIDFromContext(r.Context())
+			if err != nil {
+				response.Error(w, apperrors.Unauthorized("Authentication required."))
+				return
+			}
+			if checkManagerTwoFactor(w, r, users, log, userID, service.RoleOwner) {
+				next.ServeHTTP(w, r)
+			}
+		})
+	}
+}

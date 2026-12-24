@@ -24,6 +24,8 @@ export interface Vault {
   createdBy: string;
   createdAt: string;
   updatedAt: string;
+  /** When it was deleted; only while it's in the trash. */
+  deletedAt?: string;
 }
 
 /** One live grant to a vault (GET /vaults/{id}/access). */

@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -24,6 +25,8 @@ type WorkspaceService interface {
 	Get(ctx context.Context, userID, workspaceID uuid.UUID) (service.Workspace, error)
 	Rename(ctx context.Context, userID, workspaceID uuid.UUID, name string) (service.Workspace, error)
 	Delete(ctx context.Context, userID, workspaceID uuid.UUID) error
+	ListDeleted(ctx context.Context, userID uuid.UUID, since time.Time) ([]service.Workspace, error)
+	Restore(ctx context.Context, userID, workspaceID uuid.UUID, since time.Time) (service.Workspace, error)
 	GetIPAllowlist(ctx context.Context, userID, workspaceID uuid.UUID) (service.IPAllowlist, error)
 	SetIPAllowlist(ctx context.Context, userID, workspaceID uuid.UUID, people, serviceAccounts []string) (service.IPAllowlist, error)
 	ListMembers(ctx context.Context, userID, workspaceID uuid.UUID, role service.WorkspaceRole, limit, offset int) (service.MemberPage, error)
@@ -34,11 +37,13 @@ type WorkspaceService interface {
 // than act inside one.
 type WorkspaceHandler struct {
 	workspaces WorkspaceService
+	// trashRetention is how long a deleted workspace can be restored.
+	trashRetention time.Duration
 }
 
 // NewWorkspaceHandler returns a WorkspaceHandler.
-func NewWorkspaceHandler(workspaces WorkspaceService) *WorkspaceHandler {
-	return &WorkspaceHandler{workspaces: workspaces}
+func NewWorkspaceHandler(workspaces WorkspaceService, trashRetention time.Duration) *WorkspaceHandler {
+	return &WorkspaceHandler{workspaces: workspaces, trashRetention: trashRetention}
 }
 
 func toWorkspaceResponse(ws *service.Workspace) dto.WorkspaceResponse {
@@ -55,6 +60,7 @@ func toWorkspaceResponse(ws *service.Workspace) dto.WorkspaceResponse {
 		CreatedAt:   formatTime(ws.CreatedAt),
 		UpdatedAt:   formatTime(ws.UpdatedAt),
 		IPAllowed:   !ws.IPBlocked,
+		DeletedAt:   formatOptTime(ws.DeletedAt),
 	}
 }
 
@@ -248,4 +254,42 @@ func toMemberResponse(m *service.Member) dto.MemberResponse {
 
 		TwoFactorEnabled: m.TwoFactorEnabled,
 	}
+}
+
+// Deleted handles GET /workspaces/deleted: the caller's own deleted
+// workspaces that can still be restored.
+func (h *WorkspaceHandler) Deleted(w http.ResponseWriter, r *http.Request) {
+	userID, ok := currentUser(w, r)
+	if !ok {
+		return
+	}
+	list, err := h.workspaces.ListDeleted(r.Context(), userID, time.Now().Add(-h.trashRetention))
+	if err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to list deleted workspaces."))
+		return
+	}
+	out := make([]dto.WorkspaceResponse, len(list))
+	for i := range list {
+		list[i].Role = service.RoleOwner
+		out[i] = toWorkspaceResponse(&list[i])
+	}
+	response.Success(w, http.StatusOK, out)
+}
+
+// Restore handles POST /workspaces/{id}/restore.
+func (h *WorkspaceHandler) Restore(w http.ResponseWriter, r *http.Request) {
+	userID, ok := currentUser(w, r)
+	if !ok {
+		return
+	}
+	id, ok := pathUUID(w, r, "id", "Workspace")
+	if !ok {
+		return
+	}
+	ws, err := h.workspaces.Restore(r.Context(), userID, id, time.Now().Add(-h.trashRetention))
+	if err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to restore workspace."))
+		return
+	}
+	response.Success(w, http.StatusOK, toWorkspaceResponse(&ws))
 }

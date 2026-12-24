@@ -11,4 +11,6 @@ type InstanceResponse struct {
 	SignupDomainsRestricted bool `json:"signupDomainsRestricted"`
 	// ShareLinksEnabled: secrets can be shared by link.
 	ShareLinksEnabled bool `json:"shareLinksEnabled"`
+	// TrashRetentionDays is how long deleted things can be restored.
+	TrashRetentionDays int `json:"trashRetentionDays"`
 }

@@ -8,6 +8,8 @@ import { EmptyState, LoadError, PageHeader, buttonStyles } from "@/components/ap
 import { useCurrentWorkspace } from "@/lib/workspace/hooks";
 import { useWorkspaceStore } from "@/lib/workspace/store";
 import { formatDate } from "@/lib/format";
+import { TrashList } from "@/components/trash/trash-list";
+import { useDeletedWorkspaces, useRestoreWorkspace } from "@/lib/trash/hooks";
 import { CreateWorkspaceDialog } from "./create-workspace-dialog";
 
 /**
@@ -148,8 +150,32 @@ export function WorkspacesView() {
         )}
       </div>
 
+      <DeletedWorkspaces />
+
       <CreateWorkspaceDialog open={creating} onOpenChange={onCreateChange} />
     </div>
+  );
+}
+
+/** What you deleted and can still get back; nothing when there's none. */
+function DeletedWorkspaces() {
+  const deleted = useDeletedWorkspaces();
+  const restore = useRestoreWorkspace();
+  if (!deleted.data?.length) return null;
+  return (
+    <section className="mt-10">
+      <h2 className="text-foreground mb-3 text-[16px] font-medium">Deleted workspaces</h2>
+      <TrashList
+        label="Deleted workspaces"
+        items={deleted.data.map((ws) => ({
+          id: ws.id,
+          name: ws.name,
+          detail: ws.slug,
+          deletedAt: ws.deletedAt,
+          restore: () => restore.mutateAsync(ws.id),
+        }))}
+      />
+    </section>
   );
 }
 

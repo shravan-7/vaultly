@@ -32,6 +32,8 @@ type WorkspaceResponse struct {
 	// IPAllowed: the caller can use it from the address they're at (Slice
 	// 12.3).
 	IPAllowed bool `json:"ipAllowed"`
+	// DeletedAt is set in GET /workspaces/deleted only.
+	DeletedAt *string `json:"deletedAt,omitempty"`
 }
 
 // IPAllowlistRequest is the PUT /workspaces/{id}/ip-allowlist body. Both are

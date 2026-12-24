@@ -180,6 +180,10 @@ type Querier interface {
 	// The confirmed pending secret becomes the secret; the confirming code's
 	// step is spent.
 	EnableTOTP(ctx context.Context, arg EnableTOTPParams) (int64, error)
+	// The memberships, grants and open invites, in a workspace being restored, of people whose
+	// account was deleted meanwhile: deleting it ended only those in live
+	// workspaces.
+	EndDeletedUsersAccess(ctx context.Context, workspaceID pgtype.UUID) error
 	// The grant an approval made has run out (Slice 3.3).
 	ExpireApprovedAccessRequest(ctx context.Context, id pgtype.UUID) (int64, error)
 	// The daily expiry job (Slice 1.6): active secrets whose expiry has passed
@@ -296,6 +300,11 @@ type Querier interface {
 	// The next entries to send, oldest first: a workspace's (from audit_logs)
 	// or the instance's.
 	ListAuditStream(ctx context.Context, batchSize int32) ([]ListAuditStreamRow, error)
+	// The vaults in the workspace's trash, last deleted first (ADR-085).
+	ListDeletedVaults(ctx context.Context, arg ListDeletedVaultsParams) ([]ListDeletedVaultsRow, error)
+	// The workspaces this owner deleted since a time, last deleted first: the ones
+	// they can still restore (ADR-085).
+	ListDeletedWorkspaces(ctx context.Context, arg ListDeletedWorkspacesParams) ([]Workspace, error)
 	// Which of these people turned the kind's email off.
 	ListEmailMuted(ctx context.Context, arg ListEmailMutedParams) ([]pgtype.UUID, error)
 	ListExpiredVaultExports(ctx context.Context, batchSize int32) ([]ListExpiredVaultExportsRow, error)
@@ -493,6 +502,10 @@ type Querier interface {
 	// still count every view.
 	PruneShareLinkViews(ctx context.Context, arg PruneShareLinkViewsParams) (int64, error)
 	PurgeAuditLogs(ctx context.Context, arg PurgeAuditLogsParams) (int32, error)
+	// Deletes up to batch_size vaults deleted longer ago than older_than, or in a
+	// workspace that was, with all they hold, through the owner's function
+	// (migration 000056, ADR-085).
+	PurgeDeletedVaults(ctx context.Context, arg PurgeDeletedVaultsParams) (int32, error)
 	// Deleted themselves, or with their workspace.
 	PurgeDeletedWebhooks(ctx context.Context, before pgtype.Timestamptz) (int64, error)
 	// Links that ended (expired, or revoked) before the cutoff. Their tokens
@@ -550,6 +563,8 @@ type Querier interface {
 	ResetUserTwoFactor(ctx context.Context, id pgtype.UUID) (int64, error)
 	// Out of the trash: active, or expired if its date passed meanwhile.
 	RestoreSecret(ctx context.Context, arg RestoreSecretParams) (int64, error)
+	RestoreVault(ctx context.Context, arg RestoreVaultParams) (int64, error)
+	RestoreWorkspace(ctx context.Context, arg RestoreWorkspaceParams) (Workspace, error)
 	// Send a finished delivery again, from its first attempt.
 	RetryWebhookDelivery(ctx context.Context, arg RetryWebhookDeliveryParams) (int64, error)
 	// A ready export whose emails couldn't be queued: failed, so the person can
@@ -569,6 +584,10 @@ type Querier interface {
 	// has one is refused, but it isn't theft, which would end the sessions made
 	// since.
 	RevokeAllUserRefreshTokens(ctx context.Context, userID pgtype.UUID) error
+	// Every unrevoked link into a vault, or (vault_id NULL) into the whole
+	// workspace: when it's deleted, so restoring it brings none back, and when it's
+	// restored, for one deleted before that (ADR-085).
+	RevokeContainerShareLinks(ctx context.Context, arg RevokeContainerShareLinksParams) (int64, error)
 	// A new request retires the older links, so only the newest one works.
 	RevokeEmailChangeTokens(ctx context.Context, userID pgtype.UUID) error
 	RevokeInvite(ctx context.Context, arg RevokeInviteParams) (int64, error)

@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/database/sqlc"
@@ -191,16 +193,50 @@ func (s *workspaceStore) SetOwner(ctx context.Context, id, ownerID, newOwnerID u
 	return nil
 }
 
-func (s *workspaceStore) SoftDelete(ctx context.Context, id, ownerID uuid.UUID) error {
+func (s *workspaceStore) SoftDelete(ctx context.Context, id, ownerID uuid.UUID) (int, error) {
 	n, err := s.queries(ctx).SoftDeleteWorkspace(ctx, sqlc.SoftDeleteWorkspaceParams{
 		ID:      toPgUUID(id),
 		OwnerID: toPgUUID(ownerID),
 	})
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if n == 0 {
-		return service.ErrWorkspaceNotFound
+		return 0, service.ErrWorkspaceNotFound
 	}
-	return nil
+	return revokeContainerLinks(ctx, s.queries(ctx), id, nil)
+}
+
+func (s *workspaceStore) ListDeleted(ctx context.Context, ownerID uuid.UUID, since time.Time) ([]service.Workspace, error) {
+	rows, err := s.queries(ctx).ListDeletedWorkspaces(ctx, sqlc.ListDeletedWorkspacesParams{
+		OwnerID: toPgUUID(ownerID), Since: pgtype.Timestamptz{Time: since, Valid: true},
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]service.Workspace, len(rows))
+	for i := range rows {
+		out[i] = toWorkspace(&rows[i])
+		out[i].DeletedAt = optTime(rows[i].DeletedAt)
+	}
+	return out, nil
+}
+
+func (s *workspaceStore) Restore(ctx context.Context, id, ownerID uuid.UUID, since time.Time) (service.Workspace, error) {
+	w, err := s.queries(ctx).RestoreWorkspace(ctx, sqlc.RestoreWorkspaceParams{
+		ID: toPgUUID(id), OwnerID: toPgUUID(ownerID), Since: pgtype.Timestamptz{Time: since, Valid: true},
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return service.Workspace{}, service.ErrWorkspaceNotFound
+	}
+	if err != nil {
+		return service.Workspace{}, workspaceConflict(err)
+	}
+	if err := s.queries(ctx).EndDeletedUsersAccess(ctx, toPgUUID(id)); err != nil {
+		return service.Workspace{}, err
+	}
+	if _, err := revokeContainerLinks(ctx, s.queries(ctx), id, nil); err != nil {
+		return service.Workspace{}, err
+	}
+	return toWorkspace(&w), nil
 }

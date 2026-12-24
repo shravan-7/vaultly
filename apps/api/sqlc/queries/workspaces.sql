@@ -99,3 +99,47 @@ FROM workspaces
 WHERE id = @id
   AND deleted_at IS NULL
 FOR UPDATE;
+
+-- name: ListDeletedWorkspaces :many
+-- The workspaces this owner deleted since a time, last deleted first: the ones
+-- they can still restore (ADR-085).
+SELECT *
+FROM workspaces
+WHERE owner_id = @owner_id
+  AND deleted_at > @since::timestamptz
+ORDER BY deleted_at DESC, id;
+
+-- name: RestoreWorkspace :one
+UPDATE workspaces
+SET deleted_at = NULL,
+    updated_at = now()
+WHERE id = @id
+  AND owner_id = @owner_id
+  AND deleted_at > @since::timestamptz
+RETURNING *;
+
+-- name: EndDeletedUsersAccess :exec
+-- The memberships, grants and open invites, in a workspace being restored, of people whose
+-- account was deleted meanwhile: deleting it ended only those in live
+-- workspaces.
+WITH gone AS (
+    SELECT m.user_id
+    FROM workspace_memberships m
+    JOIN users u ON u.id = m.user_id AND u.deleted_at IS NOT NULL
+    WHERE m.workspace_id = @workspace_id AND m.removed_at IS NULL
+), grants AS (
+    UPDATE vault_memberships AS g
+    SET revoked_at = now()
+    WHERE g.workspace_id = @workspace_id AND g.revoked_at IS NULL
+      AND g.user_id IN (SELECT user_id FROM gone)
+), invites AS (
+    -- Nobody joins on the word of someone who is gone.
+    UPDATE workspace_invites AS i
+    SET revoked_at = now()
+    WHERE i.workspace_id = @workspace_id AND i.accepted_at IS NULL AND i.revoked_at IS NULL
+      AND i.invited_by IN (SELECT user_id FROM gone)
+)
+UPDATE workspace_memberships AS m
+SET removed_at = now()
+WHERE m.workspace_id = @workspace_id AND m.removed_at IS NULL
+  AND m.user_id IN (SELECT user_id FROM gone);

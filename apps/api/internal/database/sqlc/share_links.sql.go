@@ -692,6 +692,32 @@ func (q *Queries) RecordShareLinkView(ctx context.Context, arg RecordShareLinkVi
 	return err
 }
 
+const revokeContainerShareLinks = `-- name: RevokeContainerShareLinks :execrows
+UPDATE share_links AS l
+SET revoked_at = now()
+FROM secrets s
+WHERE s.id = l.secret_id
+  AND l.workspace_id = $1
+  AND ($2::uuid IS NULL OR s.vault_id = $2::uuid)
+  AND l.revoked_at IS NULL
+`
+
+type RevokeContainerShareLinksParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	VaultID     pgtype.UUID `json:"vault_id"`
+}
+
+// Every unrevoked link into a vault, or (vault_id NULL) into the whole
+// workspace: when it's deleted, so restoring it brings none back, and when it's
+// restored, for one deleted before that (ADR-085).
+func (q *Queries) RevokeContainerShareLinks(ctx context.Context, arg RevokeContainerShareLinksParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeContainerShareLinks, arg.WorkspaceID, arg.VaultID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const revokeShareLink = `-- name: RevokeShareLink :execrows
 UPDATE share_links
 SET revoked_at = now()

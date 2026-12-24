@@ -73,7 +73,7 @@ func everything(t *testing.T) chi.Router {
 	pass := func(next http.Handler) http.Handler { return next }
 	mw := Middleware{
 		Auth: middleware.NewAuthMiddleware(&jwt.Manager{}, nil), Workspace: pass, Verified: pass,
-		Reverified: pass, ManagerTwoFactor: pass, ManagerTwoFactorPath: pass,
+		Reverified: pass, ManagerTwoFactor: pass, ManagerTwoFactorPath: pass, OwnerTwoFactor: pass,
 	}
 	limits := RateLimits{Auth: pass, User: pass}
 	r, err := Setup(h, mw, limits, zap.NewNop(), zap.NewNop(), nil, nil, false)

@@ -90,6 +90,8 @@ export function describeEntry(e: AuditEntry): string {
       }`;
     }
     case "vault.deleted":
+    case "vault.restored":
+    case "vault.purged":
       return `with ${num("secretCount") ?? 0} secrets`;
     case "share_link.created": {
       const views = num("maxViews");
@@ -241,7 +243,8 @@ export function actionTone(action: string): "error" | "sage" | "lav" | "neutral"
 /** Where the entry's resource lives in the app, if it still can be opened. */
 export function resourceHref(e: AuditEntry): string | null {
   if (!e.resourceId) return null;
-  if (e.resourceType === "vault" && e.action !== "vault.deleted") return `/vaults/${e.resourceId}`;
+  if (e.resourceType === "vault" && !["vault.deleted", "vault.purged"].includes(e.action))
+    return `/vaults/${e.resourceId}`;
   if (e.resourceType === "access_request") return "/access-requests";
   if (e.resourceType === "service_account" && e.action !== "service_account.deleted") {
     return `/settings/service-accounts/${e.resourceId}`;

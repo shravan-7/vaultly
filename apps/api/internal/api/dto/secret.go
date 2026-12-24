@@ -93,6 +93,8 @@ type SecretResponse struct {
 	CreatedBy            string            `json:"createdBy"`
 	CreatedAt            string            `json:"createdAt"`
 	UpdatedAt            string            `json:"updatedAt"`
+	// DeletedAt is when it was moved to the trash; absent otherwise.
+	DeletedAt *string `json:"deletedAt,omitempty"`
 }
 
 // SecretSearchResponse is a secret found across vaults, with its vault's name.

@@ -60,6 +60,8 @@ var chatPhrases = map[string]string{
 	AuditVaultCreated:        "created the vault {label}",
 	AuditVaultUpdated:        "changed the vault {label}",
 	AuditVaultDeleted:        "deleted the vault {label}",
+	AuditVaultRestored:       "restored the vault {label}",
+	AuditVaultPurged:         "deleted the vault {label} for good",
 	AuditVaultExported:       "exported the vault {label}",
 	AuditVaultImported:       "imported secrets into the vault {label}",
 	AuditVaultAccessGranted:  "gave {email} access to the vault {label}",
@@ -71,6 +73,7 @@ var chatPhrases = map[string]string{
 	AuditWorkspaceCreated:            "created the workspace {label}",
 	AuditWorkspaceRenamed:            "renamed the workspace from {from} to {to}",
 	AuditWorkspaceDeleted:            "deleted the workspace {label}",
+	AuditWorkspaceRestored:           "restored the workspace {label}",
 	AuditWorkspaceIPAllowlistChanged: "changed where the workspace may be used from",
 	AuditOwnershipTransferred:        "made {toEmail} the owner of the workspace",
 
@@ -217,7 +220,7 @@ func chatPath(e *AuditEntry, meta map[string]any) string {
 		return ""
 	}
 	switch e.Action {
-	case AuditVaultDeleted, AuditSecretDeleted, AuditSecretPurged, AuditServiceAccountDeleted, AuditWebhookDeleted, AuditWorkspaceDeleted:
+	case AuditVaultDeleted, AuditVaultPurged, AuditSecretDeleted, AuditSecretPurged, AuditServiceAccountDeleted, AuditWebhookDeleted, AuditWorkspaceDeleted:
 		return ""
 	}
 	id := e.ResourceID.String()

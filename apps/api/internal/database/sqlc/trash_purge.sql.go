@@ -11,6 +11,25 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const purgeDeletedVaults = `-- name: PurgeDeletedVaults :one
+SELECT purge_deleted_vaults($1::interval, $2::int)::int AS purged
+`
+
+type PurgeDeletedVaultsParams struct {
+	OlderThan pgtype.Interval `json:"older_than"`
+	BatchSize int32           `json:"batch_size"`
+}
+
+// Deletes up to batch_size vaults deleted longer ago than older_than, or in a
+// workspace that was, with all they hold, through the owner's function
+// (migration 000056, ADR-085).
+func (q *Queries) PurgeDeletedVaults(ctx context.Context, arg PurgeDeletedVaultsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, purgeDeletedVaults, arg.OlderThan, arg.BatchSize)
+	var purged int32
+	err := row.Scan(&purged)
+	return purged, err
+}
+
 const purgeTrashedSecrets = `-- name: PurgeTrashedSecrets :one
 SELECT purge_trashed_secrets($1::interval, $2::int)::int AS purged
 `

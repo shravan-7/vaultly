@@ -118,6 +118,9 @@ type Middleware struct {
 	// 4.5, ADR-052). Required: Setup fails without them.
 	ManagerTwoFactor     func(http.Handler) http.Handler
 	ManagerTwoFactorPath func(http.Handler) http.Handler
+	// OwnerTwoFactor is the same for restoring a deleted workspace
+	// (middleware.RequireOwnerTwoFactor).
+	OwnerTwoFactor func(http.Handler) http.Handler
 	// Observe counts and traces every request (middleware.Observe; Slice
 	// 11.1). Nil does neither.
 	Observe func(http.Handler) http.Handler
@@ -127,7 +130,7 @@ type Middleware struct {
 // a verified email, two-factor for owners and admins, then recent
 // re-verification for sensitive actions.
 type gates struct {
-	verified, managerTwoFactor, managerTwoFactorPath, reverified func(http.Handler) http.Handler
+	verified, managerTwoFactor, managerTwoFactorPath, ownerTwoFactor, reverified func(http.Handler) http.Handler
 }
 
 // useBase mounts what every request goes through, and the answers for those no
@@ -168,7 +171,7 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, log, accessLogger *zap
 	if mw.Reverified == nil || h.Reverify == nil {
 		return nil, errReverifyUnwired
 	}
-	if mw.ManagerTwoFactor == nil || mw.ManagerTwoFactorPath == nil {
+	if mw.ManagerTwoFactor == nil || mw.ManagerTwoFactorPath == nil || mw.OwnerTwoFactor == nil {
 		return nil, errManagerTwoFactorUnwired
 	}
 	// A malformed TRUSTED_PROXIES is a startup error (ADR-020).
@@ -201,6 +204,7 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, log, accessLogger *zap
 		verified:             orPass(mw.Verified),
 		managerTwoFactor:     mw.ManagerTwoFactor,
 		managerTwoFactorPath: mw.ManagerTwoFactorPath,
+		ownerTwoFactor:       mw.OwnerTwoFactor,
 		reverified:           mw.Reverified,
 	}
 
@@ -503,6 +507,10 @@ func mountWorkspaces(r chi.Router, h *Handlers, g gates) {
 // handing it over also need recent re-verification (Slice 4.4).
 func mountWorkspaceManagement(r chi.Router, h *Handlers, g gates) {
 	r.Post("/", h.Workspace.Create)
+	// The trash (ADR-085). Restoring takes what deleting does: a second
+	// factor and recent re-verification.
+	r.Get("/deleted", h.Workspace.Deleted)
+	r.With(g.ownerTwoFactor, g.reverified).Post("/{id}/restore", h.Workspace.Restore)
 	r.Route("/{id}", func(r chi.Router) {
 		r.Post("/leave", h.Member.Leave)
 		r.Group(func(r chi.Router) {
@@ -653,6 +661,9 @@ func mountVaultManagement(r chi.Router, h *Handlers, reverified func(http.Handle
 	r.Post("/", h.Vault.Create)
 	r.Patch("/{id}", h.Vault.Update)
 	r.Delete("/{id}", h.Vault.Delete)
+	// The vaults in the trash, and out of it again (ADR-085).
+	r.Get("/deleted", h.Vault.Deleted)
+	r.Post("/{id}/restore", h.Vault.Restore)
 
 	// Who can open the vault (Slice 3.1, ADR-044): owners and admins.
 	r.Get("/{id}/access", h.Access.List)

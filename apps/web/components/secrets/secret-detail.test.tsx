@@ -26,6 +26,7 @@ vi.mock("@/lib/secrets/hooks", () => {
 });
 let sharingOn = true;
 vi.mock("@/lib/shares/hooks", () => ({ useShareLinksEnabled: () => sharingOn }));
+vi.mock("@/lib/instance", () => ({ useTrashDays: () => 30 }));
 vi.mock("@/components/shares/share-dialog", () => ({
   ShareDialog: function Dialog({ open }: { open: boolean }) {
     const [link] = useState(() => `link ${Math.random()}`);

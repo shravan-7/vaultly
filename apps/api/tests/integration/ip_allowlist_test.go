@@ -167,7 +167,8 @@ func TestIPAllowlist_ExportLink(t *testing.T) {
 }
 
 // Every route that acts in a workspace refuses. A new one is caught here
-// unless it's listed as not being in a workspace.
+// unless it's listed as not being in a workspace. The two for deleted ones are
+// listed: restoring checks the address itself (TestIPAllowlist_Restore).
 func TestIPAllowlist_EveryRoute(t *testing.T) {
 	e := newSAEnv(t, "member")
 	require.Equal(t, http.StatusOK, e.setIPAllowlist(t, "owner", officeIP, []string{officeIP}, []string{officeIP}).statusCode)
@@ -175,7 +176,7 @@ func TestIPAllowlist_EveryRoute(t *testing.T) {
 	routes, ok := handler.(chi.Routes)
 	require.True(t, ok)
 
-	outside := regexp.MustCompile(`^(/healthz|/readyz|/metrics|/api/v1/(ping|instance|auth/|users/me|invites/|share/|admin/|exports/|openapi|docs)|/api/v1/workspaces/?$|/api/v1/workspaces/\{id\}/leave$)`)
+	outside := regexp.MustCompile(`^(/healthz|/readyz|/metrics|/api/v1/(ping|instance|auth/|users/me|invites/|share/|admin/|exports/|openapi|docs)|/api/v1/workspaces/?$|/api/v1/workspaces/\{id\}/leave$|/api/v1/workspaces/(deleted|\{id\}/restore)$)`)
 	param := regexp.MustCompile(`\{[^}]+\}`)
 	refused := 0
 	require.NoError(t, chi.Walk(routes, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
@@ -230,4 +231,21 @@ func TestIPAllowlist_StreamChecksAgain(t *testing.T) {
 	_, err := app.pool.Exec(t.Context(), `UPDATE workspaces SET people_ip_ranges = '{203.0.113.7/32}' WHERE id = $1`, e.ws)
 	require.NoError(t, err)
 	s.ends(t)
+}
+
+// A deleted workspace comes back only from an address it allows.
+func TestIPAllowlist_Restore(t *testing.T) {
+	e := newPermEnv(t)
+	token := e.people["owner"].token
+	app.reverify(t, token)
+	require.Equal(t, http.StatusOK, e.setIPAllowlist(t, "owner", officeIP, []string{officeIP}, []string{}).statusCode)
+	from := func(ip, method, path string) response {
+		return app.do(t, method, "/api/v1/workspaces/"+e.ws+path, nil, withBearer(token), fromIP(ip))
+	}
+	require.Equal(t, http.StatusOK, from(officeIP, http.MethodDelete, "").statusCode)
+	res := from(elsewhereIP, http.MethodPost, "/restore")
+	assert.Equal(t, http.StatusForbidden, res.statusCode, string(res.body))
+	requireErrorCode(t, res.body, "ip_not_allowed")
+	res = from(officeIP, http.MethodPost, "/restore")
+	assert.Equal(t, http.StatusOK, res.statusCode, string(res.body))
 }

@@ -73,3 +73,23 @@ SET deleted_at = now(),
 WHERE id = @id
   AND workspace_id = @workspace_id
   AND deleted_at IS NULL;
+
+-- name: ListDeletedVaults :many
+-- The vaults in the workspace's trash, last deleted first (ADR-085).
+SELECT v.*,
+       (SELECT count(*) FROM secrets s
+        WHERE s.vault_id = v.id AND s.status <> 'trashed')::int AS secret_count,
+       count(*) OVER () AS total_count
+FROM vaults v
+WHERE v.workspace_id = @workspace_id
+  AND v.deleted_at IS NOT NULL
+ORDER BY v.deleted_at DESC, v.id
+LIMIT @page_limit OFFSET @page_offset;
+
+-- name: RestoreVault :execrows
+UPDATE vaults
+SET deleted_at = NULL,
+    updated_at = now()
+WHERE id = @id
+  AND workspace_id = @workspace_id
+  AND deleted_at IS NOT NULL;

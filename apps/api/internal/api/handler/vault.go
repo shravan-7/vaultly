@@ -23,6 +23,8 @@ type VaultService interface {
 	Get(ctx context.Context, workspaceID, id uuid.UUID) (service.Vault, error)
 	Update(ctx context.Context, workspaceID, id, userID uuid.UUID, patch service.VaultPatch) (service.Vault, error)
 	Delete(ctx context.Context, workspaceID, id, userID uuid.UUID) error
+	ListDeleted(ctx context.Context, workspaceID uuid.UUID, limit, offset int) (service.VaultPage, error)
+	Restore(ctx context.Context, workspaceID, id, userID uuid.UUID) (service.Vault, error)
 }
 
 // VaultHandler serves /vaults (Slice 1.3). Every route sits behind
@@ -188,4 +190,48 @@ func (h *VaultHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.Success(w, http.StatusOK, map[string]string{messageKey: "Vault deleted."})
+}
+
+// Deleted handles GET /vaults/deleted?page=&perPage=: the vaults in the trash.
+func (h *VaultHandler) Deleted(w http.ResponseWriter, r *http.Request) {
+	scope, ok := workspaceScope(w, r)
+	if !ok {
+		return
+	}
+	p := pagination.FromQuery(r.URL.Query())
+	page, err := h.vaults.ListDeleted(r.Context(), scope.ID, p.PerPage, p.Offset())
+	if err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to list deleted vaults."))
+		return
+	}
+	out := make([]dto.VaultResponse, len(page.Vaults))
+	for i := range page.Vaults {
+		v := &page.Vaults[i]
+		v.Access = service.VaultAccessFull // only those who open every vault see this
+		out[i] = toVaultResponse(v)
+		out[i].DeletedAt = formatOptTime(v.DeletedAt)
+	}
+	response.SuccessWithMeta(w, http.StatusOK, out, pagination.NewMeta(p, page.Total))
+}
+
+// Restore handles POST /vaults/{id}/restore.
+func (h *VaultHandler) Restore(w http.ResponseWriter, r *http.Request) {
+	scope, ok := workspaceScope(w, r)
+	if !ok {
+		return
+	}
+	id, ok := pathUUID(w, r, "id", "Vault")
+	if !ok {
+		return
+	}
+	userID, ok := currentUser(w, r)
+	if !ok {
+		return
+	}
+	v, err := h.vaults.Restore(r.Context(), scope.ID, id, userID)
+	if err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to restore vault."))
+		return
+	}
+	response.Success(w, http.StatusOK, toVaultResponse(&v))
 }

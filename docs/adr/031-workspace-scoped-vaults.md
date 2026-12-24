@@ -1,6 +1,7 @@
 # ADR 031 — Workspace-scoped vaults
 
 **Status:** Accepted
+**Amended by:** ADR-085 (a deleted vault can be restored, then is purged)
 **Date:** 2026-12-05
 **Context:** API Service / Web
 

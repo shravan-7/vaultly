@@ -117,6 +117,10 @@ BEGIN
     IF to_regprocedure('public.purge_trashed_secrets(interval, integer)') IS NOT NULL THEN
         GRANT EXECUTE ON FUNCTION public.purge_trashed_secrets(interval, integer) TO vaultly_app;
     END IF;
+    -- The same for vaults deleted over a day ago (ADR-085).
+    IF to_regprocedure('public.purge_deleted_vaults(interval, integer)') IS NOT NULL THEN
+        GRANT EXECUTE ON FUNCTION public.purge_deleted_vaults(interval, integer) TO vaultly_app;
+    END IF;
 END $$;
 
 -- The audit log's retention (Slice 10.4, ADR-076): the app can't delete an

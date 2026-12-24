@@ -17,6 +17,7 @@ import { VaultLoader } from "@/components/vaults/vault-loader";
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { useDocumentTitle } from "@/hooks/use-document-title";
+import { useTrashDays } from "@/lib/instance";
 import { useRestoreSecret, useRevealSecret, useSecret, useTrashSecret } from "@/lib/secrets/hooks";
 import { secretTypeSpec } from "@/lib/secrets/types";
 import { useShareLinksEnabled } from "@/lib/shares/hooks";
@@ -123,6 +124,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
   const sharingOn = useShareLinksEnabled();
   const [extending, setExtending] = useState(false);
   const trashed = secret.status === "trashed";
+  const trashDays = useTrashDays();
   // A new version or a restore seals the values again. Only them: someone
   // else's change must not close a dialog showing a link that's shown once.
   const state = `${secret.currentVersionNumber}:${secret.status}`;
@@ -385,7 +387,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
         open={confirmTrash}
         onOpenChange={setConfirmTrash}
         title={`Move ${secret.label} to the trash?`}
-        description="It stops showing in the vault. You can restore it from the trash."
+        description={`It stops showing in the vault. You can restore it from the trash for ${trashDays} ${trashDays === 1 ? "day" : "days"}; then it's deleted for good.`}
         confirmLabel="Move to trash"
         onConfirm={onTrash}
       />

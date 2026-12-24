@@ -77,6 +77,38 @@ func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams
 	return i, err
 }
 
+const endDeletedUsersAccess = `-- name: EndDeletedUsersAccess :exec
+WITH gone AS (
+    SELECT m.user_id
+    FROM workspace_memberships m
+    JOIN users u ON u.id = m.user_id AND u.deleted_at IS NOT NULL
+    WHERE m.workspace_id = $1 AND m.removed_at IS NULL
+), grants AS (
+    UPDATE vault_memberships AS g
+    SET revoked_at = now()
+    WHERE g.workspace_id = $1 AND g.revoked_at IS NULL
+      AND g.user_id IN (SELECT user_id FROM gone)
+), invites AS (
+    -- Nobody joins on the word of someone who is gone.
+    UPDATE workspace_invites AS i
+    SET revoked_at = now()
+    WHERE i.workspace_id = $1 AND i.accepted_at IS NULL AND i.revoked_at IS NULL
+      AND i.invited_by IN (SELECT user_id FROM gone)
+)
+UPDATE workspace_memberships AS m
+SET removed_at = now()
+WHERE m.workspace_id = $1 AND m.removed_at IS NULL
+  AND m.user_id IN (SELECT user_id FROM gone)
+`
+
+// The memberships, grants and open invites, in a workspace being restored, of people whose
+// account was deleted meanwhile: deleting it ended only those in live
+// workspaces.
+func (q *Queries) EndDeletedUsersAccess(ctx context.Context, workspaceID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, endDeletedUsersAccess, workspaceID)
+	return err
+}
+
 const getWorkspaceByID = `-- name: GetWorkspaceByID :one
 SELECT id, name, slug, type, owner_id, logo_url, created_at, updated_at, deleted_at, people_ip_ranges, service_account_ip_ranges
 FROM workspaces
@@ -130,6 +162,53 @@ func (q *Queries) GetWorkspaceBySlug(ctx context.Context, slug string) (Workspac
 		&i.ServiceAccountIpRanges,
 	)
 	return i, err
+}
+
+const listDeletedWorkspaces = `-- name: ListDeletedWorkspaces :many
+SELECT id, name, slug, type, owner_id, logo_url, created_at, updated_at, deleted_at, people_ip_ranges, service_account_ip_ranges
+FROM workspaces
+WHERE owner_id = $1
+  AND deleted_at > $2::timestamptz
+ORDER BY deleted_at DESC, id
+`
+
+type ListDeletedWorkspacesParams struct {
+	OwnerID pgtype.UUID        `json:"owner_id"`
+	Since   pgtype.Timestamptz `json:"since"`
+}
+
+// The workspaces this owner deleted since a time, last deleted first: the ones
+// they can still restore (ADR-085).
+func (q *Queries) ListDeletedWorkspaces(ctx context.Context, arg ListDeletedWorkspacesParams) ([]Workspace, error) {
+	rows, err := q.db.Query(ctx, listDeletedWorkspaces, arg.OwnerID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Workspace{}
+	for rows.Next() {
+		var i Workspace
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Slug,
+			&i.Type,
+			&i.OwnerID,
+			&i.LogoUrl,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.PeopleIpRanges,
+			&i.ServiceAccountIpRanges,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listWorkspacesForMember = `-- name: ListWorkspacesForMember :many
@@ -253,6 +332,41 @@ type RenameWorkspaceParams struct {
 
 func (q *Queries) RenameWorkspace(ctx context.Context, arg RenameWorkspaceParams) (Workspace, error) {
 	row := q.db.QueryRow(ctx, renameWorkspace, arg.Name, arg.ID, arg.OwnerID)
+	var i Workspace
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Slug,
+		&i.Type,
+		&i.OwnerID,
+		&i.LogoUrl,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.PeopleIpRanges,
+		&i.ServiceAccountIpRanges,
+	)
+	return i, err
+}
+
+const restoreWorkspace = `-- name: RestoreWorkspace :one
+UPDATE workspaces
+SET deleted_at = NULL,
+    updated_at = now()
+WHERE id = $1
+  AND owner_id = $2
+  AND deleted_at > $3::timestamptz
+RETURNING id, name, slug, type, owner_id, logo_url, created_at, updated_at, deleted_at, people_ip_ranges, service_account_ip_ranges
+`
+
+type RestoreWorkspaceParams struct {
+	ID      pgtype.UUID        `json:"id"`
+	OwnerID pgtype.UUID        `json:"owner_id"`
+	Since   pgtype.Timestamptz `json:"since"`
+}
+
+func (q *Queries) RestoreWorkspace(ctx context.Context, arg RestoreWorkspaceParams) (Workspace, error) {
+	row := q.db.QueryRow(ctx, restoreWorkspace, arg.ID, arg.OwnerID, arg.Since)
 	var i Workspace
 	err := row.Scan(
 		&i.ID,

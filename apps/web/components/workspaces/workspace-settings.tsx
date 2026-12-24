@@ -19,6 +19,7 @@ import {
 } from "@/components/app";
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 import { formatDate } from "@/lib/format";
+import { useTrashDays } from "@/lib/instance";
 import { can } from "@/lib/workspace/permissions";
 import {
   useCurrentWorkspace,
@@ -109,6 +110,8 @@ function WorkspaceSettingsForm({ workspace }: { workspace: Workspace }) {
     }
   };
 
+  const trashDays = useTrashDays();
+
   const onLeave = async () => {
     await leave.mutateAsync(workspace.id);
     toast.success("You left the workspace", `You no longer have access to ${workspace.name}.`);
@@ -118,7 +121,10 @@ function WorkspaceSettingsForm({ workspace }: { workspace: Workspace }) {
 
   const onDelete = async () => {
     await remove.mutateAsync(workspace.id);
-    toast.success("Workspace deleted", `${workspace.name} and everything in it is gone.`);
+    toast.success(
+      "Workspace deleted",
+      `You can restore ${workspace.name} from the Workspaces page.`,
+    );
     router.push("/workspaces");
   };
 
@@ -243,7 +249,7 @@ function WorkspaceSettingsForm({ workspace }: { workspace: Workspace }) {
         open={confirmingDelete}
         onOpenChange={setConfirmingDelete}
         title={`Delete ${workspace.name}?`}
-        description="Its vaults and secrets go with it, and you lose access immediately."
+        description={`Its vaults and secrets go with it, and everyone loses access at once. You can restore it for ${trashDays} ${trashDays === 1 ? "day" : "days"}; then its secrets are deleted for good.`}
         confirmLabel="Delete workspace"
         confirmText={workspace.name}
         onConfirm={onDelete}

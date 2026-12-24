@@ -185,7 +185,7 @@ Registered in `cmd/worker/main.go` with asynq's scheduler, in UTC:
 | ------------------------------------------ | ---- |
 | `CRON_EXPIRY_CHECK_SCHEDULE` (`0 0 * * *`) | Mark secrets past their expiry date expired, and email warnings |
 | `CRON_VAULT_ACCESS_SCHEDULE` (`* * * * *`) | Warn of time-limited vault access about to end, and end what ran out |
-| `CRON_PURGE_SCHEDULE` (`0 2 * * *`)        | Purge expired tokens, ended share links, trash past `TRASH_RETENTION_DAYS`, old exports, notifications over 90 days old, webhook deliveries over 30 days old, and audit entries past `AUDIT_RETENTION_DAYS` when it's set |
+| `CRON_PURGE_SCHEDULE` (`0 2 * * *`)        | Purge expired tokens, ended share links, trash and deleted vaults past `TRASH_RETENTION_DAYS`, old exports, notifications over 90 days old, webhook deliveries over 30 days old, and audit entries past `AUDIT_RETENTION_DAYS` when it's set |
 
 ### Webhook Deliveries (Slice 10.2, ADR-074)
 

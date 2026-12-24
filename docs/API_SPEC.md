@@ -235,7 +235,8 @@ What the sign-up page needs before anyone types (ADR-056). Public, `Cache-Contro
     "signupMode": "invite",
     "setupRequired": false,
     "signupDomainsRestricted": true,
-    "shareLinksEnabled": true
+    "shareLinksEnabled": true,
+    "trashRetentionDays": 30
   }
 }
 ```
@@ -244,6 +245,7 @@ What the sign-up page needs before anyone types (ADR-056). Public, `Cache-Contro
 - `setupRequired`: the instance has no account yet, so the next registration is admitted whatever the mode.
 - `signupDomainsRestricted`: only some email domains may sign up. The list itself isn't returned.
 - `shareLinksEnabled`: whether secrets can be shared by link (`SHARE_LINKS_ENABLED`).
+- `trashRetentionDays`: how long deleted things can be restored (`TRASH_RETENTION_DAYS`).
 
 ---
 
@@ -946,7 +948,8 @@ Renames the workspace. The slug never changes.
 
 Soft-deletes the workspace. Its vaults and secrets become unreachable at once
 (every workspace-scoped request is authorized against a live workspace), and
-its name and slug are freed.
+its name and slug are freed. Its share links are revoked. Its owner can restore it for `TRASH_RETENTION_DAYS`;
+then its vaults and secrets are deleted for good (ADR-085).
 
 **Request:** _(empty)_
 
@@ -957,6 +960,31 @@ its name and slug are freed.
 ```
 
 **Errors:** `forbidden` (not the owner), `not_found`
+
+---
+
+### GET /workspaces/deleted
+
+**Auth required:** Yes
+
+The workspaces you own that were deleted and can still be restored, last deleted
+first: the workspace object with `deletedAt`. Its counts are 0.
+
+---
+
+### POST /workspaces/:id/restore
+
+**Auth required:** Yes · **Role:** its owner
+
+Brings a deleted workspace back with its vaults, members and settings. Share
+links stay revoked, and people whose account was deleted meanwhile stay out.
+Like deleting, it needs two-factor authentication and recent re-verification.
+
+**Response `200`:** the workspace object.
+
+**Errors:** `conflict` (its name or slug is taken now), `ip_not_allowed`,
+`not_found` (not yours, not deleted, or deleted too long ago),
+`reverification_required`, `two_factor_required`
 
 ---
 
@@ -1512,8 +1540,9 @@ Any subset of the fields; omitted fields are unchanged. An empty body is a
 
 **Role:** owner, admin (`manage_vaults`, ADR-042)
 
-Soft-deletes the vault; its secrets become unreachable with it, and its name is
-freed.
+Moves the vault to the trash; its secrets become unreachable with it, and its
+name is freed. Its share links are revoked. After `TRASH_RETENTION_DAYS` it's
+deleted for good (ADR-085).
 
 **Response `200`:**
 
@@ -1522,6 +1551,29 @@ freed.
 ```
 
 **Errors:** `not_found`
+
+---
+
+### GET /vaults/deleted
+
+**Role:** owner, admin (`manage_vaults`, ADR-042)
+
+The vaults in the trash, last deleted first: the vault object with `deletedAt`,
+paged like `GET /vaults`.
+
+---
+
+### POST /vaults/:id/restore
+
+**Role:** owner, admin (`manage_vaults`, ADR-042)
+
+Brings a deleted vault back with its secrets, and the access people had to it
+that hasn't ended since. Share links stay revoked.
+
+**Response `200`:** the vault object.
+
+**Errors:** `conflict` (another vault has its name now), `not_found` (not
+deleted, or already gone for good)
 
 ---
 
@@ -2651,7 +2703,8 @@ endpoint that changes or removes an entry. The operator can set a retention
 daily expiry job), `secret.purged` (system: deleted for good after
 `TRASH_RETENTION_DAYS` in the trash), `secret.version_viewed`,
 `secret.version_restored`, `secret.version_labeled`, `vault.created`,
-`vault.updated`, `vault.deleted`, `workspace.created`, `workspace.renamed`, `workspace.ip_allowlist_changed`,
+`vault.updated`, `vault.deleted`, `vault.restored`, `vault.purged`,
+`workspace.created`, `workspace.renamed`, `workspace.deleted`, `workspace.restored`, `workspace.ip_allowlist_changed`,
 `workspace.deleted`, `share_link.created`, `share_link.viewed`,
 `share_link.revoked`, `share_link.unlocked`, `share_link.unlock_failed`.
 `secret.deleted` carries `revokedShareLinks` when trashing revoked links.

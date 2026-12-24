@@ -462,14 +462,14 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Account:       handler.NewAccountHandler(accountSvc, userHandler),
 		Sessions:      handler.NewSessionListHandler(sessionListSvc),
 		Notifications: handler.NewNotificationHandler(notifications),
-		Instance:      handler.NewInstanceHandler(signup, true),
+		Instance:      handler.NewInstanceHandler(signup, true, 30),
 		OAuth:         handler.NewOAuthHandler(oauthSvc, userHandler, cfg, logger).WithPasskeys(passkeySvc.Available()),
 		Health:        healthHandler,
 		User:          userHandler,
 		TwoFactor:     twoFactorHandler,
 		Passkeys:      handler.NewPasskeyHandler(passkeySvc, twoFactorHandler),
 		Reverify:      handler.NewReverifyHandler(reverifySvc),
-		Workspace:     handler.NewWorkspaceHandler(workspaceSvc),
+		Workspace:     handler.NewWorkspaceHandler(workspaceSvc, thirtyDays),
 		Vault:         handler.NewVaultHandler(service.NewVaultService(vaultStore, auditStore, transactor, notifications)),
 		Access:        handler.NewVaultAccessHandler(vaultAccess),
 		Requests:      handler.NewAccessRequestHandler(requestSvc),
@@ -508,6 +508,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 
 		ManagerTwoFactor:     middleware.RequireManagerTwoFactor(userStore, zap.NewNop()),
 		ManagerTwoFactorPath: middleware.RequireManagerTwoFactorForPath(workspaceSvc, userStore, zap.NewNop()),
+		OwnerTwoFactor:       middleware.RequireOwnerTwoFactor(userStore, zap.NewNop()),
 	}
 
 	// buildRouter assembles the real router over this stack with a real

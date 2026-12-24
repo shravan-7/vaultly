@@ -13,6 +13,8 @@ export interface InstanceInfo {
   signupDomainsRestricted: boolean;
   /** Secrets can be shared by link (SHARE_LINKS_ENABLED). */
   shareLinksEnabled: boolean;
+  /** Days a deleted secret, vault or workspace can be restored (TRASH_RETENTION_DAYS). */
+  trashRetentionDays: number;
 }
 
 export const instanceService = {

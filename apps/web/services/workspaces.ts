@@ -52,6 +52,17 @@ export const workspaceService = {
     await apiClient.delete(`/workspaces/${id}`);
   },
 
+  /** Your own deleted workspaces that can still be restored. */
+  async deleted(): Promise<Workspace[]> {
+    const response = await apiClient.get<ApiResponse<Workspace[]>>("/workspaces/deleted");
+    return response.data.data ?? [];
+  },
+
+  async restore(id: string): Promise<Workspace> {
+    const response = await apiClient.post<ApiResponse<Workspace>>(`/workspaces/${id}/restore`);
+    return response.data.data as Workspace;
+  },
+
   /** Where it may be used from (owner and admins; Slice 12.3). */
   async ipAllowlist(id: string): Promise<IPAllowlist> {
     const response = await apiClient.get<ApiResponse<IPAllowlist>>(
