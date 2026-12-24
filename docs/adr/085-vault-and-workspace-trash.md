@@ -34,7 +34,7 @@ deleted nor recoverable.
    to a live vault of its own workspace.
 5. **A restore gives no access back that should have ended.** Deleting a vault or a workspace revokes
    its share links, as trashing a secret does (ADR-036). Restoring revokes any that are left, for
-   ones deleted before this. Restoring a workspace also ends the memberships and grants of people
+   ones deleted before this. Restoring a workspace also ends the memberships, grants and open invitations of people
    whose account was deleted meanwhile. Service account tokens work again with their workspace.
 6. **A workspace's row and its audit log stay** after its vaults are purged. They hold no secret,
    and the log is what shows what happened. A workspace past the retention can't be restored, even

@@ -180,7 +180,7 @@ type Querier interface {
 	// The confirmed pending secret becomes the secret; the confirming code's
 	// step is spent.
 	EnableTOTP(ctx context.Context, arg EnableTOTPParams) (int64, error)
-	// The memberships and grants, in a workspace being restored, of people whose
+	// The memberships, grants and open invites, in a workspace being restored, of people whose
 	// account was deleted meanwhile: deleting it ended only those in live
 	// workspaces.
 	EndDeletedUsersAccess(ctx context.Context, workspaceID pgtype.UUID) error

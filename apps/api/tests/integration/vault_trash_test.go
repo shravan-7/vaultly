@@ -225,8 +225,12 @@ func TestWorkspaceTrash_RestoreIsGuarded(t *testing.T) {
 	e := newAccessEnv(t)
 	owner, member := e.people["owner"], e.people["member"]
 	require.Equal(t, http.StatusCreated, e.as(t, "owner", http.MethodPost, "/vaults/"+e.vault+"/access", map[string]any{"userId": member.id}).statusCode)
+	admin := e.people["admin"]
+	require.Equal(t, http.StatusCreated, app.authed(t, admin.token, http.MethodPost, "/workspaces/"+e.ws+"/invites", map[string]any{"email": uniqueEmail(), "role": "member"}).statusCode)
 	require.Equal(t, http.StatusOK, app.authed(t, owner.token, http.MethodDelete, "/workspaces/"+e.ws, nil).statusCode)
-	_, err := app.pool.Exec(t.Context(), `UPDATE users SET deleted_at = now() WHERE id = $1`, member.id)
+	_, err := app.pool.Exec(t.Context(), `UPDATE users SET deleted_at = now() WHERE id = $1`, admin.id)
+	require.NoError(t, err)
+	_, err = app.pool.Exec(t.Context(), `UPDATE users SET deleted_at = now() WHERE id = $1`, member.id)
 	require.NoError(t, err)
 
 	plain := app.newPlainPerson(t)
@@ -241,7 +245,8 @@ func TestWorkspaceTrash_RestoreIsGuarded(t *testing.T) {
 	require.Equal(t, http.StatusOK, app.authed(t, owner.token, http.MethodPost, "/workspaces/"+e.ws+"/restore", nil).statusCode)
 	assert.Zero(t, countWhere(t, `SELECT count(*) FROM workspace_memberships WHERE workspace_id = $1 AND user_id = $2 AND removed_at IS NULL`, e.ws, member.id))
 	assert.Zero(t, countWhere(t, `SELECT count(*) FROM vault_memberships WHERE workspace_id = $1 AND user_id = $2 AND revoked_at IS NULL`, e.ws, member.id))
-	assert.Equal(t, 3, countWhere(t, `SELECT count(*) FROM workspace_memberships WHERE workspace_id = $1 AND removed_at IS NULL`, e.ws))
+	assert.Zero(t, countWhere(t, `SELECT count(*) FROM workspace_invites WHERE workspace_id = $1 AND accepted_at IS NULL AND revoked_at IS NULL`, e.ws))
+	assert.Equal(t, 2, countWhere(t, `SELECT count(*) FROM workspace_memberships WHERE workspace_id = $1 AND removed_at IS NULL`, e.ws))
 }
 
 // The app role can't move something live to where the purge would take it, and

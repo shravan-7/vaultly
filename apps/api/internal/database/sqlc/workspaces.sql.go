@@ -88,6 +88,12 @@ WITH gone AS (
     SET revoked_at = now()
     WHERE g.workspace_id = $1 AND g.revoked_at IS NULL
       AND g.user_id IN (SELECT user_id FROM gone)
+), invites AS (
+    -- Nobody joins on the word of someone who is gone.
+    UPDATE workspace_invites AS i
+    SET revoked_at = now()
+    WHERE i.workspace_id = $1 AND i.accepted_at IS NULL AND i.revoked_at IS NULL
+      AND i.invited_by IN (SELECT user_id FROM gone)
 )
 UPDATE workspace_memberships AS m
 SET removed_at = now()
@@ -95,7 +101,7 @@ WHERE m.workspace_id = $1 AND m.removed_at IS NULL
   AND m.user_id IN (SELECT user_id FROM gone)
 `
 
-// The memberships and grants, in a workspace being restored, of people whose
+// The memberships, grants and open invites, in a workspace being restored, of people whose
 // account was deleted meanwhile: deleting it ended only those in live
 // workspaces.
 func (q *Queries) EndDeletedUsersAccess(ctx context.Context, workspaceID pgtype.UUID) error {
