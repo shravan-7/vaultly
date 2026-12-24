@@ -51,6 +51,7 @@
   --color-sage-ink: var(--sage-ink);
   --color-sage-wash: var(--sage-wash);
   --color-sage-line: var(--sage-line);
+  --color-bar: var(--bar);
   --color-sage-pill: var(--sage-pill);
   --color-sage-pill-foreground: var(--sage-pill-foreground);
   --color-sage-pill-hover: var(--sage-pill-hover);
@@ -117,6 +118,8 @@
   --sage-ink: #17211a;
   --sage-wash: rgba(47, 106, 62, 0.12);
   --sage-line: rgba(47, 106, 62, 0.3);
+  /* A chart's marks: 3:1 on the card, which the fill isn't. */
+  --bar: #3a8f57;
 
   /* Sage pill — the primary action, each theme's extreme object:
      the darkest large element on paper, the lightest on charcoal.
@@ -191,6 +194,7 @@
   --sage-ink: #131a14;
   --sage-wash: rgba(168, 197, 171, 0.12);
   --sage-line: rgba(168, 197, 171, 0.38);
+  --bar: #4f9f68;
 
   /* The pill on charcoal is the pastel fill — the lightest large
      object on screen, the mirror of light's ink pill. */
@@ -480,6 +484,7 @@
     --sage-ink: #17211a;
     --sage-wash: rgba(47, 106, 62, 0.12);
     --sage-line: rgba(47, 106, 62, 0.3);
+    --bar: #3a8f57;
     --sage-pill: #1f3324;
     --sage-pill-foreground: #cfe6d1;
     --sage-pill-hover: #2a4231;

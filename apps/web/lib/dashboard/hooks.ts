@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";
 import { dashboardService } from "@/services/dashboard";
 
@@ -31,6 +31,27 @@ export function useDashboardAttention() {
     enabled: !!current,
     refetchInterval: 5 * 60_000,
     staleTime: 0,
+    refetchOnMount: "always",
+  });
+}
+
+/** The last days' activity. Another period keeps the chart until it's in. */
+export function useDashboardActivity(days: number) {
+  const { current } = useCurrentWorkspace();
+  return useQuery({
+    queryKey: workspaceScopedKey(current?.id, "dashboard", "activity", days),
+    queryFn: () => dashboardService.activity(days),
+    enabled: !!current,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useDashboardUpcoming() {
+  const { current } = useCurrentWorkspace();
+  return useQuery({
+    queryKey: workspaceScopedKey(current?.id, "dashboard", "upcoming"),
+    queryFn: () => dashboardService.upcoming(),
+    enabled: !!current,
     refetchOnMount: "always",
   });
 }

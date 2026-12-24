@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/database/sqlc"
@@ -86,6 +87,46 @@ func (s *dashboardStore) Departures(ctx context.Context, workspaceID uuid.UUID, 
 		out[i] = service.Departure{
 			UserID: uuid.UUID(rows[i].ID.Bytes), Email: rows[i].Email, FullName: rows[i].FullName, LeftAt: rows[i].LeftAt.Time,
 		}
+	}
+	return out, nil
+}
+
+func (s *dashboardStore) Activity(ctx context.Context, workspaceID uuid.UUID, bounds []time.Time) ([]service.ActivityCount, error) {
+	at := make([]pgtype.Timestamptz, len(bounds))
+	for i, b := range bounds {
+		at[i] = pgtype.Timestamptz{Time: b, Valid: true}
+	}
+	rows, err := sqlc.New(s.pool).CountActivity(ctx, sqlc.CountActivityParams{
+		Bounds: at, WorkspaceID: toPgUUID(workspaceID), Since: at[0], Until: at[len(at)-1],
+	})
+	if err != nil {
+		return nil, err
+	}
+	// Only the buckets with something in them come back.
+	out := make([]service.ActivityCount, len(bounds)-1)
+	for _, r := range rows {
+		out[r.Bucket-1] = service.ActivityCount{Opened: int(r.Opened), Changed: int(r.Changed), Shared: int(r.Shared)}
+	}
+	return out, nil
+}
+
+func (s *dashboardStore) Upcoming(ctx context.Context, workspaceID, userID uuid.UUID, everyone bool, perKind int) (service.Upcoming, error) {
+	rows, err := sqlc.New(s.pool).ListUpcoming(ctx, sqlc.ListUpcomingParams{
+		WorkspaceID: toPgUUID(workspaceID), ViewerID: toPgUUID(userID), AllAccess: everyone,
+		PerKind: int32(min(perKind, 100)), //nolint:gosec // capped here
+	})
+	if err != nil {
+		return service.Upcoming{}, err
+	}
+	out := service.Upcoming{Events: make([]service.UpcomingEvent, len(rows)), Totals: map[service.UpcomingKind]int{}}
+	for i := range rows {
+		r := &rows[i]
+		kind := service.UpcomingKind(r.Kind)
+		out.Events[i] = service.UpcomingEvent{
+			Kind: kind, At: r.At.Time, VaultID: uuid.UUID(r.VaultID.Bytes), VaultName: r.VaultName,
+			SubjectID: uuid.UUID(r.SubjectID.Bytes), Label: r.Label,
+		}
+		out.Totals[kind] = int(r.Total)
 	}
 	return out, nil
 }

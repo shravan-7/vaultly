@@ -3,12 +3,15 @@ package handler
 import (
 	"context"
 	"net/http"
+	"time"
+	_ "time/tzdata" // so zones work in any image
 
 	"github.com/google/uuid"
 
 	"github.com/shravan-7/vaultly/internal/api/dto"
 	"github.com/shravan-7/vaultly/internal/api/httperr"
 	"github.com/shravan-7/vaultly/internal/service"
+	"github.com/shravan-7/vaultly/pkg/apperrors"
 	"github.com/shravan-7/vaultly/pkg/response"
 )
 
@@ -17,6 +20,8 @@ import (
 type DashboardSummarizer interface {
 	Summary(ctx context.Context, workspaceID uuid.UUID) (service.DashboardSummary, error)
 	Attention(ctx context.Context, workspaceID uuid.UUID) (service.DashboardAttention, error)
+	Activity(ctx context.Context, workspaceID uuid.UUID, days int, loc *time.Location) (service.Activity, error)
+	Upcoming(ctx context.Context, workspaceID uuid.UUID) (service.Upcoming, error)
 }
 
 // DashboardHandler serves the dashboard's counts (Slice 7.5).
@@ -82,6 +87,67 @@ func (h *DashboardHandler) Attention(w http.ResponseWriter, r *http.Request) {
 			out.Departures[i] = dto.DepartureResponse{
 				UserID: d.UserID.String(), Email: d.Email, FullName: d.FullName, LeftAt: formatTime(d.LeftAt), ToChange: d.ToChange,
 			}
+		}
+	}
+	response.Success(w, http.StatusOK, out)
+}
+
+// Activity handles GET /dashboard/activity: how much secrets were opened,
+// changed and shared on each of the last 7, 30 or 90 days.
+func (h *DashboardHandler) Activity(w http.ResponseWriter, r *http.Request) {
+	scope, ok := workspaceScope(w, r)
+	if !ok {
+		return
+	}
+	days, ok := map[string]int{"": 30, "7": 7, "30": 30, "90": 90}[r.URL.Query().Get("days")]
+	if !ok {
+		response.Error(w, apperrors.ValidationError("Days must be 7, 30 or 90.", "days"))
+		return
+	}
+	// "Local" would be the server's own zone, which is nobody's.
+	zone := r.URL.Query().Get("timeZone")
+	loc, err := time.LoadLocation(zone)
+	if err != nil || zone == "Local" {
+		response.Error(w, apperrors.ValidationError("Time zone must be a name such as Europe/Berlin.", "timeZone"))
+		return
+	}
+	a, err := h.dashboard.Activity(r.Context(), scope.ID, days, loc)
+	if err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to load the activity."))
+		return
+	}
+	out := dto.DashboardActivityResponse{Days: make([]dto.ActivityDay, len(a.Days)), Previous: dto.ActivityCount(a.Previous)}
+	for i := range a.Days {
+		d := &a.Days[i]
+		out.Days[i] = dto.ActivityDay{Date: d.Date, ActivityCount: dto.ActivityCount(d.ActivityCount)}
+	}
+	response.Success(w, http.StatusOK, out)
+}
+
+// Upcoming handles GET /dashboard/upcoming: what the next 30 days bring in the
+// vaults the caller can open.
+func (h *DashboardHandler) Upcoming(w http.ResponseWriter, r *http.Request) {
+	scope, ok := workspaceScope(w, r)
+	if !ok {
+		return
+	}
+	u, err := h.dashboard.Upcoming(r.Context(), scope.ID)
+	if err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to load what's coming up."))
+		return
+	}
+	out := dto.DashboardUpcomingResponse{
+		Events: make([]dto.UpcomingEvent, len(u.Events)),
+		Totals: dto.UpcomingTotals{
+			Expires: u.Totals[service.UpcomingExpires], Change: u.Totals[service.UpcomingChange],
+			AccessEnds: u.Totals[service.UpcomingAccessEnds],
+		},
+	}
+	for i := range u.Events {
+		e := &u.Events[i]
+		out.Events[i] = dto.UpcomingEvent{
+			Kind: string(e.Kind), At: formatTime(e.At), VaultID: e.VaultID.String(), VaultName: e.VaultName,
+			SubjectID: e.SubjectID.String(), Label: e.Label,
 		}
 	}
 	response.Success(w, http.StatusOK, out)

@@ -30,6 +30,63 @@ type DashboardStore interface {
 	LastHealthCheck(ctx context.Context, workspaceID, userID uuid.UUID) (*time.Time, error)
 	// Departures returns who left lately and hasn't come back, latest first.
 	Departures(ctx context.Context, workspaceID uuid.UUID, limit int) ([]Departure, error)
+	// Activity counts what was done between each bound and the next: one
+	// count fewer than there are bounds.
+	Activity(ctx context.Context, workspaceID uuid.UUID, bounds []time.Time) ([]ActivityCount, error)
+	// Upcoming returns what the next 30 days bring in the vaults the user can
+	// open, up to perKind of each, soonest first; with everyone, whose access
+	// ends and not only the user's.
+	Upcoming(ctx context.Context, workspaceID, userID uuid.UUID, everyone bool, perKind int) (Upcoming, error)
+}
+
+// ActivityCount is how often secrets were opened, changed and shared.
+type ActivityCount struct {
+	Opened  int
+	Changed int
+	Shared  int
+}
+
+// ActivityDay is one day's counts.
+type ActivityDay struct {
+	// Date is the day where it was asked for: 2026-12-24.
+	Date string
+	ActivityCount
+}
+
+// Activity is what was done lately, by day (ADR-094).
+type Activity struct {
+	// Days end with today.
+	Days []ActivityDay
+	// Previous is the total for as many days before them.
+	Previous ActivityCount
+}
+
+// UpcomingKind is why a day is on the timeline.
+type UpcomingKind string
+
+// What the timeline shows.
+const (
+	UpcomingExpires    UpcomingKind = "expires"
+	UpcomingChange     UpcomingKind = "change"
+	UpcomingAccessEnds UpcomingKind = "access_ends"
+)
+
+// UpcomingEvent is one thing that's about to happen.
+type UpcomingEvent struct {
+	Kind      UpcomingKind
+	At        time.Time
+	VaultID   uuid.UUID
+	VaultName string
+	// SubjectID and Label are the secret, or whose access ends.
+	SubjectID uuid.UUID
+	Label     string
+}
+
+// Upcoming is what the next 30 days bring (ADR-094).
+type Upcoming struct {
+	Events []UpcomingEvent
+	// Totals count what there is of each kind, listed or not.
+	Totals map[UpcomingKind]int
 }
 
 // DueSecret is a secret that expires within 7 days, has expired, or is overdue
@@ -78,6 +135,8 @@ const (
 	// dashboardDeparturesRead is how many who left are looked at: each reads
 	// their part of the audit log.
 	dashboardDeparturesRead = 10
+	// dashboardUpcomingMax is how much of each kind the timeline has room for.
+	dashboardUpcomingMax = 12
 )
 
 // DashboardAttention is what needs doing, and how the secrets are kept.
@@ -212,4 +271,42 @@ func (s *DashboardService) departures(ctx context.Context, workspaceID uuid.UUID
 		}
 	}
 	return out, nil
+}
+
+// Activity returns how much secrets were opened, changed and shared on each of
+// the last days, today included, where loc is. It counts what the audit log
+// has, so it needs the same permission.
+func (s *DashboardService) Activity(ctx context.Context, workspaceID uuid.UUID, days int, loc *time.Location) (Activity, error) {
+	if _, err := requirePermission(ctx, workspaceID, PermViewAudit); err != nil {
+		return Activity{}, err
+	}
+	// Midnights, and not steps of 24 hours: a day can have 23 or 25.
+	y, m, d := time.Now().In(loc).Date()
+	bounds := make([]time.Time, 2*days+1)
+	for i := range bounds {
+		bounds[i] = time.Date(y, m, d+1-2*days+i, 0, 0, 0, 0, loc)
+	}
+	counts, err := s.store.Activity(ctx, workspaceID, bounds)
+	if err != nil {
+		return Activity{}, err
+	}
+	out := Activity{Days: make([]ActivityDay, days)}
+	for i := range days {
+		out.Previous.Opened += counts[i].Opened
+		out.Previous.Changed += counts[i].Changed
+		out.Previous.Shared += counts[i].Shared
+		out.Days[i] = ActivityDay{Date: bounds[days+i].Format(time.DateOnly), ActivityCount: counts[days+i]}
+	}
+	return out, nil
+}
+
+// Upcoming returns what the next 30 days bring in the vaults the caller can
+// open: secrets that expire or should change, and access that ends. Whoever
+// decides about access sees everyone's; others see their own.
+func (s *DashboardService) Upcoming(ctx context.Context, workspaceID uuid.UUID) (Upcoming, error) {
+	a, err := requirePermission(ctx, workspaceID, PermView)
+	if err != nil {
+		return Upcoming{}, err
+	}
+	return s.store.Upcoming(ctx, workspaceID, a.UserID, a.Role.Can(PermManageVaultAccess), dashboardUpcomingMax)
 }

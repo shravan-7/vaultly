@@ -639,6 +639,8 @@ func mountPeopleScoped(r chi.Router, h *Handlers, reverified func(http.Handler) 
 	// The dashboard's counts, in one call (Slice 7.5).
 	r.Get("/dashboard", h.Dashboard.Get)
 	r.Get("/dashboard/attention", h.Dashboard.Attention)
+	r.Get("/dashboard/activity", h.Dashboard.Activity)
+	r.Get("/dashboard/upcoming", h.Dashboard.Upcoming)
 
 	// The append-only audit log (Slice 1.7).
 	r.Get("/audit-logs", h.Audit.List)

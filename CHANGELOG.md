@@ -33,7 +33,7 @@ refuses a tag without one.
   `SELECT id, name, deleted_at FROM vaults WHERE deleted_at IS NOT NULL;`
 
 Migration 000051 drops a database type nothing used.
-Migrations 000054, 000055 and 000062 add an index each, without blocking writes: the
+Migrations 000054, 000055, 000062 and 000064 add an index each, without blocking writes: the
 nightly trash purge is much faster on a large instance.
 
 ### Added
@@ -44,6 +44,10 @@ nightly trash purge is much faster on a large instance.
   admins also see how secrets and accounts are kept. Everyone else gets search,
   their favorites and recent secrets with a copy button, their access and their
   account. New: `GET /dashboard/attention` (ADR 093).
+- The dashboard charts how often secrets were opened, changed and shared over
+  7, 30 or 90 days, for owners and admins, and shows everyone what the next 30
+  days bring: expiries, reminders and access that ends. New:
+  `GET /dashboard/activity` and `GET /dashboard/upcoming` (ADR 094).
 - **First steps:** the dashboard of a new workspace says what's left to set up: a vault, a secret, someone
   to share it with. Hide it if you don't need it.
 - **Asking for a secret:** make a link that lets someone without an account put a secret in a vault, once.

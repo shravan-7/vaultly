@@ -11,6 +11,67 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countActivity = `-- name: CountActivity :many
+SELECT width_bucket(created_at, $1::timestamptz[])::int AS bucket,
+       (count(*) FILTER (WHERE action IN ('secret.viewed', 'secret.version_viewed')))::int AS opened,
+       (count(*) FILTER (WHERE action IN ('secret.created', 'secret.updated', 'secret.version_restored')))::int AS changed,
+       (count(*) FILTER (WHERE action = 'share_link.created'))::int AS shared
+FROM audit_logs
+WHERE workspace_id = $2
+  AND created_at >= $3 AND created_at < $4
+  AND action IN ('secret.viewed', 'secret.version_viewed', 'secret.created',
+                 'secret.updated', 'secret.version_restored', 'share_link.created')
+GROUP BY 1
+`
+
+type CountActivityParams struct {
+	Bounds      []pgtype.Timestamptz `json:"bounds"`
+	WorkspaceID pgtype.UUID          `json:"workspace_id"`
+	Since       pgtype.Timestamptz   `json:"since"`
+	Until       pgtype.Timestamptz   `json:"until"`
+}
+
+type CountActivityRow struct {
+	Bucket  int32 `json:"bucket"`
+	Opened  int32 `json:"opened"`
+	Changed int32 `json:"changed"`
+	Shared  int32 `json:"shared"`
+}
+
+// How often secrets were opened, changed and shared between each bound and the
+// next (ADR-094); bucket 1 starts at the first. The caller sets the bounds, so
+// a day is a day where they are. audit_logs_activity_idx answers it alone, and
+// needs this list of actions as it is there.
+func (q *Queries) CountActivity(ctx context.Context, arg CountActivityParams) ([]CountActivityRow, error) {
+	rows, err := q.db.Query(ctx, countActivity,
+		arg.Bounds,
+		arg.WorkspaceID,
+		arg.Since,
+		arg.Until,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountActivityRow{}
+	for rows.Next() {
+		var i CountActivityRow
+		if err := rows.Scan(
+			&i.Bucket,
+			&i.Opened,
+			&i.Changed,
+			&i.Shared,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getDashboardCounts = `-- name: GetDashboardCounts :one
 
 SELECT
@@ -244,6 +305,104 @@ func (q *Queries) ListRecentDepartures(ctx context.Context, arg ListRecentDepart
 			&i.Email,
 			&i.FullName,
 			&i.LeftAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUpcoming = `-- name: ListUpcoming :many
+WITH open_vaults AS MATERIALIZED (
+    SELECT v.id, v.name FROM vaults v
+    WHERE v.workspace_id = $2 AND v.deleted_at IS NULL
+      AND can_open_vault(v.id, $3)
+), live AS (
+    SELECT s.id, s.vault_id, s.label, s.expires_at,
+           s.rotated_at + make_interval(days => s.rotate_every_days) AS change_at
+    FROM secrets s
+    WHERE s.workspace_id = $2 AND s.deleted_at IS NULL
+      AND s.vault_id = ANY(ARRAY(SELECT id FROM open_vaults))
+), ending AS (
+    SELECT g.vault_id, g.user_id, max(g.expires_at) AS at
+    FROM vault_memberships g
+    JOIN workspace_memberships m ON m.workspace_id = g.workspace_id AND m.user_id = g.user_id
+        AND m.removed_at IS NULL AND m.role NOT IN ('owner', 'admin')
+    WHERE g.workspace_id = $2
+      AND g.revoked_at IS NULL
+      AND (g.expires_at IS NULL OR g.expires_at > now())
+      AND ($4::bool OR g.user_id = $3)
+    GROUP BY g.vault_id, g.user_id
+    HAVING bool_and(g.expires_at IS NOT NULL)
+), events AS (
+    SELECT 'expires'::text AS kind, l.expires_at AS at, l.vault_id, l.id AS subject_id, l.label
+    FROM live l
+    UNION ALL
+    SELECT 'change', l.change_at, l.vault_id, l.id, l.label
+    FROM live l
+    UNION ALL
+    SELECT 'access_ends', e.at, e.vault_id, e.user_id, COALESCE(NULLIF(u.full_name, ''), u.email)
+    FROM ending e JOIN users u ON u.id = e.user_id
+), ranked AS (
+    SELECT e.kind, e.at, e.vault_id, e.subject_id, e.label, row_number() OVER (PARTITION BY e.kind ORDER BY e.at, e.subject_id, e.vault_id) AS n,
+           count(*) OVER (PARTITION BY e.kind) AS total
+    FROM events e
+    WHERE e.at > now() AND e.at <= now() + interval '30 days'
+)
+SELECT r.kind, r.at::timestamptz AS at, r.vault_id, v.name AS vault_name, r.subject_id, r.label, r.total
+FROM ranked r
+JOIN open_vaults v ON v.id = r.vault_id
+WHERE r.n <= $1::int
+ORDER BY r.at, r.kind, r.subject_id, r.vault_id
+`
+
+type ListUpcomingParams struct {
+	PerKind     int32       `json:"per_kind"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	ViewerID    pgtype.UUID `json:"viewer_id"`
+	AllAccess   bool        `json:"all_access"`
+}
+
+type ListUpcomingRow struct {
+	Kind      string             `json:"kind"`
+	At        pgtype.Timestamptz `json:"at"`
+	VaultID   pgtype.UUID        `json:"vault_id"`
+	VaultName string             `json:"vault_name"`
+	SubjectID pgtype.UUID        `json:"subject_id"`
+	Label     string             `json:"label"`
+	Total     int64              `json:"total"`
+}
+
+// What the next days bring in the vaults the viewer can open (ADR-094):
+// secrets that expire or should change, and access that ends, the first few of
+// each kind. Access ends when the last of someone's grants to a vault does;
+// everyone's is listed with all_access, and otherwise only the viewer's.
+func (q *Queries) ListUpcoming(ctx context.Context, arg ListUpcomingParams) ([]ListUpcomingRow, error) {
+	rows, err := q.db.Query(ctx, listUpcoming,
+		arg.PerKind,
+		arg.WorkspaceID,
+		arg.ViewerID,
+		arg.AllAccess,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUpcomingRow{}
+	for rows.Next() {
+		var i ListUpcomingRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.At,
+			&i.VaultID,
+			&i.VaultName,
+			&i.SubjectID,
+			&i.Label,
+			&i.Total,
 		); err != nil {
 			return nil, err
 		}

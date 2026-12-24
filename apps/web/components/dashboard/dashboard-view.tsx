@@ -9,12 +9,14 @@ import { useDashboardSummary } from "@/lib/dashboard/hooks";
 import { useSecretsAtHand } from "@/lib/secrets/hooks";
 import { can } from "@/lib/workspace/permissions";
 import type { DashboardSummary, Workspace } from "@/types";
+import { ActivityChart } from "./activity-chart";
 import { AtHand } from "./at-hand";
 import { FirstSteps } from "./first-steps";
 import { NeedsYou } from "./needs-you";
 import { QuickActions } from "./quick-actions";
 import { RecentActivity } from "./recent-activity";
 import { SecurityPanel } from "./security-panel";
+import { Upcoming } from "./upcoming";
 import { YourAccess } from "./your-access";
 import { YourAccount } from "./your-account";
 
@@ -77,12 +79,14 @@ function ForWhoeverRunsIt({ workspace }: { workspace: Workspace }) {
     <div className="grid items-start gap-4 xl:grid-cols-3">
       <NeedsYou workspace={workspace} className="xl:col-span-2" />
       <SecurityPanel workspace={workspace} />
-      <RecentActivity className={atHand ? "xl:col-span-2" : "xl:col-span-3"} />
+      <ActivityChart className={atHand ? "xl:col-span-2" : "xl:col-span-3"} />
       {atHand && (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
           <AtHand mayCopy />
         </div>
       )}
+      <Upcoming everyone className="xl:col-span-3" />
+      <RecentActivity className="xl:col-span-3" />
     </div>
   );
 }
@@ -101,6 +105,7 @@ function ForEveryoneElse({ workspace }: { workspace: Workspace }) {
       <AtHand mayCopy={can(workspace.role, "reveal_secrets")} />
       <YourAccess />
       <NeedsYou workspace={workspace} />
+      <Upcoming className="lg:col-span-2" />
       <YourAccount className="lg:col-span-2" />
     </div>
   );
