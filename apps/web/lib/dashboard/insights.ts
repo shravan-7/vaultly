@@ -1,8 +1,4 @@
-import {
-  NO_AUDIT_FILTERS,
-  serializeAuditFilters,
-  type AuditFilterState,
-} from "@/lib/audit/filters";
+import { auditLogHref, type AuditFilterState } from "@/lib/audit/filters";
 import { formatShortDay, toDateInput } from "@/lib/format";
 import type { DashboardInsights } from "@/types";
 
@@ -17,7 +13,7 @@ export interface Finding {
 }
 
 const auditHref = (day: string, filters: Partial<AuditFilterState>) =>
-  `/audit-log?${serializeAuditFilters({ ...NO_AUDIT_FILTERS, ...filters, fromDate: day, toDate: day })}`;
+  auditLogHref({ ...filters, fromDate: day, toDate: day });
 
 /** The rules' findings in words, the likeliest to matter first. */
 export function findings(insights: DashboardInsights): Finding[] {

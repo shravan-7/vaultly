@@ -2,7 +2,9 @@
 
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { nextPage } from "@/lib/every-page";
-import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";
+import { useServiceAccounts } from "@/lib/service-accounts/hooks";
+import { isServiceAccountEmail, shownEmail } from "@/lib/service-accounts/identity";
+import { useCurrentWorkspace, useMembers, workspaceScopedKey } from "@/lib/workspace/hooks";
 import { auditService, type AuditFilters } from "@/services/audit";
 
 /** The audit log, newest first, one cursor page at a time. */
@@ -51,4 +53,30 @@ export function useMarkKnownSecretDone(personId: string) {
         queryKey: workspaceScopedKey(current?.id, "audit-known", personId),
       }),
   });
+}
+
+/**
+ * Names for the log's people. Someone who left is still their address.
+ *
+ * People choose their names, so one can pass for another's or for Vaultly's.
+ * Wherever a name says who did something, `withEmail` or the address goes with it.
+ */
+export function useNameOf(): (id: string | null, email: string) => string {
+  const { current } = useCurrentWorkspace();
+  const { data: members } = useMembers(current?.id);
+  const { data: accounts } = useServiceAccounts();
+  const names = new Map([
+    ...(members ?? []).map((m) => [m.userId, m.fullName] as const),
+    ...(accounts ?? []).map((a) => [a.id, a.name] as const),
+  ]);
+  return (id, email) =>
+    (id && names.get(id)) ||
+    (isServiceAccountEmail(email) ? "A service account" : email) ||
+    "Vaultly";
+}
+
+/** "Ada (ada@example.com)": a name nobody else can have. */
+export function withEmail(name: string, email: string): string {
+  const shown = shownEmail(email);
+  return !shown || name === shown ? name : `${name} (${shown})`;
 }

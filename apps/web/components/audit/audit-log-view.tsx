@@ -21,22 +21,28 @@ import {
   serializeAuditFilters,
   type AuditFilterState,
 } from "@/lib/audit/filters";
-import { useAuditActors, useAuditLog } from "@/lib/audit/hooks";
+import { shownEmail } from "@/lib/service-accounts/identity";
+import { useAuditActors, useAuditLog, useNameOf, withEmail } from "@/lib/audit/hooks";
 import { useUrlState } from "@/hooks/use-url-state";
-import { formatDateTime } from "@/lib/format";
+import { useNow } from "@/lib/access/expiry";
+import { useAllVaults } from "@/lib/vaults/hooks";
+import { formatDay, formatTime, toDateInput } from "@/lib/format";
 import { can } from "@/lib/workspace/permissions";
 import { auditService, type AuditFilters } from "@/services/audit";
 import { AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES, type AuditEntry } from "@/types";
-import { actionLabel, actionTone, describeEntry, resourceHref } from "./describe";
+import { actionLabel } from "./describe";
+import { EntryDialog } from "./entry-dialog";
+import { EntryText } from "./entry-text";
+import { KINDS, sentence } from "./sentence";
 import { Loading } from "@/components/app/loading";
 import { knownSecretsHref } from "./known-secrets-view";
 
 /**
  * AuditLogView - the workspace's append-only record
  *
- * Every recorded event, newest first: when, who, what, on which resource,
- * from where. Filters by actor, action, resource type and date range; scrolls
- * in cursor pages; exports what is filtered as CSV. Rows are never edited
+ * Every recorded event as a sentence, newest first, under its day; choosing
+ * one shows all that was recorded. Filters by person, vault, action, kind and
+ * dates, or follows one thing; exports what is filtered as CSV. Rows are never edited
  * (the database refuses), so nothing here offers to.
  */
 export function AuditLogView() {
@@ -67,6 +73,9 @@ function toApiFilters(f: AuditFilterState): AuditFilters {
     actorId: f.actorId || undefined,
     action: f.action || undefined,
     resourceType: f.resourceType || undefined,
+    vaultId: f.vaultId || undefined,
+    resourceId: f.itemId || undefined,
+    subjectId: f.subjectId || undefined,
     from: f.fromDate ? startOf(f.fromDate).toISOString() : undefined,
     to: f.toDate ? next(f.toDate).toISOString() : undefined,
   };
@@ -97,6 +106,11 @@ function Log() {
     observer.observe(el);
     return () => observer.disconnect();
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+
+  const nameOf = useNameOf();
+  const now = useNow();
+  const { data: vaults } = useAllVaults();
+  const [opened, setOpened] = useState<AuditEntry | null>(null);
 
   const set = (key: keyof AuditFilterState) => (value: string) =>
     setFilters({ ...filters, [key]: value });
@@ -144,9 +158,62 @@ function Log() {
         }
       />
 
-      <fieldset className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_160px_150px_150px_auto] lg:items-end">
+      <div className="mt-6 flex flex-wrap items-center gap-2">
+        <div role="group" aria-label="Period" className="flex flex-wrap gap-2">
+          {PERIODS.map(({ label, days }) => {
+            const [from, to] = period(days, now);
+            const chosen = filters.fromDate === from && filters.toDate === to;
+            return (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={chosen}
+                className={chip(chosen)}
+                onClick={() =>
+                  setFilters({
+                    ...filters,
+                    fromDate: chosen ? "" : from,
+                    toDate: chosen ? "" : to,
+                  })
+                }
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+        {filters.itemId && (
+          <button type="button" className={chip(true)} onClick={() => set("itemId")("")}>
+            Only{" "}
+            {entries.find((e) => e.resourceId === filters.itemId)?.resourceLabel || "one thing"}
+            <X size={13} strokeWidth={2} aria-label="Stop" />
+          </button>
+        )}
+        {filters.subjectId && (
+          <button type="button" className={chip(true)} onClick={() => set("subjectId")("")}>
+            About{" "}
+            {nameOf(
+              filters.subjectId,
+              entries.find((e) => e.resourceId === filters.subjectId)?.resourceLabel ?? "someone",
+            )}
+            <X size={13} strokeWidth={2} aria-label="Stop" />
+          </button>
+        )}
+        {filtered && (
+          <button
+            type="button"
+            className={buttonStyles.ghost}
+            onClick={() => setFilters(NO_AUDIT_FILTERS)}
+          >
+            <X size={14} strokeWidth={1.75} aria-hidden="true" />
+            Clear
+          </button>
+        )}
+      </div>
+
+      <fieldset className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-6 lg:items-end">
         <legend className="sr-only">Filters</legend>
-        <Filter label="Actor" id="f-actor">
+        <Filter label="Who" id="f-actor">
           <select
             id="f-actor"
             value={filters.actorId}
@@ -156,9 +223,27 @@ function Log() {
             <option value="">Anyone</option>
             {(actors ?? []).map((a) => (
               <option key={a.id} value={a.id}>
-                {a.email}
+                {withEmail(nameOf(a.id, a.email), a.email)}
               </option>
             ))}
+          </select>
+        </Filter>
+        <Filter label="Vault" id="f-vault">
+          <select
+            id="f-vault"
+            value={filters.vaultId}
+            onChange={(e) => set("vaultId")(e.target.value)}
+            className={fieldStyles}
+          >
+            <option value="">Any vault</option>
+            {(vaults ?? []).map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.name}
+              </option>
+            ))}
+            {filters.vaultId && !(vaults ?? []).some((v) => v.id === filters.vaultId) && (
+              <option value={filters.vaultId}>A deleted vault</option>
+            )}
           </select>
         </Filter>
         <Filter label="Action" id="f-action">
@@ -180,7 +265,7 @@ function Log() {
             ))}
           </select>
         </Filter>
-        <Filter label="Resource" id="f-resource">
+        <Filter label="Kind" id="f-resource">
           <select
             id="f-resource"
             value={filters.resourceType}
@@ -190,7 +275,7 @@ function Log() {
             <option value="">Any</option>
             {AUDIT_RESOURCE_TYPES.map((t) => (
               <option key={t} value={t}>
-                {t}
+                {KINDS[t]}
               </option>
             ))}
           </select>
@@ -215,15 +300,6 @@ function Log() {
             className={fieldStyles}
           />
         </Filter>
-        <button
-          type="button"
-          className={buttonStyles.ghost}
-          onClick={() => setFilters(NO_AUDIT_FILTERS)}
-          disabled={!filtered}
-        >
-          <X size={14} strokeWidth={1.75} aria-hidden="true" />
-          Clear
-        </button>
       </fieldset>
 
       <div className="mt-6">
@@ -242,28 +318,17 @@ function Log() {
             }
           />
         ) : (
-          <div
-            role="region"
-            aria-label="Audit log, scrolls sideways"
-            tabIndex={0}
-            className="border-border bg-card overflow-x-auto rounded-xl border"
-          >
-            <table className="w-full min-w-[860px] text-left" aria-label="Audit log entries">
-              <thead>
-                <tr className="border-border border-b">
-                  {["When", "Actor", "Action", "Resource", "Details", "From"].map((h) => (
-                    <th key={h} scope="col" className="microcap px-4 py-3 font-normal">
-                      {h}
-                    </th>
+          <div role="region" aria-label="Audit log entries" className="space-y-6">
+            {byDay(entries).map(({ day, entries: those }) => (
+              <section key={day} aria-label={day}>
+                <h2 className="text-foreground mb-2 text-[14px] font-semibold">{day}</h2>
+                <ul className="border-border bg-card divide-border-subtle divide-y rounded-xl border">
+                  {those.map((e) => (
+                    <Row key={e.id} entry={e} onOpen={() => setOpened(e)} />
                   ))}
-                </tr>
-              </thead>
-              <tbody>
-                {entries.map((e) => (
-                  <Row key={e.id} entry={e} />
-                ))}
-              </tbody>
-            </table>
+                </ul>
+              </section>
+            ))}
           </div>
         )}
         <div ref={sentinel} />
@@ -278,6 +343,16 @@ function Log() {
               {isFetchingNextPage ? "Loading…" : "Load older entries"}
             </button>
           </div>
+        )}
+        {opened && (
+          <EntryDialog
+            entry={opened}
+            onClose={() => setOpened(null)}
+            onFollow={(follow) => {
+              setOpened(null);
+              setFilters({ ...NO_AUDIT_FILTERS, ...follow });
+            }}
+          />
         )}
         {!hasNextPage && entries.length > 0 && (
           <p className="microcap mt-5 text-center text-[13px]">End of the log</p>
@@ -298,53 +373,61 @@ function Filter({ label, id, children }: { label: string; id: string; children: 
   );
 }
 
-const TONE = {
-  error: "border-error/40 text-error",
-  sage: "border-sage-line text-sage",
-  lav: "border-lav/40 text-lav",
-  neutral: "border-border text-muted-foreground",
-} as const;
+const PERIODS = [
+  { label: "Today", days: 1 },
+  { label: "Last 7 days", days: 7 },
+  { label: "Last 30 days", days: 30 },
+];
 
-function Row({ entry: e }: { entry: AuditEntry }) {
-  const href = resourceHref(e);
-  const label = e.resourceLabel || e.resourceType;
+/** The last so many days, today included, as the date fields have them. */
+function period(days: number, now: number): [string, string] {
+  const from = new Date(now);
+  from.setDate(from.getDate() - (days - 1));
+  return [toDateInput(from.toISOString()), toDateInput(new Date(now).toISOString())];
+}
+
+const chip = (on: boolean) =>
+  `inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[13px] font-medium transition-colors ${
+    on
+      ? "border-sage-line bg-sage-wash text-sage"
+      : "border-border text-muted-foreground hover:text-foreground hover:bg-muted"
+  }`;
+
+/** The entries under the reader's own days, in the order they came. */
+function byDay(entries: AuditEntry[]): { day: string; entries: AuditEntry[] }[] {
+  const days: { day: string; entries: AuditEntry[] }[] = [];
+  for (const entry of entries) {
+    const day = formatDay(entry.createdAt);
+    const last = days.at(-1);
+    if (last?.day === day) last.entries.push(entry);
+    else days.push({ day, entries: [entry] });
+  }
+  return days;
+}
+
+function Row({ entry: e, onOpen }: { entry: AuditEntry; onOpen: () => void }) {
+  const detail = [e.actorId && shownEmail(e.actorEmail), sentence(e).detail]
+    .filter(Boolean)
+    .join(" · ");
   return (
-    <tr className="border-border-subtle border-b align-top last:border-b-0">
-      <td className="text-muted-foreground px-4 py-3 font-mono text-[13px] whitespace-nowrap tabular-nums">
-        <time dateTime={e.createdAt}>{formatDateTime(e.createdAt)}</time>
-      </td>
-      <td className="text-foreground px-4 py-3 font-mono text-[13px] tabular-nums">
-        {e.actorEmail || (e.actorId ? "" : "System")}
-      </td>
-      <td className="px-4 py-3">
-        <span
-          title={e.action}
-          className={`inline-flex h-6 items-center rounded-md border px-1.5 text-[13px] whitespace-nowrap ${TONE[actionTone(e.action)]}`}
-        >
-          {actionLabel(e.action)}
-        </span>
-      </td>
-      <td className="px-4 py-3">
-        {href ? (
-          <Link href={href} className="text-foreground text-[13px] font-medium underline">
-            {label}
-          </Link>
-        ) : (
-          <span className="text-foreground text-[13px] font-medium">{label}</span>
-        )}
-        <span className="text-faint block font-mono text-[13px] tabular-nums">
-          {e.resourceType}
-        </span>
-      </td>
-      <td className="text-muted-foreground px-4 py-3 font-mono text-[13px] tabular-nums">
-        {describeEntry(e)}
-      </td>
-      <td
-        className="text-faint px-4 py-3 font-mono text-[13px] tabular-nums"
-        title={e.userAgent || undefined}
+    <li className="hover:bg-muted relative flex items-start gap-4 px-4 py-3 text-[14px] transition-colors sm:px-5">
+      <time
+        dateTime={e.createdAt}
+        className="text-faint w-16 shrink-0 text-[13px] leading-[1.6] tabular-nums"
       >
-        {e.ipAddress || "—"}
-      </td>
-    </tr>
+        {formatTime(e.createdAt)}
+      </time>
+      <div className="min-w-0 flex-1 leading-relaxed break-words">
+        <EntryText entry={e} />
+        {detail && <p className="text-muted-foreground text-[13px]">{detail}</p>}
+      </div>
+      <button
+        type="button"
+        onClick={onOpen}
+        className="text-faint hover:text-foreground shrink-0 text-[13px] leading-[1.7] after:absolute after:inset-0"
+      >
+        Details
+      </button>
+    </li>
   );
 }

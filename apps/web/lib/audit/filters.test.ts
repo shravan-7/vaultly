@@ -7,6 +7,9 @@ describe("audit filters in the URL", () => {
       actorId: "0b6f1c1e-3a52-4c6e-9d6c-0d6b7f1f2a3b",
       action: "secret.created",
       resourceType: "secret",
+      vaultId: "1b6f1c1e-3a52-4c6e-9d6c-0d6b7f1f2a3b",
+      itemId: "2b6f1c1e-3a52-4c6e-9d6c-0d6b7f1f2a3b",
+      subjectId: "3b6f1c1e-3a52-4c6e-9d6c-0d6b7f1f2a3b",
       fromDate: "2026-01-31",
       toDate: "2026-02-01",
     };

@@ -96,7 +96,9 @@ test("whoever runs the workspace decides from the dashboard; a viewer sees their
   await page.getByRole("dialog").getByRole("button", { name: "30 days" }).click();
   await expect(needs.getByText("1 open")).toBeVisible();
   await expect(needs.getByText("Prod DB")).toHaveCount(0);
-  await expect(card(page, "Recent activity").getByText("Access approved")).toBeVisible();
+  await expect(
+    card(page, "Recent activity").getByText(/^approved .* request to open/),
+  ).toBeVisible();
 
   // The security card counts, and looks at values only when asked.
   const security = card(page, "Security");
@@ -231,7 +233,7 @@ test("what stands out says why, and leads to it", async ({ page, request }) => {
 
   await look.getByRole("link", { name: /^See what/ }).click();
   await expect(page).toHaveURL(new RegExp(`/audit-log\\?actor=${adminId}&from=.*&to=`));
-  await expect(page.getByRole("table", { name: "Audit log entries" }).getByRole("row")).toHaveCount(
-    31,
-  );
+  await expect(
+    page.getByRole("region", { name: "Audit log entries" }).getByRole("listitem"),
+  ).toHaveCount(30);
 });

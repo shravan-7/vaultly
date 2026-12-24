@@ -34,6 +34,25 @@ export function formatSoon(at: Date): string {
   return soonFormat.format(at);
 }
 
+const dayFormat = new Intl.DateTimeFormat(locale, {
+  weekday: "long",
+  year: "numeric",
+  month: "long",
+  day: "numeric",
+});
+
+const timeFormat = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" });
+
+/** "Saturday, December 5, 2026": a heading over that day's list. */
+export function formatDay(iso: string): string {
+  return dayFormat.format(new Date(iso));
+}
+
+/** "02:15 PM" */
+export function formatTime(iso: string): string {
+  return timeFormat.format(new Date(iso));
+}
+
 /** "Dec 5, 2026", as the reader writes it. */
 export function formatDate(iso: string): string {
   return dateFormat.format(new Date(iso));

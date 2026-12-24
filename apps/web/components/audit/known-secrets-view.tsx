@@ -17,7 +17,13 @@ import { NoPermission } from "@/components/app/no-permission";
 import { ShowMore } from "@/components/app/show-more";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { useUrlState } from "@/hooks/use-url-state";
-import { useAuditActors, useKnownSecrets, useMarkKnownSecretDone } from "@/lib/audit/hooks";
+import {
+  useNameOf,
+  useAuditActors,
+  useKnownSecrets,
+  useMarkKnownSecretDone,
+  withEmail,
+} from "@/lib/audit/hooks";
 import { useSession } from "@/lib/auth/session";
 import { formatDate } from "@/lib/format";
 import { secretTypeSpec } from "@/lib/secrets/types";
@@ -62,6 +68,7 @@ export function KnownSecretsView() {
 
 function PersonPicker({ person, onPick }: { person: string; onPick: (id: string) => void }) {
   const { data: actors = [] } = useAuditActors();
+  const nameOf = useNameOf();
   return (
     <div className="mt-8 max-w-sm">
       <label htmlFor="known-person" className={labelStyles}>
@@ -76,7 +83,7 @@ function PersonPicker({ person, onPick }: { person: string; onPick: (id: string)
         <option value="">Choose someone</option>
         {actors.map((a) => (
           <option key={a.id} value={a.id}>
-            {a.email}
+            {withEmail(nameOf(a.id, a.email), a.email)}
           </option>
         ))}
         {/* Someone who never did anything isn't in the log. */}

@@ -11,7 +11,7 @@ Safari and Firefox, a real screen reader, a share link that opens, and a webhook
 
 **Size:** S = the page only, M = several parts, L = needs the API too.
 
-**Done so far:** E1–E7, P1–P9, P20 and P24.
+**Done so far:** E1–E7, P1–P9, P14, P15, P19, P20 and P24.
 
 ## On every page
 

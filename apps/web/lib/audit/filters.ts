@@ -5,6 +5,11 @@ export interface AuditFilterState {
   actorId: string;
   action: string;
   resourceType: string;
+  vaultId: string;
+  /** One thing: a secret, a group, a link. */
+  itemId: string;
+  /** What was done to someone, not by them. */
+  subjectId: string;
   fromDate: string;
   toDate: string;
 }
@@ -13,6 +18,9 @@ export const NO_AUDIT_FILTERS: AuditFilterState = {
   actorId: "",
   action: "",
   resourceType: "",
+  vaultId: "",
+  itemId: "",
+  subjectId: "",
   fromDate: "",
   toDate: "",
 };
@@ -34,6 +42,9 @@ export function parseAuditFilters(params: URLSearchParams): AuditFilterState {
     actorId: read("actor", (v) => UUID.test(v)),
     action: read("action", (v) => ACTIONS.has(v)),
     resourceType: read("resource", (v) => RESOURCES.has(v)),
+    vaultId: read("vault", (v) => UUID.test(v)),
+    itemId: read("item", (v) => UUID.test(v)),
+    subjectId: read("about", (v) => UUID.test(v)),
     fromDate: read("from", isDay),
     toDate: read("to", isDay),
   };
@@ -45,7 +56,14 @@ export function serializeAuditFilters(f: AuditFilterState): URLSearchParams {
   if (f.actorId) params.set("actor", f.actorId);
   if (f.action) params.set("action", f.action);
   if (f.resourceType) params.set("resource", f.resourceType);
+  if (f.vaultId) params.set("vault", f.vaultId);
+  if (f.itemId) params.set("item", f.itemId);
+  if (f.subjectId) params.set("about", f.subjectId);
   if (f.fromDate) params.set("from", f.fromDate);
   if (f.toDate) params.set("to", f.toDate);
   return params;
 }
+
+/** The audit log, narrowed. */
+export const auditLogHref = (f: Partial<AuditFilterState>) =>
+  `/audit-log?${serializeAuditFilters({ ...NO_AUDIT_FILTERS, ...f })}`;

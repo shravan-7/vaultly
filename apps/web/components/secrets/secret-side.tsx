@@ -3,9 +3,10 @@
 import type { ReactNode } from "react";
 import { LoadError, Person } from "@/components/app";
 import { Loading } from "@/components/app/loading";
-import { actionLabel } from "@/components/audit/describe";
+import { sentence } from "@/components/audit/sentence";
 import { Card, CardLink, CardNote, cardList } from "@/components/dashboard/card";
-import { useAuditLog } from "@/lib/audit/hooks";
+import { auditLogHref } from "@/lib/audit/filters";
+import { useAuditLog, useNameOf } from "@/lib/audit/hooks";
 import { count, formatDate, formatDateTime } from "@/lib/format";
 import { secretTypeSpec } from "@/lib/secrets/types";
 import { shownEmail } from "@/lib/service-accounts/identity";
@@ -111,13 +112,14 @@ export function WhoCanOpen({ vault }: { vault: Vault }) {
 }
 
 /** What was last done with the secret. For those who can read the audit log. */
-export function SecretActivity({ vault, secretId }: { vault: Vault; secretId: string }) {
+export function SecretActivity({ secretId }: { secretId: string }) {
   const { data, isPending, isLoadingError, refetch } = useAuditLog({ resourceId: secretId });
+  const nameOf = useNameOf();
   const recent = (data?.pages[0]?.entries ?? []).slice(0, SHOWN);
   return (
     <Card
       title="Recent activity"
-      aside={<CardLink href={`/vaults/${vault.id}?tab=activity`}>Whole vault</CardLink>}
+      aside={<CardLink href={auditLogHref({ itemId: secretId })}>All of it</CardLink>}
     >
       {isPending ? (
         <Loading className="bg-muted h-24 rounded-lg" />
@@ -129,13 +131,20 @@ export function SecretActivity({ vault, secretId }: { vault: Vault; secretId: st
         <ul className={cardList}>
           {recent.map((e) => (
             <li key={e.id} className="py-2 text-[13px]">
-              <p className="text-foreground font-medium">{actionLabel(e.action)}</p>
-              <p className="text-muted-foreground break-words">
-                {e.actorEmail ? shownEmail(e.actorEmail) : "System"}
+              <p className="break-words">
+                <span className="text-foreground font-medium">
+                  {nameOf(e.actorId, e.actorEmail)}
+                </span>{" "}
+                <span className="text-muted-foreground">
+                  {sentence(e).before} it{sentence(e).after}
+                </span>
               </p>
               <time dateTime={e.createdAt} className="text-faint">
                 {formatDateTime(e.createdAt)}
               </time>
+              {e.actorId && (
+                <span className="text-faint break-words"> · {shownEmail(e.actorEmail)}</span>
+              )}
             </li>
           ))}
         </ul>
