@@ -43,7 +43,8 @@ test("an owner creates a service account whose token reads only what it's grante
   await create.getByLabel("Role").selectOption("reader");
   await create.getByRole("button", { name: "Create" }).click();
   await page.waitForURL("**/settings/service-accounts/*");
-  await expect(page.getByRole("heading", { name: "CI deploy" })).toBeVisible();
+  // Exact: the toast that says it was created is a heading too.
+  await expect(page.getByRole("heading", { name: "CI deploy", exact: true })).toBeVisible();
   await expect(page.getByText("It can't open any vault yet.")).toBeVisible();
 
   // A token needs a recent "Confirm it's you"; its value is shown once.
