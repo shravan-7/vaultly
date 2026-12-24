@@ -84,6 +84,7 @@ const (
 const (
 	metaSecretCount  = "secretCount"
 	metaRevokedLinks = "revokedShareLinks"
+	metaType         = "type"
 )
 
 // systemActor is the actor_email of what Vaultly does by itself.
@@ -96,6 +97,7 @@ var AuditActions = []string{
 	AuditVaultCreated, AuditVaultUpdated, AuditVaultDeleted, AuditVaultRestored, AuditVaultPurged, AuditVaultExported, AuditVaultExportBuilt, AuditVaultImported, AuditVaultAccessGranted, AuditVaultAccessChanged,
 	AuditVaultAccessRevoked, AuditVaultAccessExpired, AuditVaultAccessExported,
 	AuditWorkspaceCreated, AuditWorkspaceRenamed, AuditWorkspaceDeleted, AuditWorkspaceRestored, AuditWorkspaceIPAllowlistChanged,
+	AuditSecretRequestCreated, AuditSecretRequestAnswered, AuditSecretRequestWithdrawn,
 	AuditShareLinkCreated, AuditShareLinkViewed, AuditShareLinkRevoked, AuditShareLinkUnlocked, AuditShareLinkUnlockFailed,
 	AuditMemberInvited, AuditMemberInviteResent, AuditMemberInviteCanceled, AuditMemberJoined,
 	AuditMemberRoleChanged, AuditMemberRemoved, AuditMemberLeft, AuditOwnershipTransferred,

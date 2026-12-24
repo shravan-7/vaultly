@@ -29,6 +29,8 @@ type Querier interface {
 	// between that deletion's "nobody else is here" check and its delete
 	// (Slice 7.2). No row: the workspace is gone.
 	AddWorkspaceMembership(ctx context.Context, arg AddWorkspaceMembershipParams) (WorkspaceMembership, error)
+	// Once: whoever comes second finds it answered.
+	AnswerSecretRequest(ctx context.Context, id pgtype.UUID) (int64, error)
 	// Live accounts only: an instance whose every account was deleted
 	// (Slice 7.2) is set up again by the next one.
 	AnyUserExists(ctx context.Context) (bool, error)
@@ -142,6 +144,8 @@ type Querier interface {
 	// workspace_id (SECURITY.md §8, layer 1). fields_enc is selected only by the
 	// queries that need it; list and metadata reads never touch ciphertext.
 	CreateSecret(ctx context.Context, arg CreateSecretParams) (Secret, error)
+	// Links to send a secret with (ADR-092).
+	CreateSecretRequest(ctx context.Context, arg CreateSecretRequestParams) (SecretRequest, error)
 	CreateSecretVersion(ctx context.Context, arg CreateSecretVersionParams) (SecretVersion, error)
 	CreateServiceAccount(ctx context.Context, arg CreateServiceAccountParams) error
 	CreateServiceAccountToken(ctx context.Context, arg CreateServiceAccountTokenParams) (ServiceAccountToken, error)
@@ -251,6 +255,9 @@ type Querier interface {
 	GetSavedFilter(ctx context.Context, arg GetSavedFilterParams) (SavedFilter, error)
 	// Includes trashed secrets, so the trash can be viewed and restored.
 	GetSecret(ctx context.Context, arg GetSecretParams) (GetSecretRow, error)
+	// usable: it can still be answered. Whoever asked must still be able to put a
+	// secret in the vault themselves.
+	GetSecretRequestByToken(ctx context.Context, tokenHash string) (GetSecretRequestByTokenRow, error)
 	// Which vault a secret is in now, for a link from before it was moved.
 	GetSecretVault(ctx context.Context, arg GetSecretVaultParams) (pgtype.UUID, error)
 	GetSecretVersion(ctx context.Context, arg GetSecretVersionParams) (GetSecretVersionRow, error)
@@ -370,6 +377,7 @@ type Querier interface {
 	ListOAuthAccounts(ctx context.Context, userID pgtype.UUID) ([]OauthAccount, error)
 	// The workspace's open invites, newest first, with who sent each.
 	ListOpenInvites(ctx context.Context, workspaceID pgtype.UUID) ([]ListOpenInvitesRow, error)
+	ListOpenSecretRequests(ctx context.Context, arg ListOpenSecretRequestsParams) ([]ListOpenSecretRequestsRow, error)
 	// The live workspaces the user owns that someone else also belongs to: an
 	// account can't be deleted while it holds one (they transfer it first).
 	// Service accounts don't count: they go with the workspace.
@@ -562,6 +570,7 @@ type Querier interface {
 	PurgeDeletedVaults(ctx context.Context, arg PurgeDeletedVaultsParams) (int32, error)
 	// Deleted themselves, or with their workspace.
 	PurgeDeletedWebhooks(ctx context.Context, before pgtype.Timestamptz) (int64, error)
+	PurgeEndedSecretRequests(ctx context.Context, endedBefore pgtype.Timestamptz) (int64, error)
 	// Links that ended (expired, or revoked) before the cutoff. Their tokens
 	// can't be redeemed any more; the audit log keeps their history (ADR-036).
 	PurgeEndedShareLinks(ctx context.Context, endedBefore pgtype.Timestamptz) (int64, error)
@@ -793,6 +802,7 @@ type Querier interface {
 	WithdrawAccessRequest(ctx context.Context, arg WithdrawAccessRequestParams) (AccessRequest, error)
 	// A deleted account's pending requests (Slice 7.2).
 	WithdrawAllAccessRequestsBy(ctx context.Context, requesterID pgtype.UUID) (int64, error)
+	WithdrawSecretRequest(ctx context.Context, arg WithdrawSecretRequestParams) (SecretRequest, error)
 }
 
 var _ Querier = (*Queries)(nil)

@@ -75,9 +75,9 @@ export class ShareError extends Error {
   }
 }
 
-const SHARE_TOKEN = "X-Share-Token";
+export const SHARE_TOKEN = "X-Share-Token";
 
-async function publicCall<T>(path: string, init?: RequestInit): Promise<T> {
+export async function publicCall<T>(path: string, init?: RequestInit): Promise<T> {
   // Plain fetch, not apiClient: a recipient has no session, and the auth
   // interceptors must never try to refresh one on a 401 (wrong password).
   const res = await fetch(`${API_BASE_URL}${path}`, {

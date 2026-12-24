@@ -128,6 +128,8 @@ type testApp struct {
 	expiryMail  *mock.VaultAccessMailer
 	// shareMail records the "your link was opened" emails (Slice 5.1).
 	shareMail *mock.ShareOpenedMailer
+	// receivedMail records the "your secret came" emails (ADR-092).
+	receivedMail *mock.SecretReceivedMailer
 	// secretExpiry runs the secret expiry job and its warnings (Slice 5.3);
 	// expiryWarnMail records the warning emails.
 	secretExpiry   *service.SecretExpiryService
@@ -366,6 +368,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	shareLinks := postgres.NewShareLinkStore(dbPool)
 	grants := postgres.NewVaultGrantStore(dbPool)
 	shareMail := mock.NewShareOpenedMailer()
+	receivedMail := mock.NewSecretReceivedMailer()
 	expiryWarnMail := mock.NewSecretExpiryMailer()
 	secretExpiry := service.NewSecretExpiryService(postgres.NewSecretExpiryStore(dbPool), transactor, auditStore, logger).
 		WithWarnings(postgres.NewSecretExpiryStore(dbPool), expiryWarnMail).
@@ -479,6 +482,10 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Audit:         handler.NewAuditHandler(service.NewAuditService(auditLog), logger),
 		Share:         handler.NewShareHandler(shareSvc, logger),
 		Favorites:     handler.NewFavoriteHandler(service.NewFavoriteService(postgres.NewFavoriteStore(dbPool))),
+		SecretRequests: handler.NewSecretRequestHandler(service.NewSecretRequestService(&service.SecretRequestDeps{
+			Requests: postgres.NewSecretRequestStore(dbPool), Secrets: secretSvc, Vaults: vaultStore, Audit: auditStore,
+			Tx: transactor, Notify: notifications, Mailer: receivedMail, Log: logger,
+		})),
 		Groups: handler.NewGroupHandler(service.NewGroupService(&service.GroupDeps{
 			Groups: postgres.NewGroupStore(dbPool), Vaults: vaultStore, Members: memberships, Links: shareLinks, Audit: auditStore, Tx: transactor,
 		})),
@@ -567,6 +574,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		vaultAccess:    vaultAccess,
 		expiryMail:     expiryMail,
 		shareMail:      shareMail,
+		receivedMail:   receivedMail,
 		secretExpiry:   secretExpiry,
 		expiryWarnMail: expiryWarnMail,
 		notifications:  notifications,

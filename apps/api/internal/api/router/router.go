@@ -76,6 +76,8 @@ type Handlers struct {
 	SavedFilter *handler.SavedFilterHandler
 	Groups      *handler.GroupHandler
 	Favorites   *handler.FavoriteHandler
+	// SecretRequests asks people for secrets (ADR-092).
+	SecretRequests *handler.SecretRequestHandler
 	// Export serves vault exports (Slice 6.6); nil turns the routes off.
 	Export *handler.VaultExportHandler
 	// Import serves imports into a vault (Slice 9.1).
@@ -328,6 +330,9 @@ func mountPublic(r chi.Router, h *Handlers, limits RateLimits) {
 		r.Post("/share/unlock", h.Share.Unlock)
 		r.Get("/share/{token}", h.Share.Get)
 		r.Post("/share/{token}/unlock", h.Share.Unlock)
+		// Sending a secret someone asked for (ADR-092): the same header.
+		r.Get("/secret-request", h.SecretRequests.Inspect)
+		r.Post("/secret-request", h.SecretRequests.Answer)
 	})
 }
 
@@ -614,6 +619,21 @@ func mountFavorites(r chi.Router, h *Handlers) {
 	r.Delete("/secrets/{sid}/favorite", h.Favorites.Remove)
 }
 
+// mountLinks mounts the links that work without an account: what they're for,
+// and ending them.
+func mountLinks(r chi.Router, h *Handlers) {
+	// Asking someone for a secret (ADR-092).
+	r.Post("/vaults/{id}/secret-requests", h.SecretRequests.Create)
+	r.Get("/secret-requests", h.SecretRequests.List)
+	r.Delete("/secret-requests/{id}", h.SecretRequests.Withdraw)
+
+	// Share link management (Slice 1.8).
+	r.Get("/share-links", h.Share.List)
+	r.Get("/share-links/{id}", h.Share.Detail)
+	r.Get("/share-links/{id}/views", h.Share.Views)
+	r.Delete("/share-links/{id}", h.Share.Revoke)
+}
+
 // mountPeopleScoped mounts the workspace routes only people use.
 func mountPeopleScoped(r chi.Router, h *Handlers, reverified func(http.Handler) http.Handler) {
 	// The dashboard's counts, in one call (Slice 7.5).
@@ -661,11 +681,7 @@ func mountPeopleScoped(r chi.Router, h *Handlers, reverified func(http.Handler) 
 	// Secrets about to expire, across the vaults you can open (Slice 5.3).
 	r.Get("/secrets/expiring", h.Secret.Expiring)
 
-	// Share link management (Slice 1.8).
-	r.Get("/share-links", h.Share.List)
-	r.Get("/share-links/{id}", h.Share.Detail)
-	r.Get("/share-links/{id}/views", h.Share.Views)
-	r.Delete("/share-links/{id}", h.Share.Revoke)
+	mountLinks(r, h)
 
 	// Service accounts (Slice 8.1, ADR-065): owners and admins. A new
 	// token is a credential, so minting one needs recent re-verification.

@@ -583,6 +583,8 @@ before this, with the token in the path, keep working until they end.
 
 ### 5.2 Access Control Layers
 
+A link that asks for a secret (ADR-092) uses the same tokens in the other direction: whoever has it can put one secret in one vault, once, and can read nothing.
+
 The operator can turn share links off for the whole instance with `SHARE_LINKS_ENABLED=false`: none can be created, and every existing link answers as expired. With them on, an access attempt must pass **all** of the following checks before the decrypted secret is returned:
 
 1. **Token exists:** `token_hash` found in `share_links`.

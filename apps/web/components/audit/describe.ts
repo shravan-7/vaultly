@@ -295,6 +295,9 @@ export function resourceHref(e: AuditEntry): string | null {
   if (e.resourceType === "secret" && typeof e.metadata["vaultId"] === "string") {
     return `/vaults/${e.metadata["vaultId"]}/secrets/${e.resourceId}`;
   }
+  if (e.resourceType === "secret_request" && typeof e.metadata["vaultId"] === "string") {
+    return `/vaults/${e.metadata["vaultId"]}`;
+  }
   if (
     e.resourceType === "share_link" &&
     typeof e.metadata["vaultId"] === "string" &&

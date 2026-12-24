@@ -139,6 +139,7 @@ var livePrefixes = [][2]string{
 	{"vault.", LiveVaults},
 	{"access.", LiveAccessRequests},
 	{"share_link.", LiveShareLinks},
+	{"secret_request.", LiveShareLinks},
 	{"member.", LiveMembers},
 	{"user.", LiveMembers},
 	{AuditOwnershipTransferred, LiveMembers},

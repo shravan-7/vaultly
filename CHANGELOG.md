@@ -38,6 +38,8 @@ nightly trash purge is much faster on a large instance.
 
 ### Added
 
+- **Asking for a secret:** make a link that lets someone without an account put a secret in a vault, once.
+  You're told when it comes. `SHARE_LINKS_ENABLED=false` turns this off too (ADR-092).
 - **One-time codes:** a password secret can hold the key an authenticator app would, and its page shows
   the current code. Bitwarden and 1Password imports bring these keys along (ADR-091).
 - **Favorites and recently opened:** mark a secret as a favorite, and find it on your dashboard next to

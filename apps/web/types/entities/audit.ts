@@ -72,6 +72,9 @@ export const AUDIT_ACTIONS: { group: string; actions: string[] }[] = [
   {
     group: "Share links",
     actions: [
+      "secret_request.created",
+      "secret_request.answered",
+      "secret_request.withdrawn",
       "share_link.created",
       "share_link.viewed",
       "share_link.revoked",
@@ -166,6 +169,7 @@ export const AUDIT_ACTIONS: { group: string; actions: string[] }[] = [
 
 export const AUDIT_RESOURCE_TYPES = [
   "secret",
+  "secret_request",
   "share_link",
   "vault",
   "workspace",

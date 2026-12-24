@@ -8,6 +8,7 @@ export type NotificationKind =
   | "access_expiring"
   | "secret_expiring"
   | "secret_rotation_due"
+  | "secret_received"
   | "workspace_invited"
   | "role_changed"
   | "webhook_disabled"

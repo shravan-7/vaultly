@@ -87,6 +87,10 @@ BEGIN
     IF to_regclass('public.secret_favorites') IS NOT NULL THEN
         GRANT DELETE ON secret_favorites TO vaultly_app;
     END IF;
+    -- Secret requests (ADR-092) are purged 30 days after they end.
+    IF to_regclass('public.secret_requests') IS NOT NULL THEN
+        GRANT DELETE ON secret_requests TO vaultly_app;
+    END IF;
     -- The audit stream's queue (Slice 10.4, ADR-076): triggers fill it, and
     -- what's been sent goes.
     IF to_regclass('public.audit_stream_queue') IS NOT NULL THEN

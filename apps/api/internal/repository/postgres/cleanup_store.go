@@ -58,5 +58,11 @@ func NewShareLinkPurgeStore(pool *database.Pool) service.ShareLinkPurgeStore {
 }
 
 func (s *shareLinkPurgeStore) PurgeEndedShareLinks(ctx context.Context, endedBefore time.Time) (int64, error) {
-	return s.queries.PurgeEndedShareLinks(ctx, pgtype.Timestamptz{Time: endedBefore, Valid: true})
+	before := pgtype.Timestamptz{Time: endedBefore, Valid: true}
+	links, err := s.queries.PurgeEndedShareLinks(ctx, before)
+	if err != nil {
+		return 0, err
+	}
+	requests, err := s.queries.PurgeEndedSecretRequests(ctx, before)
+	return links + requests, err
 }

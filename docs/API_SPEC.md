@@ -837,6 +837,7 @@ None needs re-verification: signing sessions out only protects the account. Ever
 | `access_decided` | The requester | `vaultId`, `vaultName`, `requestId`, `decision` (`approved`, `rejected`), `reason`, `expiresAt` |
 | `access_expiring` | Whoever holds the grant | `vaultId`, `vaultName`, `expiresAt`, `ended` |
 | `secret_expiring` | Whoever is emailed about it | `vaultId`, `vaultName`, `secretId`, `expiresAt` |
+| `secret_received` | Whoever asked for it (ADR-092) | `vaultId`, `vaultName`, `secretId` |
 | `secret_rotation_due` | Whoever is emailed about it | `vaultId`, `vaultName`, `secretId`, `expiresAt` (when it was due) |
 | `workspace_invited` | The invitee, if an account has that address verified | `inviteId`, `role`, `personName`, `personEmail`, `expiresAt` |
 | `role_changed` | The person | `role`, `previousRole`, `personName`, `personEmail` |
@@ -2181,6 +2182,25 @@ for a copy, the new ones.
 isn't in the vault any more), `vault_access_denied`
 
 ---
+
+### Asking for a secret
+
+A link for someone without an account to send one secret into a vault (ADR-092).
+With share links turned off, asking is `403 feature_disabled` and links answer `410`.
+
+**Role:** those who can add secrets to the vault · requires `X-Workspace-ID`
+
+- `POST /vaults/:id/secret-requests` — `{ "type", "label", "message"?, "ttl": "1h" | "24h" | "7d" }` →
+  `201` with `{ "id", "token", "path", "expiresAt" }`. The token is returned only here.
+- `GET /secret-requests?page=&perPage=` — those still waiting: your own, and for owners and
+  admins everyone's.
+- `DELETE /secret-requests/:id` — withdraws one; its link stops working at once.
+
+**No account**, with the link's token in `X-Share-Token`
+
+- `GET /secret-request` — `{ "type", "label", "message", "askedBy", "workspaceName", "expiresAt" }`.
+- `POST /secret-request` — `{ "fields": { ... } }`, the fields of the request's type. Works once.
+  Afterwards, or once whoever asked can't add secrets to the vault: `410 share_link_expired`.
 
 ### Secrets at hand
 
