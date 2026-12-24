@@ -2158,6 +2158,9 @@ cursor paging as the vault list. Each item is a secret object plus `vaultName`.
 Scoping follows `GET /tags`: vaults the caller can open (`can_open_vault`), not
 deleted vaults, and not the trash (unless `status=trashed`).
 
+Two more filters: `vaultId` (repeatable or comma-separated) keeps those vaults; one the caller can't open
+matches nothing. `favorites=true` keeps the caller's own favorites (ADR-091).
+
 ---
 
 ### GET /tags

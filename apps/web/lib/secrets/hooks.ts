@@ -7,8 +7,8 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { NO_FILTERS, type SecretFilters, type SecretSort } from "./filters";
-import type { ImportRequest, SecretBulkInput, VersionFilter } from "@/types";
+import { NO_FILTERS, type SecretListState } from "./filters";
+import type { ImportRequest, Secret, SecretBulkInput, VersionFilter } from "@/types";
 import { WORKSPACES_QUERY_KEY } from "@/lib/workspace/resolve";
 import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";
 import { secretService, type SecretInput, type SecretPatch } from "@/services/secrets";
@@ -18,20 +18,31 @@ import { secretService, type SecretInput, type SecretPatch } from "@/services/se
  * decrypted values never are (see useRevealSecret).
  */
 
-/** A vault's secrets, a page at a time by cursor (Slice 5.4). */
-export function useSecrets(vaultId: string, filters: SecretFilters, sort: SecretSort = "") {
+/** What a list shows of a secret; the vault's name only across vaults. */
+export type ListedSecret = Secret & { vaultName?: string };
+
+/** The secrets of one vault, or (null) of every vault you can open, a page at a time. */
+export function useSecrets(vault: string | null, state: SecretListState) {
   const { current } = useCurrentWorkspace();
   return useInfiniteQuery({
     queryKey: workspaceScopedKey(
       current?.id,
-      "vaults",
-      "detail",
-      vaultId,
-      "secrets",
-      filters,
-      sort,
+      ...(vault ? ["vaults", "detail", vault, "secrets"] : ["secrets", "list"]),
+      state,
     ),
-    queryFn: ({ pageParam }) => secretService.listPage(vaultId, filters, pageParam, sort),
+    queryFn: async ({
+      pageParam,
+    }): Promise<{ secrets: ListedSecret[]; nextCursor: string | null }> => {
+      if (vault) return secretService.listPage(vault, state.filters, pageParam, state.sort);
+      const { results, nextCursor } = await secretService.search(
+        state.filters,
+        pageParam,
+        50,
+        state.sort,
+        state,
+      );
+      return { secrets: results, nextCursor };
+    },
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled: !!current,
@@ -162,9 +173,14 @@ export function useSetFavorite(id: string) {
   return useMutation({
     mutationFn: (favorite: boolean) => secretService.setFavorite(id, favorite),
     onSuccess: () =>
-      queryClient.invalidateQueries({
-        queryKey: workspaceScopedKey(current?.id, "secrets", "at-hand"),
-      }),
+      Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: workspaceScopedKey(current?.id, "secrets", "at-hand"),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: workspaceScopedKey(current?.id, "secrets", "list"),
+        }),
+      ]),
   });
 }
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { FileUp, KeyRound, Plus, Search, SlidersHorizontal, X } from "lucide-react";
+import { FileUp, KeyRound, Search, SlidersHorizontal, Star, X } from "lucide-react";
 import { EmptyState, Kbd, LoadError, buttonStyles, fieldStyles } from "@/components/app";
 import { useUrlState } from "@/hooks/use-url-state";
 import { formatDate, relativeDays } from "@/lib/format";
@@ -18,16 +18,23 @@ import {
 } from "@/lib/secrets/filters";
 import { useSecrets, useWorkspaceTags } from "@/lib/secrets/hooks";
 import { SECRET_TYPES, secretTypeSpec } from "@/lib/secrets/types";
+import { useAllVaults } from "@/lib/vaults/hooks";
 import { useCan } from "@/lib/workspace/permissions";
 import { ENVIRONMENT_TAGS, type Vault } from "@/types";
 import { AskSecretButton } from "@/components/shares/ask-secret-dialog";
 import { EnvBadge, StatusBadge, TagChip } from "./badges";
 import { BulkBar } from "./bulk-bar";
+import { FavoriteButton } from "./favorite-button";
+import { NewSecret } from "./new-secret";
 import { SaveFilterButton, SavedFiltersMenu } from "./saved-filters";
 import { Loading } from "@/components/app/loading";
 
 /**
- * SecretList - a vault's secrets, metadata only
+ * SecretList - the secrets of one vault, or of every vault you can open
+ *
+ * Metadata only. Without a vault each row says which one it's in, and the
+ * list can be narrowed to one vault or to your favorites; changing several at
+ * once needs a vault, since the API does it a vault at a time.
  *
  * Search plus multi-select type, environment and status filters and tags
  * (matching all or any), every active filter a removable chip. Filters live
@@ -37,14 +44,15 @@ import { Loading } from "@/components/app/loading";
  */
 const SEARCH_DEBOUNCE_MS = 250;
 
-export function SecretList({ vault }: { vault: Vault }) {
-  const [{ filters, sort }, setState] = useUrlState(parseListState, serializeListState);
-  const setFilters = (next: SecretFilters) => setState({ filters: next, sort });
+export function SecretList({ vault }: { vault?: Vault }) {
+  const [state, setState] = useUrlState(parseListState, serializeListState);
+  const { filters, sort } = state;
+  const setFilters = (next: SecretFilters) => setState({ ...state, filters: next });
   // Open from the start when the URL already carries filters (a reload, a shared link).
   const [panelOpen, setPanelOpen] = useState(() => hasFilters(filters));
   const allowed = useCan();
   const canCreate = allowed("edit_secrets");
-  const canSelect = canCreate || allowed("trash_secrets");
+  const canSelect = !!vault && (canCreate || allowed("trash_secrets"));
   const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set());
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -66,10 +74,10 @@ export function SecretList({ vault }: { vault: Vault }) {
     if (typed.trim() === filters.q.trim()) return;
     const timer = setTimeout(() => {
       setPushed(typed.trim());
-      setState({ filters: { ...filters, q: typed }, sort });
+      setState({ ...state, filters: { ...state.filters, q: typed } });
     }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [typed, filters, sort, setState]);
+  }, [typed, filters.q, state, setState]);
 
   // "/" focuses the search box, as long as nothing else is being typed in.
   useEffect(() => {
@@ -97,7 +105,7 @@ export function SecretList({ vault }: { vault: Vault }) {
     hasNextPage,
     isFetchingNextPage,
     fetchNextPage,
-  } = useSecrets(vault.id, filters, sort);
+  } = useSecrets(vault?.id ?? null, state);
   // An edit between pages can repeat a secret across them: show each once.
   const secrets = useMemo(() => {
     const seen = new Set<string>();
@@ -115,8 +123,8 @@ export function SecretList({ vault }: { vault: Vault }) {
     }
     setTicked(next);
   };
-  const filtered = hasFilters(filters);
-  const newHref = `/vaults/${vault.id}/secrets/new`;
+  const filtered = hasFilters(filters) || state.vaultId !== "" || state.favorites;
+  const newButton = canCreate && <NewSecret vault={vault} />;
 
   // Load the next page when the end of the list scrolls into view.
   const sentinel = useRef<HTMLDivElement>(null);
@@ -133,7 +141,7 @@ export function SecretList({ vault }: { vault: Vault }) {
   const clearFilters = () => {
     setTyped("");
     setPushed("");
-    setFilters(NO_FILTERS);
+    setState({ ...state, filters: NO_FILTERS, vaultId: "", favorites: false });
   };
 
   // Every active filter as a removable chip (the "active filters" bar).
@@ -181,19 +189,22 @@ export function SecretList({ vault }: { vault: Vault }) {
       <EmptyState
         icon={KeyRound}
         title="No secrets yet"
-        description="Secrets you store in this vault are encrypted at rest and only decrypted when you reveal them."
+        description={
+          vault
+            ? "Secrets you store in this vault are encrypted at rest and only decrypted when you reveal them."
+            : "Secrets from every vault you can open are listed here."
+        }
         action={
           canCreate && (
             <span className="flex flex-wrap justify-center gap-3">
-              <Link href={newHref} className={`${buttonStyles.primary}`}>
-                <Plus size={15} strokeWidth={2} aria-hidden="true" />
-                New secret
-              </Link>
-              <Link href={`/vaults/${vault.id}/import`} className={buttonStyles.outline}>
-                <FileUp size={15} strokeWidth={1.75} aria-hidden="true" />
-                Import
-              </Link>
-              <AskSecretButton vault={vault} />
+              {newButton}
+              {vault && (
+                <Link href={`/vaults/${vault.id}/import`} className={buttonStyles.outline}>
+                  <FileUp size={15} strokeWidth={1.75} aria-hidden="true" />
+                  Import
+                </Link>
+              )}
+              {vault && <AskSecretButton vault={vault} />}
             </span>
           )
         }
@@ -240,7 +251,7 @@ export function SecretList({ vault }: { vault: Vault }) {
         <select
           aria-label="Sort secrets"
           value={sort}
-          onChange={(event) => setState({ filters, sort: event.target.value as SecretSort })}
+          onChange={(event) => setState({ ...state, sort: event.target.value as SecretSort })}
           className={`${fieldStyles} w-auto!`}
         >
           <option value="">{filters.q.trim() ? "Best match" : "Last updated"}</option>
@@ -248,28 +259,46 @@ export function SecretList({ vault }: { vault: Vault }) {
           <option value="name">Name</option>
           <option value="expiry">Next to expire</option>
         </select>
-        <SavedFiltersMenu
-          vaultId={vault.id}
-          onApply={(applied) => {
-            setTyped(applied.q);
-            setPushed(applied.q.trim());
-            setFilters(applied);
-            setPanelOpen(true);
-          }}
-        />
-        {canCreate && (
+        {vault ? (
+          <SavedFiltersMenu
+            vaultId={vault.id}
+            onApply={(applied) => {
+              setTyped(applied.q);
+              setPushed(applied.q.trim());
+              setFilters(applied);
+              setPanelOpen(true);
+            }}
+          />
+        ) : (
+          <>
+            <VaultFilter
+              value={state.vaultId}
+              onChange={(vaultId) => setState({ ...state, vaultId })}
+            />
+            <button
+              type="button"
+              aria-pressed={state.favorites}
+              className={state.favorites ? buttonStyles.outline : buttonStyles.ghost}
+              onClick={() => setState({ ...state, favorites: !state.favorites })}
+            >
+              <Star
+                size={14}
+                strokeWidth={1.75}
+                aria-hidden="true"
+                className={state.favorites ? "text-sage fill-current" : ""}
+              />
+              Favorites
+            </button>
+          </>
+        )}
+        {vault && canCreate && (
           <Link href={`/vaults/${vault.id}/import`} className={buttonStyles.outline}>
             <FileUp size={15} strokeWidth={1.75} aria-hidden="true" />
             Import
           </Link>
         )}
-        {canCreate && <AskSecretButton vault={vault} />}
-        {canCreate && (
-          <Link href={newHref} className={`${buttonStyles.primary}`}>
-            <Plus size={15} strokeWidth={2} aria-hidden="true" />
-            New secret
-          </Link>
-        )}
+        {vault && canCreate && <AskSecretButton vault={vault} />}
+        {vault && newButton}
       </div>
 
       {panelOpen && <FilterPanel filters={filters} onChange={setFilters} />}
@@ -296,7 +325,7 @@ export function SecretList({ vault }: { vault: Vault }) {
           >
             Clear all
           </button>
-          <SaveFilterButton vaultId={vault.id} filters={filters} />
+          {vault && <SaveFilterButton vaultId={vault.id} filters={filters} />}
         </div>
       )}
 
@@ -332,7 +361,7 @@ export function SecretList({ vault }: { vault: Vault }) {
               Select all shown
             </label>
           )}
-          {selected.length > 0 && (
+          {vault && selected.length > 0 && (
             <BulkBar vault={vault} selected={selected} onClear={() => setTicked(new Set())} />
           )}
           <ul className="border-border bg-card divide-border-subtle divide-y rounded-xl border">
@@ -362,7 +391,7 @@ export function SecretList({ vault }: { vault: Vault }) {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <Link
-                          href={`/vaults/${vault.id}/secrets/${secret.id}`}
+                          href={`/vaults/${secret.vaultId}/secrets/${secret.id}`}
                           className="text-foreground truncate text-[14px] font-medium after:absolute after:inset-0"
                         >
                           {secret.label}
@@ -376,26 +405,36 @@ export function SecretList({ vault }: { vault: Vault }) {
                         )}
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                        <span className="text-muted-foreground text-[13px]">{spec.label}</span>
+                        <span className="text-muted-foreground text-[13px]">
+                          {spec.label}
+                          {secret.vaultName && ` in ${secret.vaultName}`}
+                        </span>
                         {secret.tags.map((tag) => (
                           // Above the row link, so a chip filters instead of opening.
-                          <span key={tag} className="relative z-10">
+                          <span key={tag} className="relative z-10 inline-flex">
                             <TagChip tag={tag} onClick={() => addTag(tag)} />
                           </span>
                         ))}
                       </div>
                     </div>
                     <span className="text-faint hidden shrink-0 text-right font-mono text-[13px] tabular-nums sm:block">
-                      {secret.expiresAt && secret.status !== "trashed" && (
+                      {/* Expiring soon is said beside the name. */}
+                      {secret.expiresAt && !secret.expiringSoon && secret.status !== "trashed" && (
                         <span
                           className={`block ${secret.status === "expired" ? "text-warning" : ""}`}
                         >
-                          {secret.status === "expired" ? "expired" : ""}{" "}
+                          {secret.status === "expired" ? "expired" : "expires"}{" "}
                           {relativeDays(secret.expiresAt)}
                         </span>
                       )}
                       v{secret.currentVersionNumber} · {formatDate(secret.updatedAt)}
                     </span>
+                    {secret.status !== "trashed" && (
+                      // Above the row link, like the checkbox.
+                      <span className="relative z-10 -mr-2">
+                        <FavoriteButton secretId={secret.id} label={secret.label} />
+                      </span>
+                    )}
                   </div>
                 </li>
               );
@@ -416,6 +455,28 @@ export function SecretList({ vault }: { vault: Vault }) {
         </div>
       )}
     </section>
+  );
+}
+
+/** One vault, or all of them. Only those you can open. */
+function VaultFilter({ value, onChange }: { value: string; onChange: (vaultId: string) => void }) {
+  const { data: vaults = [] } = useAllVaults();
+  return (
+    <select
+      aria-label="Vault"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      className={`${fieldStyles} w-auto! max-w-52`}
+    >
+      <option value="">All vaults</option>
+      {vaults
+        .filter((v) => v.access !== "none" || v.id === value)
+        .map((v) => (
+          <option key={v.id} value={v.id}>
+            {v.name}
+          </option>
+        ))}
+    </select>
   );
 }
 

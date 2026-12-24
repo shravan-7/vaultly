@@ -211,8 +211,12 @@ type SecretFilter struct {
 	Tags         []string
 	// TagAny matches secrets carrying at least one of Tags, not all of them.
 	TagAny bool
-	Search string
-	Sort   SecretSort
+	// VaultIDs and FavoritesOnly narrow a search across vaults: to those
+	// vaults, and to what the caller marked as a favorite.
+	VaultIDs      []uuid.UUID
+	FavoritesOnly bool
+	Search        string
+	Sort          SecretSort
 	// Keyset pages by After (nil: the first page) instead of by offset; the
 	// page then carries NextCursor (Slice 5.4).
 	Keyset bool

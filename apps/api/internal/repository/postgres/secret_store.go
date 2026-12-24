@@ -240,21 +240,23 @@ func (s *secretStore) List(ctx context.Context, workspaceID, vaultID uuid.UUID, 
 func (s *secretStore) Search(ctx context.Context, workspaceID, viewerID uuid.UUID, f *service.SecretFilter, limit int) ([]service.SecretSearchResult, error) {
 	lf := toListFilter(f)
 	rows, err := s.queries(ctx).SearchWorkspaceSecrets(ctx, sqlc.SearchWorkspaceSecretsParams{
-		WorkspaceID:  toPgUUID(workspaceID),
-		ViewerID:     toPgUUID(viewerID),
-		Types:        lf.types,
-		Environments: lf.environments,
-		Statuses:     lf.statuses,
-		ExpiringOnly: f.ExpiringOnly,
-		Tags:         lf.tags,
-		TagAny:       f.TagAny,
-		Search:       lf.search,
-		AfterAt:      lf.afterAt,
-		AfterRank:    lf.afterRank,
-		AfterID:      lf.afterID,
-		AfterLabel:   lf.afterLabel,
-		Sort:         string(f.Sort),
-		PageLimit:    int32(limit), //nolint:gosec // bounded by the handler (+1)
+		WorkspaceID:   toPgUUID(workspaceID),
+		ViewerID:      toPgUUID(viewerID),
+		VaultIds:      toPgUUIDs(f.VaultIDs),
+		FavoritesOnly: f.FavoritesOnly,
+		Types:         lf.types,
+		Environments:  lf.environments,
+		Statuses:      lf.statuses,
+		ExpiringOnly:  f.ExpiringOnly,
+		Tags:          lf.tags,
+		TagAny:        f.TagAny,
+		Search:        lf.search,
+		AfterAt:       lf.afterAt,
+		AfterRank:     lf.afterRank,
+		AfterID:       lf.afterID,
+		AfterLabel:    lf.afterLabel,
+		Sort:          string(f.Sort),
+		PageLimit:     int32(limit), //nolint:gosec // bounded by the handler (+1)
 	})
 	if err != nil {
 		return nil, err

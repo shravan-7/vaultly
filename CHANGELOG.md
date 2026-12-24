@@ -38,6 +38,9 @@ nightly trash purge is much faster on a large instance.
 
 ### Added
 
+- A Secrets page lists what you can open in every vault, with the filters and sorting of a vault's own
+  list, one vault or your favorites. Secrets can be starred from any list. `GET /secrets/search` takes
+  `vaultId` and `favorites`.
 - A new dashboard. "Needs you" lists access requests, secrets that expire or
   are overdue to change, people who left knowing values still in use, and share
   links about to end, each with a button to deal with it there. Owners and

@@ -209,7 +209,8 @@ func (h *SecretHandler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 // Search handles GET /secrets/search: the same filters, ranking and cursor
-// as a vault's list, across every vault the caller can open.
+// as a vault's list, across every vault the caller can open, or the ones
+// asked for (vaultId), or only their favorites (favorites=true).
 func (h *SecretHandler) Search(w http.ResponseWriter, r *http.Request) {
 	scope, ok := workspaceScope(w, r)
 	if !ok {
@@ -220,6 +221,15 @@ func (h *SecretHandler) Search(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err, "Failed to search secrets.", uuid.Nil)
 		return
 	}
+	for _, raw := range multi(r.URL.Query(), "vaultId") {
+		id, parseErr := uuid.Parse(raw)
+		if parseErr != nil {
+			response.Error(w, apperrors.ValidationError("vaultId must be a vault's id.", "vaultId"))
+			return
+		}
+		filter.VaultIDs = append(filter.VaultIDs, id)
+	}
+	filter.FavoritesOnly = r.URL.Query().Get("favorites") == "true"
 	page, err := h.secrets.Search(r.Context(), scope.ID, &filter, limit)
 	if err != nil {
 		h.fail(w, err, "Failed to search secrets.", uuid.Nil)
