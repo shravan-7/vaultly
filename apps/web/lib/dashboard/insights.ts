@@ -50,7 +50,7 @@ export function findings(insights: DashboardInsights): Finding[] {
         f.opened === 1
           ? `${formatShortDay(f.at)}. A first for this service account.`
           : `The latest was ${f.label}, ${formatShortDay(f.at)}.`,
-      href: auditHref(toDateInput(f.at), { actorId: f.actorId, action: "secret.viewed" }),
+      href: auditHref(toDateInput(f.at), { actorId: f.actorId }),
       link: "See what",
     })),
   ];

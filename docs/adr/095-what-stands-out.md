@@ -23,10 +23,13 @@ The audit log has what an owner would want to know about, among thousands of ent
 
 2. **When the log can't tell, it says nothing.** "Not opened in 90 days" and "the first in 90 days" need a
    log that goes back that far. An instance that keeps less never shows them.
-3. **The words don't accuse.** Opening 41 secrets may be a move to a new server.
-4. **"Who can open what" counts people and service accounts apart.** Groups aren't counted: they're one of
+3. **Opened means shown a value, by any way there is:** opening a secret or one of its versions, copying it
+   to another vault, or comparing versions with their values. ADR 087 counts the same. Counting only the
+   first would leave a way around the rules.
+4. **The words don't accuse.** Opening 41 secrets may be a move to a new server.
+5. **"Who can open what" counts people and service accounts apart.** Groups aren't counted: they're one of
    the ways a person gets in, and those people are in the count.
-5. **`GET /dashboard/insights` is for whoever can read the audit log.** It keeps nothing: each call reads
+6. **`GET /dashboard/insights` is for whoever can read the audit log.** It keeps nothing: each call reads
    the log, and the web app keeps the answer for five minutes.
 
 ## Consequences

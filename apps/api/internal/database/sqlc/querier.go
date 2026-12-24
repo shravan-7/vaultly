@@ -78,8 +78,9 @@ type Querier interface {
 	ConsumeShareLinkView(ctx context.Context, arg ConsumeShareLinkViewParams) (ConsumeShareLinkViewRow, error)
 	// How often secrets were opened, changed and shared between each bound and the
 	// next (ADR-094); bucket 1 starts at the first. The caller sets the bounds, so
-	// a day is a day where they are. audit_logs_activity_idx answers it alone, and
-	// needs this list of actions as it is there.
+	// a day is a day where they are. audit_logs_use_idx answers it alone, and needs
+	// its condition here as it is there. Opened is every way a value is shown, as in
+	// ListKnownSecrets.
 	CountActivity(ctx context.Context, arg CountActivityParams) ([]CountActivityRow, error)
 	CountBackupCodes(ctx context.Context, userID pgtype.UUID) (int32, error)
 	CountInstanceUsers(ctx context.Context, arg CountInstanceUsersParams) (int32, error)

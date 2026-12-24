@@ -95,17 +95,19 @@ LIMIT @page_limit;
 -- name: CountActivity :many
 -- How often secrets were opened, changed and shared between each bound and the
 -- next (ADR-094); bucket 1 starts at the first. The caller sets the bounds, so
--- a day is a day where they are. audit_logs_activity_idx answers it alone, and
--- needs this list of actions as it is there.
+-- a day is a day where they are. audit_logs_use_idx answers it alone, and needs
+-- its condition here as it is there. Opened is every way a value is shown, as in
+-- ListKnownSecrets.
 SELECT width_bucket(created_at, @bounds::timestamptz[])::int AS bucket,
-       (count(*) FILTER (WHERE action IN ('secret.viewed', 'secret.version_viewed')))::int AS opened,
+       (count(*) FILTER (WHERE action IN ('secret.viewed', 'secret.version_viewed', 'secret.copied', 'secret.versions_compared')))::int AS opened,
        (count(*) FILTER (WHERE action IN ('secret.created', 'secret.updated', 'secret.version_restored')))::int AS changed,
        (count(*) FILTER (WHERE action = 'share_link.created'))::int AS shared
 FROM audit_logs
 WHERE workspace_id = @workspace_id
   AND created_at >= @since AND created_at < @until
-  AND action IN ('secret.viewed', 'secret.version_viewed', 'secret.created',
+  AND (action IN ('secret.viewed', 'secret.version_viewed', 'secret.copied', 'secret.created',
                  'secret.updated', 'secret.version_restored', 'share_link.created')
+       OR (action = 'secret.versions_compared' AND metadata->>'revealed' = 'true'))
 GROUP BY 1;
 
 -- name: ListUpcoming :many
@@ -166,7 +168,10 @@ WITH daily AS (
     FROM audit_logs a
     WHERE a.workspace_id = @workspace_id
       AND a.created_at >= @since AND a.created_at < @until
-      AND a.action IN ('secret.viewed', 'secret.version_viewed')
+      AND (a.action IN ('secret.viewed', 'secret.version_viewed', 'secret.copied', 'secret.created',
+                     'secret.updated', 'secret.version_restored', 'share_link.created')
+           OR (a.action = 'secret.versions_compared' AND a.metadata->>'revealed' = 'true'))
+      AND a.action IN ('secret.viewed', 'secret.version_viewed', 'secret.copied', 'secret.versions_compared')
       AND a.actor_id IS NOT NULL
     GROUP BY 1, 2
 ), compared AS (
@@ -216,14 +221,18 @@ WITH firsts AS (
     SELECT sa.user_id, a.resource_id, min(a.created_at) AS at
     FROM service_accounts sa
     JOIN audit_logs a ON a.workspace_id = sa.workspace_id AND a.actor_id = sa.user_id
-        AND a.action = 'secret.viewed' AND a.created_at > now() - interval '7 days'
+        AND a.created_at > now() - interval '7 days'
+        AND (a.action IN ('secret.viewed', 'secret.version_viewed', 'secret.copied')
+             OR (a.action = 'secret.versions_compared' AND a.metadata->>'revealed' = 'true'))
     WHERE sa.workspace_id = @workspace_id
       AND sa.deleted_at IS NULL
       AND sa.created_at < now() - interval '7 days'
       AND NOT EXISTS (
           SELECT 1 FROM audit_logs b
           WHERE b.workspace_id = a.workspace_id AND b.resource_type = 'secret' AND b.resource_id = a.resource_id
-            AND b.actor_id = a.actor_id AND b.action = 'secret.viewed'
+            AND b.actor_id = a.actor_id
+            AND (b.action IN ('secret.viewed', 'secret.version_viewed', 'secret.copied')
+             OR (b.action = 'secret.versions_compared' AND b.metadata->>'revealed' = 'true'))
             AND b.created_at <= now() - interval '7 days')
     GROUP BY sa.user_id, a.resource_id
 )
@@ -244,8 +253,9 @@ WITH used AS MATERIALIZED (
     FROM audit_logs a
     WHERE a.workspace_id = @workspace_id
       AND a.created_at > now() - interval '90 days'
-      AND a.action IN ('secret.viewed', 'secret.version_viewed', 'secret.created',
-                       'secret.updated', 'secret.version_restored')
+      AND (a.action IN ('secret.viewed', 'secret.version_viewed', 'secret.copied', 'secret.created',
+                     'secret.updated', 'secret.version_restored', 'share_link.created')
+           OR (a.action = 'secret.versions_compared' AND a.metadata->>'revealed' = 'true'))
       AND a.resource_id IS NOT NULL
 )
 SELECT s.id, s.vault_id, v.name AS vault_name, s.label, s.created_at, count(*) OVER () AS total
@@ -268,7 +278,10 @@ FROM (
     FROM audit_logs a
     WHERE a.workspace_id = @workspace_id
       AND a.created_at > now() - interval '30 days'
-      AND a.action IN ('secret.viewed', 'secret.version_viewed')
+      AND (a.action IN ('secret.viewed', 'secret.version_viewed', 'secret.copied', 'secret.created',
+                     'secret.updated', 'secret.version_restored', 'share_link.created')
+           OR (a.action = 'secret.versions_compared' AND a.metadata->>'revealed' = 'true'))
+      AND a.action IN ('secret.viewed', 'secret.version_viewed', 'secret.copied', 'secret.versions_compared')
     GROUP BY a.resource_id
 ) o
 JOIN secrets s ON s.id = o.resource_id AND s.workspace_id = @workspace_id AND s.deleted_at IS NULL

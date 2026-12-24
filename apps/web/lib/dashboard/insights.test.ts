@@ -64,5 +64,7 @@ describe("findings", () => {
       "ci-deploy opened Bastion SSH key",
       "ci-deploy opened 3 secrets new to it",
     ]);
+    // Not only opening: copying one shows its value too.
+    expect(found[1]?.href).not.toContain("action=");
   });
 });

@@ -33,7 +33,7 @@ refuses a tag without one.
   `SELECT id, name, deleted_at FROM vaults WHERE deleted_at IS NOT NULL;`
 
 Migration 000051 drops a database type nothing used.
-Migrations 000054, 000055, 000062 and 000064 add an index each, without blocking writes: the
+Migrations 000054, 000055, 000062 and 000065 add an index each, without blocking writes: the
 nightly trash purge is much faster on a large instance.
 
 ### Added

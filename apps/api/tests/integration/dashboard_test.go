@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -279,8 +280,14 @@ func TestDashboardActivity(t *testing.T) {
 	require.NoError(t, err)
 	y, m, d := time.Now().In(ny).Date()
 	night := time.Date(y, m, d-3, 23, 30, 0, 0, ny)
-	for _, action := range []string{"secret.viewed", "secret.version_viewed", "secret.updated", "secret.version_restored", "share_link.created", "secret.expired"} {
+	for _, action := range []string{"secret.viewed", "secret.version_viewed", "secret.copied", "secret.updated", "secret.version_restored", "share_link.created", "secret.expired"} {
 		log(action, night)
+	}
+	for _, revealed := range []bool{true, false} {
+		_, err := app.pool.Exec(t.Context(),
+			`INSERT INTO audit_logs (workspace_id, action, resource_type, metadata, created_at)
+			 VALUES ($1, 'secret.versions_compared', 'secret', jsonb_build_object('revealed', $2::bool), $3)`, e.ws, revealed, night)
+		require.NoError(t, err)
 	}
 	log("secret.viewed", time.Date(y, m, d-7, 23, 30, 0, 0, ny))
 	log("secret.viewed", time.Date(y, m, d-20, 12, 0, 0, 0, ny))
@@ -288,13 +295,14 @@ func TestDashboardActivity(t *testing.T) {
 	got := e.activity(t, "owner", "?days=7&timeZone=America/New_York")
 	day := got.Days[3]
 	assert.Equal(t, night.Format(time.DateOnly), day.Date)
-	assert.Equal(t, dto.ActivityCount{Opened: 2, Changed: 2, Shared: 1}, day.ActivityCount)
+	assert.Equal(t, dto.ActivityCount{Opened: 4, Changed: 2, Shared: 1}, day.ActivityCount,
+		"a copy and a comparison that showed values, and not the one that didn't")
 	assert.Equal(t, dto.ActivityCount{Opened: 1}, got.Previous, "the week before, and nothing older")
 
 	utc := e.activity(t, "owner", "?days=7")
 	for _, day := range utc.Days {
 		if day.Date == night.UTC().Format(time.DateOnly) {
-			assert.Equal(t, 2, day.Opened)
+			assert.Equal(t, 4, day.Opened)
 		}
 	}
 
@@ -485,4 +493,51 @@ func TestDashboardInsights_FirstOpens(t *testing.T) {
 
 	open(20)
 	assert.Empty(t, e.insights(t).FirstOpens, "it had opened it before")
+}
+
+// Every way to be shown a value counts, not only opening the secret.
+func TestDashboardInsights_CountsEveryWayToSeeAValue(t *testing.T) {
+	for _, action := range []string{"secret.viewed", "secret.version_viewed", "secret.copied", "secret.versions_compared"} {
+		t.Run(action, func(t *testing.T) {
+			e := newAccessEnv(t)
+			exec := func(sql string, args ...any) {
+				_, err := app.pool.Exec(t.Context(), sql, args...)
+				require.NoError(t, err)
+			}
+			see := func(actorID, secretID string, revealed bool) {
+				exec(`INSERT INTO audit_logs (workspace_id, actor_id, action, resource_type, resource_id, metadata, created_at)
+				      VALUES ($1, $2, $3, 'secret', $4, jsonb_build_object('revealed', $5::bool), now() - interval '1 day')`,
+					e.ws, actorID, action, secretID, revealed)
+			}
+			res := e.as(t, "owner", http.MethodPost, "/service-accounts", map[string]any{"name": "ci-deploy", "role": "reader"})
+			require.Equal(t, http.StatusCreated, res.statusCode, string(res.body))
+			var account struct {
+				ID string `json:"id"`
+			}
+			decodeData(t, res.body, &account)
+			exec(`UPDATE service_accounts SET created_at = now() - interval '100 days' WHERE user_id = $1`, account.ID)
+			exec(`UPDATE secrets SET created_at = now() - interval '100 days' WHERE workspace_id = $1`, e.ws)
+			exec(`WITH moved AS (SELECT set_config('vaultly.audit_purge', 'on', true))
+			      DELETE FROM audit_logs USING moved WHERE workspace_id = $1 AND resource_type = 'secret'`, e.ws)
+			exec(`INSERT INTO audit_logs (workspace_id, action, resource_type, created_at)
+			      VALUES ($1, 'workspace.created', 'workspace', now() - interval '100 days')`, e.ws)
+			unused := e.insights(t).UnusedTotal
+
+			if action == "secret.versions_compared" {
+				see(account.ID, e.secret, false)
+				assert.Empty(t, e.insights(t).FirstOpens, "comparing without values shows none")
+			}
+			see(account.ID, e.secret, true)
+			for range 25 {
+				see(e.people["viewer"].id, uuid.NewString(), true)
+			}
+			in := e.insights(t)
+			require.Len(t, in.FirstOpens, 1)
+			require.Len(t, in.BusyDays, 1)
+			assert.Equal(t, 25, in.BusyDays[0].Opened)
+			require.Len(t, in.MostOpened, 1)
+			assert.Equal(t, 1, in.MostOpened[0].Opened)
+			assert.Equal(t, unused-1, in.UnusedTotal)
+		})
+	}
 }
