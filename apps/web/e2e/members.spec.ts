@@ -24,5 +24,5 @@ test("the members page lists the workspace's members with their roles", async ({
   const owner = rows.nth(1);
   await expect(owner).toContainText(email);
   await expect(owner).toContainText("Owner");
-  await expect(owner).toContainText("you");
+  await expect(owner.getByText("You", { exact: true })).toBeVisible();
 });
