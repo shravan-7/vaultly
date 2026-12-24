@@ -67,7 +67,7 @@ test("an expiring secret shows a banner, is warned of by email, and extending cl
   // The dashboard card lists it too.
   await page.goto("/dashboard");
   await expect(
-    page.getByRole("region", { name: "Expiring soon" }).getByText("Billing portal login"),
+    page.getByRole("region", { name: "Needs you" }).getByText("Billing portal login"),
   ).toBeVisible();
 
   await page.goto(`/vaults/${vaultId}/secrets/${secretId}`);

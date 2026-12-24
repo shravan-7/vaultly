@@ -100,8 +100,8 @@ function useInvalidateSecrets() {
       queryClient.invalidateQueries({ queryKey: workspaceScopedKey(current?.id, "vaults") }),
       queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY }),
       queryClient.invalidateQueries({ queryKey: workspaceScopedKey(current?.id, "tags") }),
-      // The dashboard's "expiring soon" card.
       queryClient.invalidateQueries({ queryKey: workspaceScopedKey(current?.id, "secrets") }),
+      queryClient.invalidateQueries({ queryKey: workspaceScopedKey(current?.id, "dashboard") }),
     ]);
   };
 }
@@ -142,17 +142,6 @@ export function useExtendSecret(vaultId: string, id: string) {
   return useMutation({
     mutationFn: (days: 30 | 90 | 365) => secretService.extend(vaultId, id, days),
     onSuccess: invalidate,
-  });
-}
-
-/** The next secrets to expire, across the vaults the user can open. */
-export function useExpiringSecrets(limit: number, refetchInterval?: number, enabled = true) {
-  const { current } = useCurrentWorkspace();
-  return useQuery({
-    queryKey: workspaceScopedKey(current?.id, "secrets", "expiring", limit),
-    queryFn: () => secretService.expiring(limit),
-    enabled: enabled && !!current,
-    refetchInterval: refetchInterval ?? false,
   });
 }
 

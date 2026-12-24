@@ -237,6 +237,8 @@ type Querier interface {
 	// The invite a link names, with what the invitee is shown: the workspace
 	// and who invited them. Any state; the service decides what it allows.
 	GetInviteByTokenHash(ctx context.Context, tokenHash string) (GetInviteByTokenHashRow, error)
+	// When someone last had the values checked (ADR-089); null if never.
+	GetLastHealthCheck(ctx context.Context, arg GetLastHealthCheckParams) (pgtype.Timestamptz, error)
 	GetLiveWorkspaceMembership(ctx context.Context, arg GetLiveWorkspaceMembershipParams) (WorkspaceMembership, error)
 	// Linked sign-in identities (Slice 4.6, ADR-053).
 	// The account an identity signs in to, if its owner is still active.
@@ -258,6 +260,9 @@ type Querier interface {
 	// usable: it can still be answered. Whoever asked must still be able to put a
 	// secret in the vault themselves.
 	GetSecretRequestByToken(ctx context.Context, tokenHash string) (GetSecretRequestByTokenRow, error)
+	// How well the secrets the viewer can open are looked after, from their
+	// metadata alone (ADR-093). A note isn't a credential, so it needs no plan.
+	GetSecretUpkeep(ctx context.Context, arg GetSecretUpkeepParams) (GetSecretUpkeepRow, error)
 	// Which vault a secret is in now, for a link from before it was moved.
 	GetSecretVault(ctx context.Context, arg GetSecretVaultParams) (pgtype.UUID, error)
 	GetSecretVersion(ctx context.Context, arg GetSecretVersionParams) (GetSecretVersionRow, error)
@@ -335,6 +340,10 @@ type Querier interface {
 	// The workspaces this owner deleted since a time, last deleted first: the ones
 	// they can still restore (ADR-085).
 	ListDeletedWorkspaces(ctx context.Context, arg ListDeletedWorkspacesParams) ([]Workspace, error)
+	// Secrets the viewer can open that need doing something about (ADR-093): they
+	// expire within 7 days, have expired, or are overdue to change. The nearest to
+	// today first; with mine_first, those the viewer made come before the others.
+	ListDueSecrets(ctx context.Context, arg ListDueSecretsParams) ([]ListDueSecretsRow, error)
 	// Which of these people turned the kind's email off.
 	ListEmailMuted(ctx context.Context, arg ListEmailMutedParams) ([]pgtype.UUID, error)
 	ListExpiredVaultExports(ctx context.Context, batchSize int32) ([]ListExpiredVaultExportsRow, error)
@@ -384,6 +393,8 @@ type Querier interface {
 	ListOwnedWorkspacesWithOthers(ctx context.Context, userID pgtype.UUID) ([]ListOwnedWorkspacesWithOthersRow, error)
 	// Passkeys (Slice 12.2, ADR-082).
 	ListPasskeys(ctx context.Context, userID pgtype.UUID) ([]UserPasskey, error)
+	// People who left in the last 90 days and haven't come back, latest first.
+	ListRecentDepartures(ctx context.Context, arg ListRecentDeparturesParams) ([]ListRecentDeparturesRow, error)
 	// Among their last 200 openings, each secret once, the latest first.
 	ListRecentSecrets(ctx context.Context, arg ListRecentSecretsParams) ([]ListRecentSecretsRow, error)
 	// One place's filters: a vault's, or (vault_id NULL) workspace search's.

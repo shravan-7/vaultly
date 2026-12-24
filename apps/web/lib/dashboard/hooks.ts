@@ -21,3 +21,16 @@ export function useDashboardSummary() {
     refetchOnMount: "always",
   });
 }
+
+/** What needs doing, and how the secrets are kept: afresh each visit too. */
+export function useDashboardAttention() {
+  const { current } = useCurrentWorkspace();
+  return useQuery({
+    queryKey: workspaceScopedKey(current?.id, "dashboard", "attention"),
+    queryFn: () => dashboardService.attention(),
+    enabled: !!current,
+    refetchInterval: 5 * 60_000,
+    staleTime: 0,
+    refetchOnMount: "always",
+  });
+}

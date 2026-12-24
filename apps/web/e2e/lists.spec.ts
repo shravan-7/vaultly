@@ -35,7 +35,7 @@ test("lists sort, keep their filters in the address and fit a phone", async ({ p
 
   // The dashboard's count opens the secrets it counted, the next one first.
   await page.goto("/dashboard");
-  await page.getByRole("link", { name: "See them all" }).click();
+  await page.getByRole("link", { name: "2 expiring soon" }).click();
   await expect(page).toHaveURL(/\/vaults\/expiring$/);
   const expiring = page.getByRole("list", { name: "Expiring secrets" }).getByRole("listitem");
   await expect(expiring).toHaveCount(2);

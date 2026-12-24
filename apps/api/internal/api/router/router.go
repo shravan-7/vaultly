@@ -638,6 +638,7 @@ func mountLinks(r chi.Router, h *Handlers) {
 func mountPeopleScoped(r chi.Router, h *Handlers, reverified func(http.Handler) http.Handler) {
 	// The dashboard's counts, in one call (Slice 7.5).
 	r.Get("/dashboard", h.Dashboard.Get)
+	r.Get("/dashboard/attention", h.Dashboard.Attention)
 
 	// The append-only audit log (Slice 1.7).
 	r.Get("/audit-logs", h.Audit.List)

@@ -11,9 +11,8 @@ import {
 } from "./support";
 
 /**
- * The dashboard (Slice 7.5) against the live stack: an admin and a viewer
- * of the same workspace each see only what their role and vault grants let
- * them see.
+ * The dashboard (Slice 7.5, ADR-093) against the live stack: each role sees
+ * only what it and its vaults allow, and acts on it in place.
  */
 
 async function seedSecret(
@@ -35,16 +34,15 @@ async function seedSecret(
   expect(res.status(), await res.text()).toBe(201);
 }
 
-/** The number under a gauge in the count strip. */
-function gauge(page: Page, label: string) {
-  return page
-    .getByRole("list", { name: "Counts" })
-    .locator("a", { has: page.getByText(label, { exact: true }) })
-    .locator("span")
-    .nth(1);
-}
+const count = (page: Page, name: string) =>
+  page.getByRole("list", { name: "Counts" }).getByRole("link", { name, exact: true });
+const card = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 
-test("an admin and a viewer each see their own dashboard", async ({ browser, page, request }) => {
+test("whoever runs the workspace decides from the dashboard; a viewer sees their own", async ({
+  browser,
+  page,
+  request,
+}) => {
   const owner = await registerUser(request);
   const ws = await seedWorkspace(request, owner, "Dashboard Co");
   const production = await seedVault(request, owner, ws, "Production");
@@ -55,46 +53,96 @@ test("an admin and a viewer each see their own dashboard", async ({ browser, pag
   const viewer = await joinWorkspace(request, owner, ws, "viewer", { twoFactor: false });
   await grantVaultAccess(request, owner, ws, staging, viewer);
   const asked = await request.post(`${API_BASE}/access-requests`, {
-    data: { vaultId: production },
+    data: { vaultId: production, message: "For the audit" },
     headers: { Authorization: `Bearer ${await apiToken(request, viewer)}`, "X-Workspace-ID": ws },
   });
   expect(asked.status(), await asked.text()).toBe(201);
 
-  // The admin sees everything: both vaults' secrets, the queue, the ledger.
-  await signInForFeatureTest(page, admin);
-  await page.goto("/dashboard");
-  await expect(gauge(page, "Vaults")).toHaveText("2");
-  await expect(gauge(page, "Secrets")).toHaveText("2");
-  await expect(gauge(page, "Requests to decide")).toHaveText("1");
-  await expect(gauge(page, "Active share links")).toHaveText("0");
-  await expect(gauge(page, "Expiring in 7 days")).toHaveText("2");
-  const adminAttention = page.getByRole("region", { name: "Needs attention" });
-  await expect(adminAttention.getByText("One access request")).toBeVisible();
-  await expect(adminAttention.getByRole("link", { name: "Open the queue" })).toBeVisible();
-  const adminExpiring = page.getByRole("region", { name: "Expiring soon" });
-  await expect(adminExpiring.getByText("Prod DB")).toBeVisible();
-  await expect(adminExpiring.getByText("Staging DB")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Recent activity" })).toBeVisible();
-
-  // The viewer sees only Staging, their own request, no share links, no ledger.
+  // The viewer: one vault's secrets, what they asked for, nothing to decide.
   const context = await browser.newContext();
   const viewerPage = await context.newPage();
   await signInForFeatureTest(viewerPage, viewer);
   await viewerPage.goto("/dashboard");
-  await expect(gauge(viewerPage, "Vaults")).toHaveText("2");
-  await expect(gauge(viewerPage, "Secrets")).toHaveText("1");
-  await expect(gauge(viewerPage, "My pending requests")).toHaveText("1");
-  await expect(gauge(viewerPage, "Expiring in 7 days")).toHaveText("1");
-  await expect(viewerPage.getByText("Active share links")).toHaveCount(0);
-  const viewerAttention = viewerPage.getByRole("region", { name: "Needs attention" });
-  await expect(viewerAttention.getByRole("link", { name: "See my requests" })).toBeVisible();
-  const viewerExpiring = viewerPage.getByRole("region", { name: "Expiring soon" });
-  await expect(viewerExpiring.getByText("Staging DB")).toBeVisible();
-  await expect(viewerExpiring.getByText("Prod DB")).toHaveCount(0);
-  await expect(viewerPage.getByRole("heading", { name: "Recent activity" })).toHaveCount(0);
+  await expect(count(viewerPage, "1 secret")).toBeVisible();
+  await expect(count(viewerPage, "2 vaults")).toBeVisible();
+  const access = card(viewerPage, "Your access");
+  await expect(access.getByText("waiting")).toBeVisible();
+  await expect(access.getByRole("link", { name: "Staging" })).toBeVisible();
+  const theirs = card(viewerPage, "Needs you");
+  await expect(theirs.getByRole("link", { name: "Staging DB" })).toBeVisible();
+  await expect(theirs.getByText("Prod DB")).toHaveCount(0);
+  await expect(theirs.getByRole("button")).toHaveCount(0);
+  await expect(card(viewerPage, "Your account").getByText("No second factor")).toBeVisible();
+  for (const hidden of ["Security", "Recent activity"]) {
+    await expect(card(viewerPage, hidden)).toHaveCount(0);
+  }
+  await expect(viewerPage.getByRole("button", { name: "New secret" })).toHaveCount(0);
   // Nothing failed to load: a viewer isn't asked for links it can't list.
   await expect(viewerPage.getByText(/Couldn.t load/)).toHaveCount(0);
+
+  // The admin approves it, and puts an expiry off, without leaving the page.
+  await signInForFeatureTest(page, admin);
+  await page.goto("/dashboard");
+  await expect(count(page, "2 secrets")).toBeVisible();
+  const needs = card(page, "Needs you");
+  await expect(needs.getByText("3 open")).toBeVisible();
+  await expect(needs.getByText(/For the audit/)).toBeVisible();
+  await needs.getByRole("button", { name: /^Approve/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Approve" }).click();
+  await expect(needs.getByText("2 open")).toBeVisible();
+  await needs.getByRole("button", { name: "Extend Prod DB" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "30 days" }).click();
+  await expect(needs.getByText("1 open")).toBeVisible();
+  await expect(needs.getByText("Prod DB")).toHaveCount(0);
+  await expect(card(page, "Recent activity").getByText("Access approved")).toBeVisible();
+
+  // The security card counts, and looks at values only when asked.
+  const security = card(page, "Security");
+  await expect(security.getByText("2 of 3")).toBeVisible();
+  await expect(security.getByText("You haven't checked yet")).toBeVisible();
+  await security.getByRole("button", { name: "Check now" }).click();
+  await expect(security.getByText("0 weak, 2 reused")).toBeVisible();
+
+  // The viewer's page follows by itself or on the next visit.
+  await viewerPage.reload();
+  await expect(count(viewerPage, "2 secrets")).toBeVisible();
   await context.close();
+});
+
+test("a member's dashboard has their secrets at hand and a way to add one", async ({
+  page,
+  request,
+}) => {
+  const owner = await registerUser(request);
+  const ws = await seedWorkspace(request, owner, "Members Co");
+  const vault = await seedVault(request, owner, ws, "Staging");
+  const other = await seedVault(request, owner, ws, "Design");
+  await seedSecret(request, owner, ws, vault, "Mail relay");
+  const member = await joinWorkspace(request, owner, ws, "member", { twoFactor: false });
+  await grantVaultAccess(request, owner, ws, vault, member);
+  await grantVaultAccess(request, owner, ws, other, member);
+
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await signInForFeatureTest(page, member);
+  await page.goto("/dashboard");
+  await expect(card(page, "Favorites").getByText(/Star a secret/)).toBeVisible();
+  await card(page, "Needs you").getByRole("link", { name: "Mail relay", exact: true }).click();
+  await page.getByRole("button", { name: "Copy Password" }).click();
+  await page.getByRole("link", { name: "Dashboard" }).first().click();
+  await card(page, "Recently opened")
+    .getByRole("button", { name: "Copy password of Mail relay" })
+    .click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe("hunter2-hunter2");
+
+  await page.getByRole("button", { name: "New secret" }).click();
+  await page.getByRole("dialog").getByRole("combobox").selectOption("Design");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.waitForURL(`**/vaults/${other}/secrets/new`);
+  await page.goBack();
+  await page.getByRole("button", { name: "Find a secret or a vault" }).click();
+  await expect(page.getByRole("combobox")).toBeFocused();
 });
 
 test("coming back to the dashboard shows counts changed elsewhere", async ({ page, request }) => {
@@ -103,13 +151,13 @@ test("coming back to the dashboard shows counts changed elsewhere", async ({ pag
   const vault = await seedVault(request, owner, ws, "Production");
   await signInForFeatureTest(page, owner);
   await page.goto("/dashboard");
-  await expect(gauge(page, "Secrets")).toHaveText("0");
+  await expect(count(page, "0 secrets")).toBeVisible();
 
   // Added elsewhere, then back through the app (no reload): the count follows.
   await seedSecret(request, owner, ws, vault, "Fresh DB");
-  await page.getByRole("link", { name: "Open vaults" }).first().click();
+  await count(page, "1 vault").click();
   await page.waitForURL("**/vaults");
   await page.goBack();
   await page.waitForURL("**/dashboard");
-  await expect(gauge(page, "Secrets")).toHaveText("1");
+  await expect(count(page, "1 secret")).toBeVisible();
 });

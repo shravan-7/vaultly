@@ -11,7 +11,7 @@ import { CopyCode, OneTimeCode } from "./one-time-code";
 import { ONE_TIME_CODE } from "./opened-sheet";
 
 /** Why one field couldn't be had, in words. */
-function fieldError(err: unknown): string {
+export function fieldError(err: unknown): string {
   return getErrorCode(err) === "not_found"
     ? "This secret has no value there."
     : getErrorMessage(err);

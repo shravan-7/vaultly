@@ -48,7 +48,7 @@ export function SidebarNav({
         ({ href, label, icon: Icon }) => {
           const current = isCurrentPath(pathname, href);
           const badge = href === "/access-requests" && pendingCount > 0 ? pendingCount : null;
-          const accessibleName = badge ? `${label}, ${badge} pending` : label;
+          const accessibleName = badge ? `${label} ${badge} pending` : label;
 
           const linkProps = {
             href,

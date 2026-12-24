@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/lib/auth";
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
+import { accountService } from "@/services/account";
 import { authService, ResendCooldownError } from "@/services/auth";
+import { twoFactorService } from "@/services/two-factor";
 
 /**
  * Account hooks: the live view of the signed-in user, and email
@@ -26,6 +28,19 @@ export function useMe() {
     refetchInterval: (query) =>
       query.state.data && !query.state.data.emailVerified ? 10_000 : false,
   });
+}
+
+export const TWO_FACTOR_KEY = ["two-factor"] as const;
+
+export function useTwoFactorStatus() {
+  return useQuery({ queryKey: TWO_FACTOR_KEY, queryFn: () => twoFactorService.status() });
+}
+
+export const SESSIONS_KEY = ["me", "sessions"] as const;
+
+/** The account's live sessions, newest use first. */
+export function useActiveSessions() {
+  return useQuery({ queryKey: SESSIONS_KEY, queryFn: () => accountService.listSessions() });
 }
 
 /**

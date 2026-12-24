@@ -47,9 +47,7 @@ test("a member requests a vault, an admin approves it for a day, and the member 
   // The admin sees it in the queue, with the message, and approves for a day.
   await signInForFeatureTest(page, admin);
   await page.goto("/access-requests");
-  await expect(
-    page.getByRole("link", { name: /Access requests, 1 pending/ }).first(),
-  ).toBeVisible();
+  await expect(page.getByRole("link", { name: /Access requests 1 pending/ }).first()).toBeVisible();
   const queue = page.getByRole("list", { name: "Pending requests" });
   await expect(queue).toContainText("Production");
   await expect(queue).toContainText("Debugging the payment outage");

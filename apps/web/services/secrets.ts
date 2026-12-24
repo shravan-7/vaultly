@@ -3,7 +3,6 @@ import { FILE_TIMEOUT_MS, apiClient } from "./api-client";
 import type {
   ApiResponse,
   EnvironmentTag,
-  ExpiringSecret,
   PageMeta,
   Secret,
   SecretBulkInput,
@@ -159,14 +158,6 @@ export const secretService = {
       days,
     });
     return response.data.data as Secret;
-  },
-
-  /** The next secrets to expire across the vaults the caller can open. */
-  async expiring(limit: number): Promise<ExpiringSecret[]> {
-    const response = await apiClient.get<ApiResponse<ExpiringSecret[]>>("/secrets/expiring", {
-      params: { limit },
-    });
-    return response.data.data ?? [];
   },
 
   async get(vaultId: string, id: string): Promise<Secret> {

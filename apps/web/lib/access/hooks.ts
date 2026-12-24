@@ -21,14 +21,14 @@ async function loadRequests(params: AccessRequestListParams, page: number) {
   return { items, meta: meta ?? { page, perPage: PAGE_SIZE, total: items.length } };
 }
 
-export function useAccessRequests(params: AccessRequestListParams) {
+export function useAccessRequests(params: AccessRequestListParams, enabled = true) {
   const { current } = useCurrentWorkspace();
   return useInfiniteQuery({
     queryKey: workspaceScopedKey(current?.id, "access-requests", "list", params),
     queryFn: ({ pageParam }) => loadRequests(params, pageParam),
     initialPageParam: 1,
     getNextPageParam: ({ meta }) => nextPage(meta),
-    enabled: !!current?.id,
+    enabled: !!current?.id && enabled,
     // A request made between pages can repeat one across them.
     select: ({ pages }) => [
       ...new Map(pages.flatMap((p) => p.items).map((r) => [r.id, r])).values(),
@@ -59,6 +59,7 @@ function useInvalidateRequests() {
         queryKey: workspaceScopedKey(current?.id, "access-requests"),
       }),
       queryClient.invalidateQueries({ queryKey: workspaceScopedKey(current?.id, "vaults") }),
+      queryClient.invalidateQueries({ queryKey: workspaceScopedKey(current?.id, "dashboard") }),
       queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY }),
       queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY }),
     ]);

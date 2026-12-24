@@ -26,7 +26,7 @@ export function FirstSteps({
   return (
     <section
       aria-labelledby="first-steps"
-      className="border-border bg-card mt-8 rounded-lg border p-5"
+      className="border-border bg-card mt-6 rounded-xl border p-5"
     >
       <div className="flex items-center justify-between gap-4">
         <h2 id="first-steps" className="text-foreground text-[15px] font-semibold">

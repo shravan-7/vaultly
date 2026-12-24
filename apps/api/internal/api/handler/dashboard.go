@@ -16,6 +16,7 @@ import (
 // *service.DashboardService satisfies it.
 type DashboardSummarizer interface {
 	Summary(ctx context.Context, workspaceID uuid.UUID) (service.DashboardSummary, error)
+	Attention(ctx context.Context, workspaceID uuid.UUID) (service.DashboardAttention, error)
 }
 
 // DashboardHandler serves the dashboard's counts (Slice 7.5).
@@ -45,4 +46,43 @@ func (h *DashboardHandler) Get(w http.ResponseWriter, r *http.Request) {
 		PendingRequests: s.PendingRequests, RequestsScope: s.RequestsScope,
 		ActiveShareLinks: s.ActiveShareLinks,
 	})
+}
+
+// Attention handles GET /dashboard/attention: what needs doing in the vaults
+// the caller can open, and how their secrets are kept.
+func (h *DashboardHandler) Attention(w http.ResponseWriter, r *http.Request) {
+	scope, ok := workspaceScope(w, r)
+	if !ok {
+		return
+	}
+	a, err := h.dashboard.Attention(r.Context(), scope.ID)
+	if err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to load what needs attention."))
+		return
+	}
+	out := dto.DashboardAttentionResponse{
+		Due: make([]dto.DueSecretResponse, len(a.Due)), DueTotal: a.DueTotal,
+		Upkeep: dto.SecretUpkeep{
+			Reminded: a.Upkeep.Reminded, Overdue: a.Upkeep.Overdue,
+			Credentials: a.Upkeep.Credentials, Planned: a.Upkeep.Planned,
+		},
+		HealthCheckedAt: formatOptTime(a.HealthCheckedAt),
+	}
+	for i := range a.Due {
+		d := &a.Due[i]
+		out.Due[i] = dto.DueSecretResponse{
+			ID: d.ID.String(), VaultID: d.VaultID.String(), VaultName: d.VaultName, Type: string(d.Type), Label: d.Label,
+			ExpiresAt: formatOptTime(d.ExpiresAt), RotationDueAt: formatOptTime(d.RotationDueAt), Mine: d.Mine,
+		}
+	}
+	if a.Departures != nil {
+		out.Departures = make([]dto.DepartureResponse, len(a.Departures))
+		for i := range a.Departures {
+			d := &a.Departures[i]
+			out.Departures[i] = dto.DepartureResponse{
+				UserID: d.UserID.String(), Email: d.Email, FullName: d.FullName, LeftAt: formatTime(d.LeftAt), ToChange: d.ToChange,
+			}
+		}
+	}
+	response.Success(w, http.StatusOK, out)
 }
