@@ -247,7 +247,7 @@ OAuth sign-in stores no provider tokens (ADR-053, ADR-054, ADR-072).
 | User logs out                 | Current refresh token revoked (`revoked_at = now()`); presented access token denylisted by `jti` |
 | User signs out everywhere     | `POST /auth/logout-all`: all sessions ended (refresh tokens + access-token cutoff) |
 | User signs one session out    | `DELETE /users/me/sessions/{id}` (Slice 7.3, ADR-063): that family's refresh tokens revoked and marked `signed_out_at`; its access tokens stop at once (below). "Sign out everywhere else" does the same for every family but the caller's. The signed-out browser's next refresh is refused as invalid, not treated as a replay, so it ends nothing else |
-| User changes password         | All sessions ended (refresh tokens + access-token cutoff), inside the reset transaction |
+| User changes password         | All sessions ended (refresh tokens + access-token cutoff), inside the reset transaction. Their tokens are marked `signed_out_at` too, so a browser that still has one is refused without ending the sessions made since |
 | Admin removes member          | All sessions ended _(flow not built yet; must call `SessionRevoker`)_. Their live stream ends (Slice 10.5, ADR-077) |
 | Refresh token replay detected | All sessions ended, including issued access tokens (suspicious — may indicate theft). Exception: reuse within 10 s of the token's *rotation* is a concurrent refresh (another tab, or a response the browser never got). It gets the same successor back (kept in Redis, sealed under a key derived from the old token), or `409 refresh_superseded` if that's gone, without ending anything (ADR-037) |
 | 2FA disabled                  | All sessions ended; re-login required _(flow not built yet; must call `SessionRevoker`)_ |
@@ -751,7 +751,7 @@ In priority order:
 4. ~~**Per-workspace IP allowlist**~~ — shipped in Slice 12.3 (§8.1).
 5. **SAML / SSO** — enterprise identity provider integration.
 6. ~~**Automated TOTP recovery flow**~~ — the operator's reset shipped in Slice 7.4 (§4.4); instance admins reset it in the app (Slice 9.3, §4.5).
-7. **Penetration test** — a third-party security audit of the code and the self-hosted stack (ADR-056).
+7. **Penetration test** — a third-party security audit of the code and the self-hosted stack (ADR-056). Not arranged yet; nobody outside the project has audited Vaultly.
 
 Vulnerability reports: see the root [SECURITY.md](../SECURITY.md) policy.
 

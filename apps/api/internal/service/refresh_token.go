@@ -162,9 +162,10 @@ func (s *RefreshTokenService) Rotate(ctx context.Context, plainToken string, ttl
 	// theft. End every session this user has (SECURITY.md §rotation): revoking
 	// only the refresh tokens would leave a stolen access token live for up to
 	// its TTL (ADR-025).
-	// A session its owner signed out (Slice 7.3) is over, and its browser
-	// will try once more on its next page load: that's not theft, and
-	// treating it as theft would end the sessions the owner kept.
+	// A session its owner signed out (Slice 7.3), or that ended with all the
+	// others, is over, and its browser will try once more on its next page
+	// load: that's not theft, and treating it as theft would end the sessions
+	// the owner kept or has made since.
 	if stored.SignedOutAt != nil {
 		return uuid.Nil, nil, ErrInvalidRefreshToken
 	}

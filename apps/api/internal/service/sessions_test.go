@@ -59,7 +59,7 @@ func TestSessionRevoker_RevokeAllForUser_EndsRefreshAndAccess(t *testing.T) {
 	assert.True(t, revoked, "an access token issued before must be rejected")
 
 	_, _, err = st.refresh.Rotate(ctx, refreshTok.Token, time.Hour, "127.0.0.1", "ua")
-	require.ErrorIs(t, err, service.ErrRefreshTokenReused, "the refresh token must be revoked")
+	require.ErrorIs(t, err, service.ErrInvalidRefreshToken, "the refresh token must be revoked")
 
 	// Another user is untouched.
 	_, _, err = st.refresh.Rotate(ctx, otherTok.Token, time.Hour, "127.0.0.1", "ua")

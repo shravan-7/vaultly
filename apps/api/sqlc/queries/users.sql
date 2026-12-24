@@ -76,10 +76,13 @@ RETURNING *;
 -- Ends every session: live tokens are revoked, and recently rotated ones lose
 -- their reuse grace (rotated_at cleared), so after sign-out-everywhere, a
 -- password reset or a theft response, no old token is treated as a
--- concurrent refresh.
+-- concurrent refresh. signed_out_at says they're over: a browser that still
+-- has one is refused, but it isn't theft, which would end the sessions made
+-- since.
 UPDATE refresh_tokens
 SET revoked_at = COALESCE(revoked_at, now()),
-    rotated_at = NULL
+    rotated_at = NULL,
+    signed_out_at = COALESCE(signed_out_at, now())
 WHERE user_id = $1
   AND (revoked_at IS NULL OR rotated_at IS NOT NULL);
 

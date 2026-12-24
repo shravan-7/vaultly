@@ -84,6 +84,9 @@ nightly trash purge is much faster on a large instance.
   signing out everywhere) also ends sign-ins that were waiting for their second
   step, CLI sign-ins approved but not collected yet, and a sign-in or refresh
   under way at the same moment.
+- A browser that still had an ended session's cookie could end the sessions made
+  since: after a password change or reset, or two-factor turned on or off, it
+  signed you out again. It's now only refused.
 - The web app gives up on a request after 35 seconds (5 minutes for files) and
   says so; if the API stopped answering, a page loaded for ever. It also says
   when it can't reach the server, instead of "An unexpected error occurred".

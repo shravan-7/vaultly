@@ -137,7 +137,7 @@ type StoredRefreshToken struct {
 	// from one sign-in shares it (ADR-051).
 	FamilyID uuid.UUID
 	// SignedOutAt is set when the owner signed the session out (Slice
-	// 7.3).
+	// 7.3), or it ended with all the others.
 	SignedOutAt *time.Time
 }
 
