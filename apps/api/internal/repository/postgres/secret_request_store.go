@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"math"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -71,6 +72,9 @@ func (s *secretRequestStore) Answer(ctx context.Context, id uuid.UUID) error {
 }
 
 func (s *secretRequestStore) ListOpen(ctx context.Context, workspaceID, viewerID uuid.UUID, createdBy *uuid.UUID, limit, offset int) (service.SecretRequestPage, error) {
+	if limit > math.MaxInt32 || offset > math.MaxInt32 {
+		return service.SecretRequestPage{Requests: []service.SecretRequest{}}, nil // past any page
+	}
 	rows, err := s.queries(ctx).ListOpenSecretRequests(ctx, sqlc.ListOpenSecretRequestsParams{
 		WorkspaceID: toPgUUID(workspaceID), CreatedBy: optUUID(createdBy), ViewerID: toPgUUID(viewerID),
 		PageLimit: int32(limit), PageOffset: int32(offset), //nolint:gosec // capped by pagination
