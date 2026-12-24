@@ -252,9 +252,11 @@ func DecodeSecretCursor(raw string, sort SecretSort) (SecretCursor, error) {
 		return SecretCursor{}, ErrInvalidAuditCursor
 	}
 	if sort == "" {
-		if c.Rank, err = strconv.Atoi(parts[0]); err != nil || c.Rank < 0 || c.Rank > 3 {
+		rank, parseErr := strconv.ParseInt(parts[0], 10, 32)
+		if parseErr != nil || rank < 0 || rank > 3 {
 			return SecretCursor{}, ErrInvalidAuditCursor
 		}
+		c.Rank = int(rank)
 	}
 	if c.ID, err = uuid.Parse(parts[1]); err != nil {
 		return SecretCursor{}, ErrInvalidAuditCursor
