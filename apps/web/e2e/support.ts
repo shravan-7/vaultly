@@ -466,6 +466,24 @@ export async function routeDataThroughRealAuth(page: Page, traffic: AuthTraffic)
       },
     }),
   );
+  await page.route(/\/api\/v1\/dashboard\/activity(\?.*)?$/, (route) =>
+    route.fulfill({
+      json: {
+        data: { days: [], previous: { opened: 0, changed: 0, shared: 0 } },
+        meta: null,
+        error: null,
+      },
+    }),
+  );
+  await page.route(/\/api\/v1\/dashboard\/upcoming$/, (route) =>
+    route.fulfill({
+      json: {
+        data: { events: [], totals: { expires: 0, change: 0, accessEnds: 0 } },
+        meta: null,
+        error: null,
+      },
+    }),
+  );
   // The dashboard's other counts (vaults, share links, the audit feed) ask
   // the same made-up workspace; same deal — empty, and out of the traffic.
   await page.route(/\/api\/v1\/vaults(\?.*)?$/, (route) =>

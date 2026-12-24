@@ -76,6 +76,11 @@ type Querier interface {
 	// never exceed max_views. Trashing a secret revokes its links in one
 	// statement, which this row lock serialises against.
 	ConsumeShareLinkView(ctx context.Context, arg ConsumeShareLinkViewParams) (ConsumeShareLinkViewRow, error)
+	// How often secrets were opened, changed and shared between each bound and the
+	// next (ADR-094); bucket 1 starts at the first. The caller sets the bounds, so
+	// a day is a day where they are. audit_logs_activity_idx answers it alone, and
+	// needs this list of actions as it is there.
+	CountActivity(ctx context.Context, arg CountActivityParams) ([]CountActivityRow, error)
 	CountBackupCodes(ctx context.Context, userID pgtype.UUID) (int32, error)
 	CountInstanceUsers(ctx context.Context, arg CountInstanceUsersParams) (int32, error)
 	CountNotifications(ctx context.Context, userID pgtype.UUID) (CountNotificationsRow, error)
@@ -440,6 +445,11 @@ type Querier interface {
 	ListStaleSecretVersions(ctx context.Context, arg ListStaleSecretVersionsParams) ([]ListStaleSecretVersionsRow, error)
 	ListStaleTOTPSecrets(ctx context.Context, arg ListStaleTOTPSecretsParams) ([]ListStaleTOTPSecretsRow, error)
 	ListStaleWebhookConfigs(ctx context.Context, arg ListStaleWebhookConfigsParams) ([]ListStaleWebhookConfigsRow, error)
+	// What the next days bring in the vaults the viewer can open (ADR-094):
+	// secrets that expire or should change, and access that ends, the first few of
+	// each kind. Access ends when the last of someone's grants to a vault does;
+	// everyone's is listed with all_access, and otherwise only the viewer's.
+	ListUpcoming(ctx context.Context, arg ListUpcomingParams) ([]ListUpcomingRow, error)
 	// Active sessions (Slice 7.3, ADR-063). A session is a refresh-token family
 	// (ADR-051); its live row is the newest, so it says when the session was
 	// last used and from where.

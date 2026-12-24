@@ -19,6 +19,8 @@ const dateTimeFormat = new Intl.DateTimeFormat(locale, {
   minute: "2-digit",
 });
 
+const shortDayFormat = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" });
+
 const soonFormat = new Intl.DateTimeFormat(locale, {
   weekday: "short",
   day: "numeric",
@@ -35,6 +37,11 @@ export function formatSoon(at: Date): string {
 /** "Dec 5, 2026", as the reader writes it. */
 export function formatDate(iso: string): string {
   return dateFormat.format(new Date(iso));
+}
+
+/** "Dec 5": a day near enough to need no year. */
+export function formatShortDay(at: string | number | Date): string {
+  return shortDayFormat.format(new Date(at));
 }
 
 /** "Dec 5, 2026, 02:15 PM" */

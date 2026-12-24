@@ -55,3 +55,48 @@ type SecretUpkeep struct {
 	Credentials int `json:"credentials"`
 	Planned     int `json:"planned"`
 }
+
+// ActivityCount is how often secrets were opened, changed and shared.
+type ActivityCount struct {
+	Opened  int `json:"opened"`
+	Changed int `json:"changed"`
+	Shared  int `json:"shared"`
+}
+
+// ActivityDay is one day's counts.
+type ActivityDay struct {
+	Date string `json:"date"`
+	ActivityCount
+}
+
+// DashboardActivityResponse is what was done lately, by day (ADR-094).
+type DashboardActivityResponse struct {
+	Days []ActivityDay `json:"days"`
+	// Previous is the total for as many days before them.
+	Previous ActivityCount `json:"previous"`
+}
+
+// UpcomingEvent is a secret that expires or should change, or someone's
+// access ending.
+type UpcomingEvent struct {
+	Kind      string `json:"kind"`
+	At        string `json:"at"`
+	VaultID   string `json:"vaultId"`
+	VaultName string `json:"vaultName"`
+	// SubjectID and Label are the secret, or whose access ends.
+	SubjectID string `json:"subjectId"`
+	Label     string `json:"label"`
+}
+
+// UpcomingTotals count what there is of each kind, listed or not.
+type UpcomingTotals struct {
+	Expires    int `json:"expires"`
+	Change     int `json:"change"`
+	AccessEnds int `json:"accessEnds"`
+}
+
+// DashboardUpcomingResponse is what the next 30 days bring (ADR-094).
+type DashboardUpcomingResponse struct {
+	Events []UpcomingEvent `json:"events"`
+	Totals UpcomingTotals  `json:"totals"`
+}

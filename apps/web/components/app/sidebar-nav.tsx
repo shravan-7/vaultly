@@ -54,7 +54,7 @@ export function SidebarNav({
             href,
             ...(onNavigate ? { onClick: onNavigate } : {}),
             "aria-current": current ? ("page" as const) : undefined,
-            "aria-label": badge ? accessibleName : undefined,
+            "aria-label": collapsed && badge ? accessibleName : undefined,
             className: `group flex h-9 items-center gap-3 rounded-lg text-[13px] font-medium transition-colors ${
               collapsed ? "w-full justify-center px-0" : "px-3"
             } ${
@@ -92,6 +92,7 @@ export function SidebarNav({
                   }`}
                 >
                   {badge}
+                  <span className="sr-only"> pending</span>
                 </span>
               ) : null}
             </>

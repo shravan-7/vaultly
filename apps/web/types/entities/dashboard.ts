@@ -48,3 +48,33 @@ export interface DashboardAttention {
   /** When the caller last had values checked. */
   healthCheckedAt: string | null;
 }
+
+export interface ActivityCount {
+  opened: number;
+  changed: number;
+  shared: number;
+}
+
+/** How much was done with secrets lately, by day (ADR-094). */
+export interface DashboardActivity {
+  /** Oldest first, ending with today; `date` is 2026-12-24. */
+  days: (ActivityCount & { date: string })[];
+  /** The total for as many days before them. */
+  previous: ActivityCount;
+}
+
+export interface UpcomingEvent {
+  kind: "expires" | "change" | "access_ends";
+  at: string;
+  vaultId: string;
+  vaultName: string;
+  /** The secret, or whose access ends; so is `label`. */
+  subjectId: string;
+  label: string;
+}
+
+/** What the next 30 days bring (ADR-094): the first few of each kind. */
+export interface DashboardUpcoming {
+  events: UpcomingEvent[];
+  totals: { expires: number; change: number; accessEnds: number };
+}

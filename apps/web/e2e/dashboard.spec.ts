@@ -103,6 +103,24 @@ test("whoever runs the workspace decides from the dashboard; a viewer sees their
   await security.getByRole("button", { name: "Check now" }).click();
   await expect(security.getByText("0 weak, 2 reused")).toBeVisible();
 
+  // The chart counts the two secrets added, not an expiry put off, and switches what and how long.
+  const activity = card(page, "Activity");
+  const day = activity.getByRole("table").getByRole("row").last();
+  await expect(activity.getByRole("button", { name: /^Opened 0/ })).toBeVisible();
+  await activity.getByRole("button", { name: /^Added or changed 2/ }).click();
+  await expect(day.getByRole("cell")).toHaveText("2");
+  await expect(activity.getByText(/^Busiest day, .*: added or changed 2 times$/)).toBeVisible();
+  await activity.getByRole("button", { name: "7 days" }).click();
+  await expect(activity.getByRole("table").getByRole("row")).toHaveCount(8);
+
+  // What comes next. The expiry just put off is past the 30 days.
+  await page.reload();
+  const next = card(page, "Next 30 days");
+  await expect(next.getByRole("list", { name: "Expires" }).getByRole("link")).toHaveCount(1);
+  await expect(next.getByRole("list", { name: "Access ends" }).getByRole("link")).toHaveText(
+    /Production/,
+  );
+
   // The viewer's page follows by itself or on the next visit.
   await viewerPage.reload();
   await expect(count(viewerPage, "2 secrets")).toBeVisible();

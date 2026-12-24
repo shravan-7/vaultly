@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -249,4 +250,103 @@ func TestDashboardAttention_DeparturesAndHealth(t *testing.T) {
 	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
 	assert.NotNil(t, e.attention(t, "admin").HealthCheckedAt)
 	assert.Nil(t, e.attention(t, "owner").HealthCheckedAt, "each person's own check")
+}
+
+func (e *accessEnv) activity(t *testing.T, role, query string) dto.DashboardActivityResponse {
+	t.Helper()
+	res := e.as(t, role, http.MethodGet, "/dashboard/activity"+query, nil)
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	var out dto.DashboardActivityResponse
+	decodeData(t, res.body, &out)
+	return out
+}
+
+// Days are the reader's own, and each entry is counted on one of them.
+func TestDashboardActivity(t *testing.T) {
+	e := newAccessEnv(t)
+	before := e.activity(t, "owner", "?days=7")
+	require.Len(t, before.Days, 7)
+	require.Len(t, e.activity(t, "admin", "").Days, 30)
+	assert.Equal(t, time.Now().UTC().Format(time.DateOnly), before.Days[6].Date)
+
+	log := func(action string, at time.Time) {
+		_, err := app.pool.Exec(t.Context(),
+			`INSERT INTO audit_logs (workspace_id, action, resource_type, created_at) VALUES ($1, $2, 'secret', $3)`, e.ws, action, at)
+		require.NoError(t, err)
+	}
+	// Half past eleven at night in New York three days ago: a day later in UTC.
+	ny, err := time.LoadLocation("America/New_York")
+	require.NoError(t, err)
+	y, m, d := time.Now().In(ny).Date()
+	night := time.Date(y, m, d-3, 23, 30, 0, 0, ny)
+	for _, action := range []string{"secret.viewed", "secret.version_viewed", "secret.updated", "secret.version_restored", "share_link.created", "secret.expired"} {
+		log(action, night)
+	}
+	log("secret.viewed", time.Date(y, m, d-7, 23, 30, 0, 0, ny))
+	log("secret.viewed", time.Date(y, m, d-20, 12, 0, 0, 0, ny))
+
+	got := e.activity(t, "owner", "?days=7&timeZone=America/New_York")
+	day := got.Days[3]
+	assert.Equal(t, night.Format(time.DateOnly), day.Date)
+	assert.Equal(t, dto.ActivityCount{Opened: 2, Changed: 2, Shared: 1}, day.ActivityCount)
+	assert.Equal(t, dto.ActivityCount{Opened: 1}, got.Previous, "the week before, and nothing older")
+
+	utc := e.activity(t, "owner", "?days=7")
+	for _, day := range utc.Days {
+		if day.Date == night.UTC().Format(time.DateOnly) {
+			assert.Equal(t, 2, day.Opened)
+		}
+	}
+
+	for _, bad := range []string{"?days=8", "?timeZone=Mars/Olympus", "?timeZone=Local", "?timeZone=../../etc/passwd"} {
+		res := e.as(t, "owner", http.MethodGet, "/dashboard/activity"+bad, nil)
+		assert.Equal(t, http.StatusBadRequest, res.statusCode, bad)
+	}
+	for _, role := range []string{"member", "viewer"} {
+		res := e.as(t, role, http.MethodGet, "/dashboard/activity", nil)
+		assert.Equal(t, http.StatusForbidden, res.statusCode, role)
+	}
+}
+
+func (e *accessEnv) upcoming(t *testing.T, role string) (events []string, out dto.DashboardUpcomingResponse) {
+	t.Helper()
+	res := e.as(t, role, http.MethodGet, "/dashboard/upcoming", nil)
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	decodeData(t, res.body, &out)
+	for i := range out.Events {
+		ev := &out.Events[i]
+		events = append(events, ev.Kind+" "+ev.Label)
+	}
+	return events, out
+}
+
+func TestDashboardUpcoming(t *testing.T) {
+	e := newAccessEnv(t)
+	owner := e.people["owner"].token
+	in := func(days int) *time.Time {
+		at := time.Now().Add(time.Duration(days) * 24 * time.Hour)
+		return &at
+	}
+	app.grantVault(t, owner, e.ws, e.vault, e.people["member"].id, in(10))
+	app.grantVault(t, owner, e.ws, e.vault, e.people["viewer"].id, in(40))
+	inDays(t, e.secret, 3)
+	inDays(t, e.lockedSecret, 5)
+	due := e.secretFor(t)
+	_, err := app.pool.Exec(t.Context(),
+		`UPDATE secrets SET rotate_every_days = 30, rotated_at = now() - interval '10 days', expires_at = now() - interval '1 day', label = 'To change' WHERE id = $1`, due)
+	require.NoError(t, err)
+
+	all, res := e.upcoming(t, "admin")
+	require.Len(t, all, 4)
+	assert.Equal(t, "change To change", all[3], "past its expiry, it isn't expiring any more")
+	assert.Equal(t, "access_ends", res.Events[2].Kind)
+	assert.Equal(t, e.people["member"].id, res.Events[2].SubjectID)
+	assert.Equal(t, dto.UpcomingTotals{Expires: 2, Change: 1, AccessEnds: 1}, res.Totals)
+
+	theirs, res := e.upcoming(t, "member")
+	assert.Len(t, theirs, 3, "not the vault they can't open")
+	assert.Equal(t, 1, res.Totals.AccessEnds)
+
+	_, res = e.upcoming(t, "viewer")
+	assert.Equal(t, dto.UpcomingTotals{Expires: 1, Change: 1}, res.Totals, "not when someone else's access ends")
 }

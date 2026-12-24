@@ -3767,6 +3767,69 @@ paths:
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/dashboard/activity:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      tags: [Workspaces]
+      operationId: getDashboardActivity
+      summary: How much secrets were opened, changed and shared
+      description: |
+        Counts from the audit log for each of the last days, today included (ADR-094). For
+        roles that can read the audit log: owners and admins.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: days, in: query, schema: { type: string, enum: ["7", "30", "90"], default: "30" } }
+        - name: timeZone
+          in: query
+          description: Whose midnight a day starts at, as an IANA name; UTC without one.
+          schema: { type: string, examples: [Europe/Berlin] }
+      responses:
+        "200":
+          description: How much secrets were opened, changed and shared.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/DashboardActivity" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/dashboard/upcoming:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      tags: [Workspaces]
+      operationId: getDashboardUpcoming
+      summary: What the next 30 days bring
+      description: |
+        Secrets that expire or should change, and access that ends, in the vaults the
+        caller can open (ADR-094). Owners and admins see whose access ends; others see
+        when their own does.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: What the next 30 days bring.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/DashboardUpcoming" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /api/v1/groups:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -6967,6 +7030,52 @@ components:
             credentials: { type: integer, description: Secrets that aren't notes. }
             planned: { type: integer, description: "Of those, with an interval or an expiry." }
         healthCheckedAt: { type: [string, "null"], format: date-time, description: When the caller last had values checked. }
+    ActivityCount:
+      type: object
+      required: [opened, changed, shared]
+      properties:
+        opened: { type: integer, description: "Times a secret, or an old version of one, was opened." }
+        changed: { type: integer, description: "Times one was added, edited or put back to an old version." }
+        shared: { type: integer, description: Share links made. }
+    DashboardActivity:
+      type: object
+      required: [days, previous]
+      properties:
+        days:
+          type: array
+          description: Oldest first, ending with today. Days without anything are there too.
+          items:
+            allOf:
+              - { $ref: "#/components/schemas/ActivityCount" }
+              - { type: object, required: [date], properties: { date: { type: string, format: date } } }
+        previous:
+          description: The total for as many days before them.
+          allOf: [{ $ref: "#/components/schemas/ActivityCount" }]
+    DashboardUpcoming:
+      type: object
+      required: [events, totals]
+      properties:
+        events:
+          type: array
+          description: Soonest first, 12 at most of each kind.
+          items:
+            type: object
+            required: [kind, at, vaultId, vaultName, subjectId, label]
+            properties:
+              kind: { type: string, enum: [expires, change, access_ends] }
+              at: { type: string, format: date-time }
+              vaultId: { type: string, format: uuid }
+              vaultName: { type: string }
+              subjectId: { type: string, format: uuid, description: "The secret, or the person whose access ends." }
+              label: { type: string, description: The secret's label or the person's name. }
+        totals:
+          type: object
+          description: How many there are of each, listed or not.
+          required: [expires, change, accessEnds]
+          properties:
+            expires: { type: integer }
+            change: { type: integer }
+            accessEnds: { type: integer }
     SecretFilters:
       type: object
       additionalProperties: false

@@ -1110,6 +1110,67 @@ What needs doing, and how the secrets are kept, in the vaults the caller can ope
 }
 ```
 
+### GET /dashboard/activity
+
+**Role:** owner, admin · **Header:** `X-Workspace-ID`
+
+How often secrets were opened, changed and shared, by day (ADR-094).
+
+| Query | Meaning |
+| --- | --- |
+| `days` | `7`, `30` (default) or `90`, today included. |
+| `timeZone` | Whose midnight a day starts at: `Europe/Berlin`. UTC without one. |
+
+`opened` counts `secret.viewed` and `secret.version_viewed`; `changed` counts `secret.created`,
+`secret.updated` and `secret.version_restored`; `shared` counts `share_link.created`. `previous` is the
+total for as many days before.
+
+**Response `200`:**
+
+```json
+{
+  "data": {
+    "days": [
+      { "date": "2026-12-23", "opened": 21, "changed": 3, "shared": 0 },
+      { "date": "2026-12-24", "opened": 12, "changed": 1, "shared": 2 }
+    ],
+    "previous": { "opened": 590, "changed": 59, "shared": 33 }
+  }
+}
+```
+
+**Errors:** `400` for other `days` or an unknown `timeZone`.
+
+### GET /dashboard/upcoming
+
+**Role:** any member · **Header:** `X-Workspace-ID`
+
+What the next 30 days bring in the vaults the caller can open (ADR-094), soonest first and up to 12 of
+each `kind`: a secret `expires`, one is due to `change`, or someone's `access_ends`. Owners and admins see
+everyone's access; others see their own. `totals` counts all there are.
+
+**Response `200`:**
+
+```json
+{
+  "data": {
+    "events": [
+      {
+        "kind": "expires",
+        "at": "2026-12-26T09:00:00Z",
+        "vaultId": "a0f1…",
+        "vaultName": "Payments",
+        "subjectId": "b1c2…",
+        "label": "Stripe live key"
+      }
+    ],
+    "totals": { "expires": 1, "change": 0, "accessEnds": 0 }
+  }
+}
+```
+
+`subjectId` and `label` are the secret, or the person whose access ends.
+
 ---
 
 ## 7. Member & Invite Endpoints
