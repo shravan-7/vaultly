@@ -128,10 +128,10 @@ worker sends email and runs scheduled jobs
 On a machine with Docker and a domain pointing at it:
 
 ```bash
-git clone --branch v0.7.0 https://github.com/shravan-7/vaultly.git
+git clone --branch v0.8.0 https://github.com/shravan-7/vaultly.git
 cd vaultly/deploy
 ./init-env.sh vault.example.com   # writes .env with new keys
-# in .env: set VAULTLY_VERSION=0.7.0, and your email settings
+# in .env: set VAULTLY_VERSION=0.8.0, and your email settings
 docker compose pull && docker compose up -d
 ```
 
