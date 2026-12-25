@@ -4,6 +4,7 @@ import {
   apiToken,
   grantVaultAccess,
   joinWorkspace,
+  messages,
   registerUser,
   seedVault,
   seedWorkspace,
@@ -97,7 +98,7 @@ test("the owner removes a member, who is moved out at once", async ({ page, brow
 
   // The member's open app drops the workspace by itself, and says so (Slice
   // 10.5).
-  await expect(memberPage.getByText("You no longer have access to Remove Co")).toBeVisible();
+  await expect(messages(memberPage)).toContainText("You no longer have access to Remove Co");
   await context.close();
 });
 

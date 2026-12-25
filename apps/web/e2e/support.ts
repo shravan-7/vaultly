@@ -623,3 +623,8 @@ export async function readClipboard(page: Page): Promise<() => Promise<string>> 
   });
   return () => page.evaluate(() => (window as { copied?: string }).copied ?? "");
 }
+
+/** The messages in the corner (components/app/toast.tsx). */
+export function messages(page: Page) {
+  return page.locator('[aria-label="Messages"] > [data-type]');
+}

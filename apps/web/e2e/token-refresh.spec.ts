@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { API_BASE } from "./env";
 import {
   AuthTraffic,
+  messages,
   registerUser,
   routeDataThroughRealAuth,
   signIn,
@@ -34,8 +35,7 @@ async function persistedSession(page: Page): Promise<{ isAuthenticated?: boolean
 async function expectNoErrorUI(page: Page): Promise<void> {
   await expect(page.getByText("This page failed to load")).toHaveCount(0);
   await expect(page.locator('[role="alert"]:not(#__next-route-announcer__)')).toHaveCount(0);
-  // Base UI toast roots carry data-swipe-direction (components/app/toast.tsx).
-  await expect(page.locator("[data-swipe-direction]")).toHaveCount(0);
+  await expect(messages(page)).toHaveCount(0);
 }
 
 test.describe("access-token expiry recovery against the live API", () => {

@@ -285,6 +285,7 @@ function SecretFields({
               disabled={pending}
               error={errors.vaultId?.message}
               registration={register("vaultId", { required: "Choose a vault" })}
+              choose={(id) => setValue("vaultId", id)}
             />
           )}
           <div>

@@ -59,55 +59,61 @@ export function Toaster() {
   );
 }
 
-/** Reads the manager from context — must sit inside the Provider. */
+/**
+ * Reads the manager from context: must sit inside the Provider. The newest is
+ * at the bottom, and only the messages themselves take clicks, not the space
+ * around them.
+ */
 function ToastList() {
   const { toasts } = Toast.useToastManager();
 
   return (
-    <>
-      {toasts.map((t) => {
-        const Icon = TYPE_ICON[(t.type as keyof typeof TYPE_ICON) ?? "info"] ?? Info;
-        return (
-          <Toast.Portal key={t.id}>
-            <Toast.Positioner
+    <Toast.Portal>
+      <Toast.Viewport
+        data-print-hide
+        aria-label="Messages"
+        className="pointer-events-none fixed right-4 bottom-4 z-[70] flex w-80 max-w-[calc(100vw-2rem)] flex-col-reverse gap-2"
+      >
+        {toasts.map((t) => {
+          const Icon = TYPE_ICON[(t.type as keyof typeof TYPE_ICON) ?? "info"] ?? Info;
+          return (
+            <Toast.Root
+              key={t.id}
               toast={t}
-              side="bottom"
-              data-print-hide
-              className="fixed right-4 bottom-4 z-[70]"
+              swipeDirection={["right", "down"]}
+              className="bg-panel border-border shadow-card pointer-events-auto [transform:translate(var(--toast-swipe-movement-x),var(--toast-swipe-movement-y))] rounded-xl border transition-[opacity,transform] duration-200 data-ending-style:opacity-0 data-limited:hidden data-starting-style:translate-y-2 data-starting-style:opacity-0 motion-reduce:transition-none"
             >
-              <Toast.Root toast={t} swipeDirection={["right", "down"]}>
-                <Toast.Content className="bg-panel border-border shadow-card flex w-80 items-start gap-3 rounded-xl border p-4">
-                  <Icon
-                    size={18}
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                    className="text-muted-foreground mt-0.5 shrink-0"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <Toast.Title className="text-foreground text-sm leading-snug font-semibold">
-                      {t.title}
-                    </Toast.Title>
-                    {t.description ? (
-                      <Toast.Description className="text-muted-foreground mt-0.5 text-sm leading-relaxed">
-                        {t.description}
-                      </Toast.Description>
-                    ) : null}
-                    {t.actionProps && (
-                      <Toast.Action className="text-foreground mt-2 text-sm font-medium underline underline-offset-4" />
-                    )}
-                  </div>
-                  <Toast.Close
-                    aria-label="Dismiss"
-                    className="text-faint hover:bg-muted hover:text-foreground -m-1.5 flex size-7 shrink-0 items-center justify-center rounded-sm transition-colors"
-                  >
-                    <X size={17} strokeWidth={1.75} aria-hidden="true" />
-                  </Toast.Close>
-                </Toast.Content>
-              </Toast.Root>
-            </Toast.Positioner>
-          </Toast.Portal>
-        );
-      })}
-    </>
+              <Toast.Content className="flex items-start gap-3 p-4">
+                <Icon
+                  size={18}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                  className="text-muted-foreground mt-0.5 shrink-0"
+                />
+                <div className="min-w-0 flex-1">
+                  <Toast.Title className="text-foreground text-sm leading-snug font-semibold">
+                    {t.title}
+                  </Toast.Title>
+                  {t.description ? (
+                    <Toast.Description className="text-muted-foreground mt-0.5 text-sm leading-relaxed">
+                      {t.description}
+                    </Toast.Description>
+                  ) : null}
+                  {t.actionProps && (
+                    <Toast.Action className="text-foreground mt-2 text-sm font-medium underline underline-offset-4" />
+                  )}
+                </div>
+                <Toast.Close
+                  aria-label="Dismiss"
+                  className="text-faint hover:bg-muted hover:text-foreground -m-1.5 flex size-7 shrink-0 items-center justify-center rounded-sm transition-colors"
+                >
+                  <X size={17} strokeWidth={1.75} aria-hidden="true" />
+                </Toast.Close>
+              </Toast.Content>
+            </Toast.Root>
+          );
+        })}
+      </Toast.Viewport>
+    </Toast.Portal>
   );
 }

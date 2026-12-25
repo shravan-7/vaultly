@@ -13,7 +13,7 @@ export function NewSecret({
   wide = false,
   className = "",
 }: {
-  vault?: Vault | undefined;
+  vault?: Pick<Vault, "id"> | undefined;
   /** The icon alone. */
   compact?: boolean;
   /** As wide as what it's in. */
