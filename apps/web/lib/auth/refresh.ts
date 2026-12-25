@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import { getErrorCode } from "@/lib/api-errors";
 import {
   REFRESH_SKEW_SECONDS,
@@ -45,6 +46,17 @@ async function performRefresh(): Promise<string> {
   const accessToken = await refreshWithRetry();
   authStore.getState().setAccessToken(accessToken);
   return accessToken;
+}
+
+/**
+ * Whether a failed refresh means the session is over: the API refused it. No
+ * answer, or an error of the API's own, says nothing about the session. The
+ * browser cuts a refresh off when the page is left, and an API being upgraded
+ * is away for a moment.
+ */
+export function isSessionOver(err: unknown): boolean {
+  const status = isAxiosError(err) ? err.response?.status : undefined;
+  return status === 401 || status === 403;
 }
 
 /** Force a refresh, single-flighted: concurrent callers await the same promise. */

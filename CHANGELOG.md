@@ -28,7 +28,8 @@ refuses a tag without one.
   highlighted one's value with Ctrl C (⌘C on a Mac). From it you can also add a
   secret, ask someone for one and invite people, on any page.
 - **Ask for a secret** on the Share links page.
-- API: `GET /vaults/:vault_id/secrets/:id/outline`.
+- API: `GET /vaults/:vault_id/secrets/:id/outline`, and `recipient` on a share
+  link.
 
 ### Changed
 
@@ -64,6 +65,13 @@ refuses a tag without one.
 - An opened secret says so at the top of its values, and counts down to when
   they hide again.
 - A vault's page shows who can open it, with a **Share vault** button.
+
+### Fixed
+
+- A session refresh that got no answer signed people out: the API restarting
+  during an upgrade, a dropped connection, or in Firefox a click at the wrong
+  moment. Only the API refusing it does now.
+- A page opened while the API is away loads once it's back.
 
 ### Removed
 
