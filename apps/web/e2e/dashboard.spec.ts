@@ -163,13 +163,19 @@ test("a member's dashboard has their secrets at hand and a way to add one", asyn
     .click();
   await expect.poll(clipboard).toBe("hunter2-hunter2");
 
-  await page.getByRole("button", { name: "New secret" }).click();
-  await page.getByRole("dialog").getByRole("combobox").selectOption("Design");
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.waitForURL(`**/vaults/${other}/secrets/new`);
+  await page.getByRole("link", { name: "New secret" }).click();
+  await page.waitForURL("**/secrets/new");
   await page.goBack();
   await page.getByRole("button", { name: "Find a secret or a vault" }).click();
   await expect(page.getByRole("combobox")).toBeFocused();
+  // What was opened last is there before anything is typed, and copies from there.
+  await page.evaluate(() => navigator.clipboard.writeText(""));
+  await expect(page.getByRole("option", { name: /Mail relay/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await page.keyboard.press("ControlOrMeta+c");
+  await expect.poll(clipboard).toBe("hunter2-hunter2");
 });
 
 test("coming back to the dashboard shows counts changed elsewhere", async ({ page, request }) => {

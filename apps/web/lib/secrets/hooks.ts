@@ -135,10 +135,11 @@ function useInvalidateSecrets() {
   };
 }
 
-export function useCreateSecret(vaultId: string) {
+export function useCreateSecret() {
   const invalidate = useInvalidateSecrets();
   return useMutation({
-    mutationFn: (input: SecretInput) => secretService.create(vaultId, input),
+    mutationFn: ({ vaultId, input }: { vaultId: string; input: SecretInput }) =>
+      secretService.create(vaultId, input),
     onSuccess: invalidate,
   });
 }

@@ -1,10 +1,9 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
 import { Building2, Plus, Settings2 } from "lucide-react";
 import { EmptyState, LoadError, PageHeader, buttonStyles, Mark } from "@/components/app";
+import { useAskedFor } from "@/hooks/use-asked-for";
 import { useCurrentWorkspace } from "@/lib/workspace/hooks";
 import { useWorkspaceStore } from "@/lib/workspace/store";
 import { Loading } from "@/components/app/loading";
@@ -22,16 +21,9 @@ import { CreateWorkspaceDialog } from "./create-workspace-dialog";
  * opens the create dialog (the switcher links here).
  */
 export function WorkspacesView() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
   const { workspaces, current, isPending, isLoadingError, refetch } = useCurrentWorkspace();
   const setWorkspace = useWorkspaceStore((state) => state.setWorkspace);
-  const [creating, setCreating] = useState(searchParams.get("new") === "1");
-
-  const onCreateChange = (open: boolean) => {
-    setCreating(open);
-    if (!open && searchParams.get("new")) router.replace("/workspaces");
-  };
+  const [creating, setCreating] = useAskedFor("new");
 
   const newButton = (
     <button type="button" className={buttonStyles.primary} onClick={() => setCreating(true)}>
@@ -76,7 +68,7 @@ export function WorkspacesView() {
 
       <DeletedWorkspaces />
 
-      <CreateWorkspaceDialog open={creating} onOpenChange={onCreateChange} />
+      <CreateWorkspaceDialog open={creating} onOpenChange={setCreating} />
     </div>
   );
 }

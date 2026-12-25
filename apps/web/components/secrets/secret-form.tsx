@@ -23,6 +23,7 @@ import {
   legendStyles,
 } from "@/components/app";
 import { generateSecretValue } from "@/lib/secrets/generate";
+import { VaultSelect } from "@/components/vaults/vault-select";
 import { getErrorMessage } from "@/lib/api-errors";
 import { useIdle } from "@/hooks/use-idle";
 import { useLeaveGuard } from "@/hooks/use-leave-guard";
@@ -49,6 +50,7 @@ import { TagInput } from "./tag-input";
 export const COVER_AFTER_MS = 60_000;
 
 interface FormValues {
+  vaultId: string;
   label: string;
   description: string;
   environmentTag: EnvironmentTag;
@@ -77,14 +79,19 @@ export function SecretForm({
   vault,
   secret,
 }: {
-  vault: Vault;
+  /** Absent for a new secret whose vault is chosen in the form. */
+  vault?: Vault;
   /** The secret to edit, revealed (fields present). Absent = create. */
   secret?: Secret;
 }) {
   const router = useRouter();
   const [type, setType] = useState<SecretType | null>(secret?.type ?? null);
   const [dirty, setDirty] = useState(false);
-  const backHref = secret ? `/vaults/${vault.id}/secrets/${secret.id}` : `/vaults/${vault.id}`;
+  const backHref = !vault
+    ? "/secrets"
+    : secret
+      ? `/vaults/${vault.id}/secrets/${secret.id}`
+      : `/vaults/${vault.id}`;
 
   // Leaving with unsaved values loses them, whichever way out is taken.
   const guard = useLeaveGuard(dirty);
@@ -109,7 +116,7 @@ export function SecretForm({
           onRequestClose={() => guard.ask(() => router.replace(backHref))}
         />
       ) : (
-        <TypePicker onPick={setType} vaultName={vault.name} />
+        <TypePicker onPick={setType} vaultName={vault?.name} />
       )}
       <ConfirmDialog
         open={guard.asking}
@@ -128,13 +135,13 @@ function TypePicker({
   vaultName,
 }: {
   onPick: (type: SecretType) => void;
-  vaultName: string;
+  vaultName: string | undefined;
 }) {
   return (
     <>
       <PageHeader
         title="New secret"
-        description={`What are you storing in ${vaultName}? Each type has its own fields.`}
+        description={`What are you storing${vaultName ? ` in ${vaultName}` : ""}? Each type has its own fields.`}
       />
       <ul className="mt-8 grid gap-3 sm:grid-cols-2">
         {SECRET_TYPES.map(({ type, label, description, icon: Icon }) => (
@@ -172,7 +179,7 @@ function SecretFields({
   onDirtyChange,
   onRequestClose,
 }: {
-  vault: Vault;
+  vault: Vault | undefined;
   type: SecretType;
   secret?: Secret | undefined;
   onChangeType?: (() => void) | undefined;
@@ -183,8 +190,8 @@ function SecretFields({
 }) {
   const router = useRouter();
   const spec = secretTypeSpec(type);
-  const create = useCreateSecret(vault.id);
-  const update = useUpdateSecret(vault.id, secret?.id ?? "");
+  const create = useCreateSecret();
+  const update = useUpdateSecret(vault?.id ?? "", secret?.id ?? "");
   const pending = create.isPending || update.isPending;
   const [formError, setFormError] = useState<string | null>(null);
   // Values left on screen are covered again when nobody is using the form.
@@ -198,6 +205,7 @@ function SecretFields({
     formState: { errors, isDirty },
   } = useForm<FormValues>({
     defaultValues: {
+      vaultId: vault?.id ?? "",
       label: secret?.label ?? "",
       description: secret?.description ?? "",
       environmentTag: secret?.environmentTag ?? "other",
@@ -241,11 +249,14 @@ function SecretFields({
             ? `New values saved as version ${saved.currentVersionNumber}.`
             : undefined,
         );
-        router.replace(`/vaults/${vault.id}/secrets/${secret.id}`);
+        router.replace(`/vaults/${secret.vaultId}/secrets/${secret.id}`);
       } else {
-        const created = await create.mutateAsync({ type, ...payload });
-        toast.success("Secret stored", `${created.label} is encrypted in ${vault.name}.`);
-        router.replace(`/vaults/${vault.id}/secrets/${created.id}`);
+        const created = await create.mutateAsync({
+          vaultId: values.vaultId,
+          input: { type, ...payload },
+        });
+        toast.success("Secret stored", `${created.label} is encrypted.`);
+        router.replace(`/vaults/${created.vaultId}/secrets/${created.id}`);
       }
     } catch (err) {
       setFormError(getErrorMessage(err));
@@ -266,14 +277,24 @@ function SecretFields({
         }
       />
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="mt-8 space-y-8">
-        <fieldset className="space-y-5">
-          <legend className={legendStyles}>About</legend>
+        <div className="space-y-5">
+          {!vault && (
+            <VaultSelect
+              id="secret-vault"
+              autoFocus
+              disabled={pending}
+              error={errors.vaultId?.message}
+              registration={register("vaultId", { required: "Choose a vault" })}
+            />
+          )}
           <div>
             <label htmlFor="secret-label" className={labelStyles}>
               Label
             </label>
             <input
               id="secret-label"
+              // A new secret starts with its name; an edit is for any of the fields.
+              autoFocus={!!vault && !secret}
               autoComplete="off"
               maxLength={SECRET_LABEL_MAX}
               disabled={pending}
@@ -291,6 +312,49 @@ function SecretFields({
               </p>
             )}
           </div>
+        </div>
+
+        <fieldset className="border-border space-y-5 border-t pt-8">
+          <legend className={legendStyles}>Values, encrypted</legend>
+          {spec.fields.map((field) => (
+            <ValueField
+              key={field.name}
+              idle={idle}
+              filled={Boolean(secret?.fields?.[field.name])}
+              field={field}
+              disabled={pending}
+              error={errors.fields?.[field.name]?.message}
+              onGenerated={
+                field.sensitive && !field.multiline && !field.oneTime
+                  ? (value) =>
+                      setValue(`fields.${field.name}`, value, {
+                        shouldDirty: true,
+                        shouldValidate: true,
+                      })
+                  : undefined
+              }
+              registration={register(`fields.${field.name}`, {
+                validate: (v) => valueProblem(field, v) ?? true,
+              })}
+            />
+          ))}
+          <p className="text-muted-foreground text-sm">
+            Values are encrypted with AES-256-GCM before they&apos;re stored and only decrypted when
+            someone reveals them.
+          </p>
+        </fieldset>
+
+        <CustomFieldsEditor
+          control={control}
+          register={register}
+          errors={errors}
+          disabled={pending}
+          idle={idle}
+          reserved={spec.fields.flatMap((f) => [f.name, f.label])}
+        />
+
+        <fieldset className="border-border space-y-5 border-t pt-8">
+          <legend className={legendStyles}>Details</legend>
           <div>
             <label htmlFor="secret-description" className={labelStyles}>
               Description <span className="tracking-normal normal-case">(optional)</span>
@@ -409,45 +473,6 @@ function SecretFields({
             </p>
           </div>
         </fieldset>
-
-        <fieldset className="border-border space-y-5 border-t pt-8">
-          <legend className={legendStyles}>Values, encrypted</legend>
-          {spec.fields.map((field) => (
-            <ValueField
-              key={field.name}
-              idle={idle}
-              filled={Boolean(secret?.fields?.[field.name])}
-              field={field}
-              disabled={pending}
-              error={errors.fields?.[field.name]?.message}
-              onGenerated={
-                field.sensitive && !field.multiline && !field.oneTime
-                  ? (value) =>
-                      setValue(`fields.${field.name}`, value, {
-                        shouldDirty: true,
-                        shouldValidate: true,
-                      })
-                  : undefined
-              }
-              registration={register(`fields.${field.name}`, {
-                validate: (v) => valueProblem(field, v) ?? true,
-              })}
-            />
-          ))}
-          <p className="text-muted-foreground text-sm">
-            Values are encrypted with AES-256-GCM before they&apos;re stored and only decrypted when
-            someone reveals them.
-          </p>
-        </fieldset>
-
-        <CustomFieldsEditor
-          control={control}
-          register={register}
-          errors={errors}
-          disabled={pending}
-          idle={idle}
-          reserved={spec.fields.flatMap((f) => [f.name, f.label])}
-        />
 
         <div className="bg-background border-border sticky bottom-0 z-20 -mx-1 flex flex-wrap items-center justify-end gap-3 border-t px-1 py-4">
           {formError && (

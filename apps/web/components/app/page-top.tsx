@@ -67,6 +67,9 @@ const INSIDE: Record<string, string> = {
 function Crumbs() {
   const pathname = usePathname();
   const { id } = useParams<{ id?: string }>();
+  if (pathname === "/secrets/new") {
+    return <Trail steps={[{ label: "All secrets", href: "/secrets" }, { label: "New secret" }]} />;
+  }
   if (!id || !UUID.test(id) || !pathname.startsWith(`/vaults/${id}`)) return null;
   return <VaultCrumbs id={id} />;
 }

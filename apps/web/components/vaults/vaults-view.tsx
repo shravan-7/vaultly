@@ -2,7 +2,7 @@
 
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { FolderLock, Lock, Pin, Plus, Search } from "lucide-react";
 import {
   EmptyState,
@@ -16,6 +16,7 @@ import {
 } from "@/components/app";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { accessEnds, useNow } from "@/lib/access/expiry";
+import { useAskedFor } from "@/hooks/use-asked-for";
 import { useUrlState } from "@/hooks/use-url-state";
 import { getErrorMessage } from "@/lib/api-errors";
 import { count, relativeDays } from "@/lib/format";
@@ -34,22 +35,8 @@ import { Loading } from "@/components/app/loading";
  * create dialog (the palette and the switcher link here).
  */
 export function VaultsView() {
-  const searchParams = useSearchParams();
   const router = useRouter();
-  const [creating, setCreating] = useState(searchParams.get("new") === "1");
-
-  // Asked for again while the page is open, from the sidebar or search.
-  const asked = searchParams.get("new") === "1";
-  const [wasAsked, setWasAsked] = useState(asked);
-  if (asked !== wasAsked) {
-    setWasAsked(asked);
-    if (asked) setCreating(true);
-  }
-
-  // Retire the flag once the dialog is done, so reload and back don't reopen it.
-  useEffect(() => {
-    if (!creating && searchParams.get("new")) router.replace("/vaults");
-  }, [creating, searchParams, router]);
+  const [creating, setCreating] = useAskedFor("new");
 
   return (
     <div>
