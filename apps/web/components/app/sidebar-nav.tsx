@@ -6,8 +6,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Tooltip } from "@base-ui/react/tooltip";
 import { useSession } from "@/lib/auth";
 import { WORKSPACES_QUERY_KEY } from "@/lib/workspace/resolve";
-import { workspaceService } from "@/services/workspaces";
 import { usePendingRequestsCount } from "@/hooks/use-pending-requests-count";
+import { loadWorkspaces } from "@/lib/workspace/hooks";
 import { useCan } from "@/lib/workspace/permissions";
 import { NAV_GROUPS, isCurrentPath, showNavEntry } from "./nav-entries";
 
@@ -35,7 +35,7 @@ export function SidebarNav({
   // that scopes them doesn't exist, so the count stays 0 (no badge).
   const { data: memberships } = useQuery({
     queryKey: WORKSPACES_QUERY_KEY,
-    queryFn: () => workspaceService.list(),
+    queryFn: loadWorkspaces,
     enabled: isAuthenticated,
   });
   const workspaceReady = (memberships?.data?.length ?? 0) > 0;

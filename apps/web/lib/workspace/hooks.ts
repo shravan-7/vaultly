@@ -8,6 +8,8 @@ import type { InviteInput, ApiResponse, IPAllowlist, Workspace, WorkspaceRole } 
 import {
   WORKSPACES_QUERY_KEY,
   forgetWorkspace,
+  markGoing,
+  noticeLost,
   pickWorkspace,
   workspaceScopedKey,
 } from "./resolve";
@@ -19,12 +21,19 @@ import { useWorkspaceStore } from "./store";
  * cache synchronously (resolve.ts).
  */
 
+/** Loads the caller's workspaces, and says which they've lost since the last time. */
+export async function loadWorkspaces() {
+  const response = await workspaceService.list();
+  if (response.data) noticeLost(response.data);
+  return response;
+}
+
 /** The caller's workspaces. */
 export function useWorkspaces() {
   const { isAuthenticated } = useSession();
   return useQuery({
     queryKey: WORKSPACES_QUERY_KEY,
-    queryFn: () => workspaceService.list(),
+    queryFn: loadWorkspaces,
     enabled: isAuthenticated,
     select: (response) => response.data ?? [],
   });
@@ -140,8 +149,16 @@ export function useMemberActions(workspaceId: string) {
  * never re-renders with another workspace's data.
  */
 export function useLeaveWorkspace() {
-  const mutation = useMutation({ mutationFn: (id: string) => workspaceService.leave(id) });
-  return { ...mutation, forget: (id: string) => forgetWorkspace(id, { notify: false }) };
+  const mutation = useMutation({
+    mutationFn: (id: string) => workspaceService.leave(id),
+    onMutate: (id) => markGoing(id, true),
+    onError: (_error, id) => markGoing(id, false),
+  });
+  const forget = (id: string) => {
+    forgetWorkspace(id, { notify: false });
+    markGoing(id, false);
+  };
+  return { ...mutation, forget };
 }
 
 /** The workspace's admins: who ownership can go to (Slice 2.7). */
@@ -207,6 +224,8 @@ export function useDeleteWorkspace() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => workspaceService.remove(id),
+    onMutate: (id) => markGoing(id, true),
+    onSettled: (_data, _error, id) => markGoing(id, false),
     onSuccess: async (_data, id) => {
       const store = useWorkspaceStore.getState();
       if (store.workspaceId === id) store.clearWorkspace();

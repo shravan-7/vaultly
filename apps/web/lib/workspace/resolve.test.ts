@@ -2,7 +2,17 @@ import { AxiosHeaders } from "axios";
 import { QueryObserver } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { queryClient } from "@/lib/query-client";
-import { onWorkspaceRefusal, requestWorkspaceId, workspaceScopedKey } from "./resolve";
+import { toast } from "@/components/app/toast";
+import type { Workspace } from "@/types";
+import {
+  WORKSPACES_QUERY_KEY,
+  forgetWorkspace,
+  markGoing,
+  noticeLost,
+  onWorkspaceRefusal,
+  requestWorkspaceId,
+  workspaceScopedKey,
+} from "./resolve";
 
 const A = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
@@ -64,5 +74,37 @@ describe("onWorkspaceRefusal", () => {
     expect(asked).toBe(2);
     stop.forEach((s) => s());
     queryClient.clear();
+  });
+});
+
+// Which news comes first is chance: a refused request, or a list without the
+// workspace. Either way it's said, once.
+describe("losing a workspace", () => {
+  const acme = { id: A, name: "Acme" } as Workspace;
+  const other = { id: B, name: "Other" } as Workspace;
+  const start = () => {
+    queryClient.setQueryData(WORKSPACES_QUERY_KEY, { data: [acme, other] });
+    return vi.spyOn(toast, "error").mockReturnValue(undefined as never);
+  };
+
+  it("is said once when the list shows it first", () => {
+    const said = start();
+    noticeLost([other]);
+    noticeLost([other]);
+    forgetWorkspace(A);
+    expect(said.mock.calls).toEqual([["You no longer have access to Acme"]]);
+    vi.restoreAllMocks();
+    queryClient.clear();
+  });
+
+  it("isn't said of one the reader is leaving, or the first time a list loads", () => {
+    const said = start();
+    markGoing(A, true);
+    noticeLost([other]);
+    markGoing(A, false);
+    queryClient.clear();
+    noticeLost([other]);
+    expect(said).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
   });
 });

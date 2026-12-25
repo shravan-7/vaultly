@@ -56,6 +56,13 @@ export function resolveWorkspaceId(): string | null {
  * while the workspace is still in the list.
  */
 export function forgetWorkspace(workspaceId: string, { notify = true } = {}) {
+  const lost = dropWorkspace(workspaceId);
+  void queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY });
+  if (notify && lost) sayLost(lost);
+}
+
+/** Takes a workspace out of the list and the cache; returns it if it was there. */
+function dropWorkspace(workspaceId: string): Workspace | undefined {
   const list = queryClient.getQueryData<ApiResponse<Workspace[]>>(WORKSPACES_QUERY_KEY);
   const lost = list?.data?.find((workspace) => workspace.id === workspaceId);
   if (list?.data && lost) {
@@ -67,8 +74,32 @@ export function forgetWorkspace(workspaceId: string, { notify = true } = {}) {
   const store = useWorkspaceStore.getState();
   if (store.workspaceId === workspaceId) store.clearWorkspace();
   queryClient.removeQueries({ queryKey: workspaceScopedKey(workspaceId) });
-  void queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY });
-  if (notify && lost) toast.error(`You no longer have access to ${lost.name}`);
+  return lost;
+}
+
+function sayLost(workspace: Workspace) {
+  toast.error(`You no longer have access to ${workspace.name}`);
+}
+
+/** Workspaces the reader is leaving or deleting: their going is no news. */
+const going = new Set<string>();
+
+export function markGoing(workspaceId: string, isGoing: boolean) {
+  if (isGoing) going.add(workspaceId);
+  else going.delete(workspaceId);
+}
+
+/**
+ * A newly loaded list can be the first to show that a workspace is gone,
+ * before any request about it is refused. Without a word it would just vanish.
+ */
+export function noticeLost(loaded: Workspace[]) {
+  const before = queryClient.getQueryData<ApiResponse<Workspace[]>>(WORKSPACES_QUERY_KEY);
+  for (const workspace of before?.data ?? []) {
+    if (going.has(workspace.id) || loaded.some((w) => w.id === workspace.id)) continue;
+    dropWorkspace(workspace.id);
+    sayLost(workspace);
+  }
 }
 
 /**

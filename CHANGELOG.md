@@ -164,6 +164,8 @@ nightly trash purge is much faster on a large instance.
 - The dashboard and the list of what someone who left knows could take seconds in a large workspace: Postgres
   spent the time compiling queries that run in milliseconds. The API and worker turn that off for their
   connections.
+- Someone removed from a workspace is always told so. If the list of workspaces happened to load again first, it
+  just disappeared.
 - Pages with a form no longer cause a harmless report of a Content-Security-Policy violation in the browser.
 - Firefox and Safari don't let a page empty the clipboard by itself, so a minute after copying a secret they
   showed an error. They now offer a button that does it. The browser tests run on both, besides Chrome.
