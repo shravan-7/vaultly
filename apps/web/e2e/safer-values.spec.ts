@@ -44,7 +44,7 @@ test("one field is copied without being shown, and leaves the clipboard", async 
   // Shown alone: the other fields stay hidden.
   await page.getByRole("button", { name: "Show Password" }).click();
   await expect(page.getByText("pw-9f2c")).toBeVisible();
-  await expect(page.getByLabel("hidden")).toHaveCount(0);
+  await expect(page.getByLabel("hidden", { exact: true })).toHaveCount(0);
 
   await page.clock.runFor(61_000);
   await expect(page.getByText("pw-9f2c")).toHaveCount(0);

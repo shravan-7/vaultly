@@ -88,7 +88,7 @@ func withCustom(standard SecretFields, custom []CustomField) (SecretFields, erro
 // normalizeCustomFields checks custom fields: a name on one line, unique
 // (ignoring case) and not one of the type's own fields; a value within the
 // field limit. Names are trimmed; values are kept as given.
-func normalizeCustomFields(schema secretSchema, in []CustomField) ([]CustomField, error) {
+func normalizeCustomFields(schema *secretSchema, in []CustomField) ([]CustomField, error) {
 	if len(in) > SecretMaxCustomFields {
 		return nil, invalidField("customFields", "can hold at most %d fields", SecretMaxCustomFields)
 	}

@@ -342,7 +342,8 @@ func (h *SecretHandler) Outline(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := make([]dto.OutlineField, len(fields))
-	for i, f := range fields {
+	for i := range fields {
+		f := &fields[i]
 		out[i] = dto.OutlineField{Name: f.Name, Custom: f.Custom, Value: f.Value}
 	}
 	w.Header().Set("Cache-Control", "no-store")

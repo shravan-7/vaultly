@@ -84,6 +84,11 @@ const (
 	fieldUsername    = "username"
 	fieldPassword    = "password"
 	fieldNotes       = "notes"
+	fieldPort        = "port"
+	fieldDatabase    = "database"
+	fieldSSLMode     = "sslMode"
+	fieldPublicKey   = "publicKey"
+	fieldService     = "service"
 	fieldHost        = "host"
 	fieldURL         = "url"
 	fieldEnvironment = "environment"
@@ -97,10 +102,10 @@ const (
 
 var secretSchemas = map[SecretType]secretSchema{
 	SecretTypePassword:     {fields: []string{fieldUsername, fieldPassword, fieldOneTimeKey, fieldURL, fieldNotes}, required: []string{fieldPassword}, secret: []string{fieldPassword}, plain: []string{fieldUsername, fieldURL}},
-	SecretTypeAPIKey:       {fields: []string{"service", fieldKey, fieldEnvironment, fieldNotes}, required: []string{fieldKey}, secret: []string{fieldKey}, plain: []string{"service", fieldEnvironment}},
+	SecretTypeAPIKey:       {fields: []string{fieldService, fieldKey, fieldEnvironment, fieldNotes}, required: []string{fieldKey}, secret: []string{fieldKey}, plain: []string{fieldService, fieldEnvironment}},
 	SecretTypeEnvFile:      {fields: []string{fieldEnvironment, fieldContent}, required: []string{fieldContent}, secret: []string{fieldContent}, plain: []string{fieldEnvironment}},
-	SecretTypeSSHKey:       {fields: []string{fieldPrivateKey, "publicKey", "passphrase", fieldHost, fieldUsername}, required: []string{fieldPrivateKey}, secret: []string{fieldPrivateKey}, plain: []string{"publicKey", fieldHost, fieldUsername}},
-	SecretTypeDBCredential: {fields: []string{fieldHost, "port", "database", fieldUsername, fieldPassword, "sslMode", fieldNotes}, required: []string{fieldHost, fieldPassword}, secret: []string{fieldPassword}, plain: []string{fieldHost, "port", "database", fieldUsername, "sslMode"}},
+	SecretTypeSSHKey:       {fields: []string{fieldPrivateKey, fieldPublicKey, "passphrase", fieldHost, fieldUsername}, required: []string{fieldPrivateKey}, secret: []string{fieldPrivateKey}, plain: []string{fieldPublicKey, fieldHost, fieldUsername}},
+	SecretTypeDBCredential: {fields: []string{fieldHost, fieldPort, fieldDatabase, fieldUsername, fieldPassword, fieldSSLMode, fieldNotes}, required: []string{fieldHost, fieldPassword}, secret: []string{fieldPassword}, plain: []string{fieldHost, fieldPort, fieldDatabase, fieldUsername, fieldSSLMode}},
 	SecretTypeSecureNote:   {fields: []string{fieldContent}, required: []string{fieldContent}, secret: []string{fieldContent}},
 }
 
@@ -672,11 +677,11 @@ func (s *SecretService) prepare(workspaceID, vaultID, userID uuid.UUID, in *Secr
 	if err != nil {
 		return nil, err
 	}
-	fields, err := normalizeFields(schema, in.Fields)
+	fields, err := normalizeFields(&schema, in.Fields)
 	if err != nil {
 		return nil, err
 	}
-	custom, err := normalizeCustomFields(schema, in.CustomFields)
+	custom, err := normalizeCustomFields(&schema, in.CustomFields)
 	if err != nil {
 		return nil, err
 	}
@@ -963,11 +968,11 @@ func (s *SecretService) versionIfChanged(
 	}
 	schema, fields, custom := secretSchemas[locked.Type], in.Fields, in.CustomFields
 	if len(in.SetFields) > 0 {
-		if fields, custom, err = setFields(schema, current, in.SetFields); err != nil {
+		if fields, custom, err = setFields(&schema, current, in.SetFields); err != nil {
 			return nil, false, err
 		}
 	}
-	next, err := nextValues(schema, current, fields, custom)
+	next, err := nextValues(&schema, current, fields, custom)
 	if err != nil {
 		return nil, false, err
 	}
@@ -996,7 +1001,7 @@ func (s *SecretService) versionIfChanged(
 // setFields is current with the values in set. A name is the type's own field
 // or else a custom one's, as when one field is revealed (lookupField); a field
 // the secret doesn't have is ErrSecretFieldNotFound.
-func setFields(schema secretSchema, current, set SecretFields) (SecretFields, *[]CustomField, error) {
+func setFields(schema *secretSchema, current, set SecretFields) (SecretFields, *[]CustomField, error) {
 	fields := maps.Clone(current.Standard())
 	custom, err := current.Custom()
 	if err != nil {
@@ -1018,7 +1023,7 @@ func setFields(schema secretSchema, current, set SecretFields) (SecretFields, *[
 
 // nextValues is a new version's values: the given fields and custom fields,
 // or the current ones where none are given.
-func nextValues(schema secretSchema, current, fields SecretFields, custom *[]CustomField) (SecretFields, error) {
+func nextValues(schema *secretSchema, current, fields SecretFields, custom *[]CustomField) (SecretFields, error) {
 	if fields == nil {
 		fields = current.Standard()
 	}
@@ -1228,7 +1233,7 @@ func openSecretFields(c SecretCipher, secretID, versionID uuid.UUID, enc string)
 // normalizeFields checks values against the type's schema and returns the
 // full field set (absent optional fields as ""), so every version of a type
 // has the same shape.
-func normalizeFields(schema secretSchema, in SecretFields) (SecretFields, error) {
+func normalizeFields(schema *secretSchema, in SecretFields) (SecretFields, error) {
 	if in == nil {
 		return nil, invalidField("fields", "are required")
 	}

@@ -15,7 +15,8 @@ import (
 
 func shown(fields []service.OutlineField) map[string]string {
 	out := map[string]string{}
-	for _, f := range fields {
+	for i := range fields {
+		f := &fields[i]
 		v := "(hidden)"
 		if f.Value != nil {
 			v = *f.Value
@@ -105,19 +106,23 @@ func TestOutline_HidesWhatMayOpenSomething(t *testing.T) {
 		visible []string
 		hidden  []string
 	}{
-		{service.SecretTypePassword, "url",
+		{
+			service.SecretTypePassword, "url",
 			[]string{"https://example.com/login", "example.com/login", "http://10.0.0.1:8080", "https://aws.amazon.com/", "https://example.com/wp-admin/index.php", "https://example.com/Users/Sign_In"},
 			[]string{
 				"https://ops:hunter2@example.com", "https://example.com/?token=abc", "https://example.com/#access=abc", "https://example.com/%41b",
 				"https://hooks.slack.com/services/T0000000/B0000000/XXXXXXXXXXXXXXXXXXXXXXXX", "https://discord.com/api/webhooks/123456789/aBcD-efGh",
 				"https://example.com/reset/9f8a7b6c5d", "https://example.com/invite/correct-horse-battery", "https://example.com/i/aB3dE9kQ", "https://api.telegram.org/bot12345:AAF",
 				"postgres://db.internal/app", "otpauth://totp/x", "javascript:alert(1)", "ask Mira: hunter2",
-			}},
+			},
+		},
 		{service.SecretTypePassword, "username", []string{"ops@acme.example", "DOMAIN\\ops"}, []string{"https://ops:pw@example.com", "ops\nhunter2"}},
 		{service.SecretTypeAPIKey, "service", []string{"Stripe (EU)"}, []string{"https://hooks.example.com/x"}},
-		{service.SecretTypeDBCredential, "host",
+		{
+			service.SecretTypeDBCredential, "host",
 			[]string{"db.internal", "db.internal:5432", "orders-db", "my_db.acme.internal", "10.0.0.1", "10.0.0.1:5432", "::1", "[fe80::1]:5432"},
-			[]string{"postgres://app:hunter2@db/app", "app:hunter2@db", "db.internal/app?password=x", "Server=db;Password=x", "app:hunter2", "AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMIK7MDENG"}},
+			[]string{"postgres://app:hunter2@db/app", "app:hunter2@db", "db.internal/app?password=x", "Server=db;Password=x", "app:hunter2", "AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMIK7MDENG"},
+		},
 		{service.SecretTypeDBCredential, "port", []string{"5432"}, []string{"5432?password=x"}},
 		{service.SecretTypeDBCredential, "database", []string{"app_live"}, []string{"app?password=x", "postgres://a:b@c/d", "correct horse battery"}},
 		{service.SecretTypeDBCredential, "sslMode", []string{"verify-full"}, []string{"require&password=x"}},

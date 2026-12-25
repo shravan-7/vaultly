@@ -49,7 +49,7 @@ test("export a vault as an encrypted ZIP", async ({ page, request }) => {
 
   await signInForFeatureTest(page, email);
   await page.goto(`/vaults/${vaultId}`);
-  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: "Export" }).click();
   const dialog = page.getByRole("dialog", { name: "Export Production" });
   await expect(dialog.getByRole("radio", { name: /Encrypted ZIP/ })).toBeChecked();

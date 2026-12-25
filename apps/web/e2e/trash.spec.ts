@@ -30,7 +30,7 @@ test("a deleted secret and vault come back from the trash", async ({ page, reque
   await page.goto(`/vaults/${vaultId}`);
   await page.getByRole("link", { name: /Mail key/ }).click();
   await expect(page.getByRole("heading", { name: "Mail key", level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Move to trash" }).click();
   await page.getByRole("link", { name: /^Review/ }).click();
@@ -43,7 +43,7 @@ test("a deleted secret and vault come back from the trash", async ({ page, reque
 
   // The vault, with that secret in it.
   await page.goto(`/vaults/${vaultId}`);
-  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: "Delete vault" }).click();
   const confirm = page.getByRole("dialog", { name: "Delete Production?" });
   await expect(confirm).toContainText("restore it from the trash for 30 days");

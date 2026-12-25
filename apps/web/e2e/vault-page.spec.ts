@@ -61,6 +61,6 @@ test("a vault's secrets, access and activity, and copying from a row", async ({
   await expect(viewer.getByRole("link", { name: "Registrar" })).toBeVisible();
   await expect(viewer.getByRole("navigation", { name: "Vault", exact: true })).toHaveCount(0);
   await expect(viewer.getByRole("button", { name: /^Copy/ })).toHaveCount(0);
-  await expect(viewer.getByRole("button", { name: "More" })).toHaveCount(0);
+  await expect(viewer.getByRole("button", { name: "More", exact: true })).toHaveCount(0);
   await context.close();
 });

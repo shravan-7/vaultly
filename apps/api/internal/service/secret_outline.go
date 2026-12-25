@@ -70,7 +70,7 @@ func outline(t SecretType, fields SecretFields) ([]OutlineField, error) {
 // What each kind of field looks like when it holds only what it's for. People
 // paste whole addresses, password and all, where a host should go.
 var (
-	plainPort     = regexp.MustCompile(`^[0-9]{1,5}$`)
+	plainPort     = regexp.MustCompile(`^\d{1,5}$`)
 	plainDatabase = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_$-]{0,62}$`)
 	plainWord     = regexp.MustCompile(`^[A-Za-z][A-Za-z_-]{0,31}$`)
 	hostLabel     = regexp.MustCompile(`^[A-Za-z0-9_]([A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?$`)
@@ -97,13 +97,13 @@ func looksPlain(name, value string) bool {
 	switch name {
 	case fieldHost:
 		return isPlainHost(value)
-	case "port":
+	case fieldPort:
 		return plainPort.MatchString(value)
-	case "database":
+	case fieldDatabase:
 		return plainDatabase.MatchString(value)
-	case "sslMode":
+	case fieldSSLMode:
 		return plainWord.MatchString(value)
-	case "publicKey":
+	case fieldPublicKey:
 		return publicKeyLine.MatchString(value)
 	case fieldURL:
 		return isPlainAddress(value)

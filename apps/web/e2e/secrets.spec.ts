@@ -151,7 +151,7 @@ test("editing values creates a new version; delete moves to trash", async ({ pag
   await expect(page.getByText("pw-rotated-2", { exact: true })).toBeVisible();
 
   // Delete moves it to the trash.
-  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await page
     .getByRole("dialog", { name: /Move .* to the trash\?/ })
