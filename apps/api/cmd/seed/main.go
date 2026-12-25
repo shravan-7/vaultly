@@ -395,7 +395,7 @@ func (s *seeder) createShareLink(ctx context.Context) error {
 	ctx = s.as(ctx, service.RoleMember)
 	member := s.users[service.RoleMember]
 	ref := service.SecretRef{WorkspaceID: s.workspaceID, VaultID: s.vaultIDs[vaultStaging], SecretID: s.secretIDs["Email provider key"]}
-	link, err := s.shares.Create(ctx, ref, member, service.ShareInput{TTL: "7d"})
+	link, err := s.shares.Create(ctx, ref, member, &service.ShareInput{TTL: "7d"})
 	if err != nil {
 		return err
 	}

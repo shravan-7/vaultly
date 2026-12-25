@@ -4,7 +4,14 @@ import { useId, useState } from "react";
 import { Controller, useForm, useWatch, type Control } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "@/lib/zod";
-import { Modal, buttonStyles, fieldErrorStyles, fieldStyles, labelStyles } from "@/components/app";
+import {
+  Modal,
+  buttonStyles,
+  chipStyle,
+  fieldErrorStyles,
+  fieldStyles,
+  labelStyles,
+} from "@/components/app";
 import { getErrorMessage } from "@/lib/api-errors";
 import { formatDateTime, formatSoon } from "@/lib/format";
 import { useSecretVersions } from "@/lib/secrets/hooks";
@@ -16,6 +23,9 @@ import { CopyButton } from "@/components/app/copy-button";
 /** Link passwords are 8–72 bytes: bcrypt reads at most 72 (ADR-036). */
 const SHARE_PASSWORD_MIN = 8;
 const SHARE_PASSWORD_MAX_BYTES = 72;
+
+/** As the API allows. */
+const RECIPIENT_MAX = 100;
 
 /** A custom expiry is 5 minutes to 30 days ahead (ADR-055); the form keeps clear of both edges so a slow clock can't tip it over. */
 const CUSTOM_MIN_MINUTES = 10;
@@ -37,6 +47,7 @@ const PRESET_MS: Record<ShareTTL, number> = {
 
 const schema = z
   .object({
+    recipient: z.string().trim().max(RECIPIENT_MAX, `Use at most ${RECIPIENT_MAX} characters.`),
     ttl: z.enum(["1h", "24h", "7d", "custom"] as const),
     customAt: z.string(),
     versionId: z.string(),
@@ -76,6 +87,7 @@ const schema = z
 type FormValues = z.infer<typeof schema>;
 
 const DEFAULTS: FormValues = {
+  recipient: "",
   ttl: "24h",
   customAt: "",
   versionId: "",
@@ -148,6 +160,7 @@ export function ShareDialog({
           maxViews: values.views ? Number(values.views) : undefined,
           password: values.password || undefined,
           notifyOnView: values.notifyOnView,
+          recipient: values.recipient || undefined,
         }),
       );
     } catch (err) {
@@ -202,6 +215,25 @@ export function ShareDialog({
         </div>
       ) : (
         <form className="space-y-5" noValidate onSubmit={handleSubmit(onSubmit)}>
+          <div>
+            <label htmlFor="share-recipient" className={labelStyles}>
+              Who is it for? <span className="text-muted-foreground font-normal">(optional)</span>
+            </label>
+            <input
+              id="share-recipient"
+              autoComplete="off"
+              maxLength={RECIPIENT_MAX}
+              aria-invalid={errors.recipient ? true : undefined}
+              aria-describedby="share-recipient-hint"
+              {...register("recipient")}
+              className={`${fieldStyles} mt-2`}
+              placeholder="Dana, the new contractor"
+            />
+            <p id="share-recipient-hint" className="text-muted-foreground mt-1.5 text-sm">
+              {errors.recipient?.message ??
+                "So you can tell your links apart. They won't see this."}
+            </p>
+          </div>
           <fieldset>
             <legend className={labelStyles}>Expires after</legend>
             <Controller
@@ -211,7 +243,7 @@ export function ShareDialog({
                 <div
                   role="radiogroup"
                   aria-label="Expires after"
-                  className="mt-2 grid grid-cols-4 gap-2"
+                  className="mt-2 flex flex-wrap gap-2"
                 >
                   {[...SHARE_TTLS, { value: "custom" as const, label: "Custom" }].map((t) => (
                     <RadioOption
@@ -219,11 +251,7 @@ export function ShareDialog({
                       name={group}
                       checked={field.value === t.value}
                       onSelect={() => field.onChange(t.value)}
-                      className={`flex h-10 items-center justify-center rounded-sm border text-sm tabular-nums transition-colors ${
-                        field.value === t.value
-                          ? "border-foreground text-foreground bg-muted"
-                          : "border-border text-muted-foreground hover:border-border"
-                      }`}
+                      className={chipStyle(field.value === t.value)}
                     >
                       {t.label}
                     </RadioOption>
@@ -284,7 +312,7 @@ export function ShareDialog({
           </div>
           <div>
             <label htmlFor="share-password" className={labelStyles}>
-              Password <span className="tracking-normal normal-case">(optional)</span>
+              Password <span className="text-muted-foreground font-normal">(optional)</span>
             </label>
             <input
               id="share-password"

@@ -33,7 +33,7 @@ export function ShareLinkList({
 }: {
   secretId?: string;
   status?: ShareStatusFilter;
-  /** By the secret's name, or who made the link. */
+  /** By the secret's name, who made the link, or who it's for. */
   search?: string;
   showSecret?: boolean;
   emptyText: string;
@@ -76,6 +76,9 @@ export function ShareLinkList({
                   {l.secretLabel}
                 </Link>
               )}
+              {l.recipient && (
+                <p className="text-foreground text-base break-words">For {l.recipient}</p>
+              )}
               <p className="text-muted-foreground mt-0.5 text-sm">
                 Version {l.versionNumber}
                 {l.creatorEmail && ` · by ${l.creatorName || l.creatorEmail}`} · made{" "}
@@ -105,7 +108,7 @@ export function ShareLinkList({
               type="button"
               className={buttonStyles.ghost}
               onClick={() => setOpenId(l.id)}
-              aria-label={`Details for link created ${formatDateTime(l.createdAt)}`}
+              aria-label={`Details for link ${l.recipient ? `for ${l.recipient}, ` : ""}created ${formatDateTime(l.createdAt)}`}
             >
               Details
             </button>
@@ -114,7 +117,7 @@ export function ShareLinkList({
                 type="button"
                 className={buttonStyles.ghost}
                 onClick={() => setRevoking(l)}
-                aria-label={`Revoke link created ${formatDateTime(l.createdAt)}`}
+                aria-label={`Revoke link ${l.recipient ? `for ${l.recipient}, ` : ""}created ${formatDateTime(l.createdAt)}`}
               >
                 Revoke
               </button>

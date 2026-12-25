@@ -98,7 +98,7 @@ func (s *ShareLinkStore) Create(_ context.Context, rec *service.NewShareLinkReco
 		ID: uuid.New(), WorkspaceID: rec.WorkspaceID, SecretID: rec.SecretID, SecretVersionID: rec.SecretVersionID,
 		PasswordHash: rec.PasswordHash, HasPassword: rec.PasswordHash != "", MaxViews: rec.MaxViews,
 		ExpiresAt: rec.ExpiresAt, CreatedBy: rec.CreatedBy, CreatedAt: time.Now(), SecretLive: true,
-		NotifyOnView: rec.NotifyOnView,
+		NotifyOnView: rec.NotifyOnView, Recipient: rec.Recipient,
 	}
 	s.links[l.ID] = l
 	s.byHash[rec.TokenHash] = l.ID

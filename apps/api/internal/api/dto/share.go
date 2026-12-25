@@ -15,6 +15,8 @@ type CreateShareLinkRequest struct {
 	Password string `json:"password" validate:"omitempty,min=8,max=72"`
 	// NotifyOnView emails the creator when the link is opened.
 	NotifyOnView bool `json:"notifyOnView"`
+	// Recipient says who the link is for. Never shown to them.
+	Recipient string `json:"recipient" validate:"max=100"`
 }
 
 // ShareLinkResponse is a link as its creator's workspace sees it. The token
@@ -37,6 +39,7 @@ type ShareLinkResponse struct {
 	CreatedAt         string  `json:"createdAt"`
 	LastViewedAt      *string `json:"lastViewedAt"`
 	NotifyOnView      bool    `json:"notifyOnView"`
+	Recipient         string  `json:"recipient"`
 }
 
 // ShareViewResponse is one opening of a link, for its creator: when, from

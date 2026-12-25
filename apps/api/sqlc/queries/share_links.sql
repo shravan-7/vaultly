@@ -2,9 +2,9 @@
 
 -- name: CreateShareLink :one
 INSERT INTO share_links (workspace_id, secret_id, secret_version_id, token_hash, password_hash,
-                         max_views, expires_at, created_by, notify_on_view)
+                         max_views, expires_at, created_by, notify_on_view, recipient)
 VALUES (@workspace_id, @secret_id, @secret_version_id, @token_hash, sqlc.narg(password_hash),
-        sqlc.narg(max_views), @expires_at, @created_by, @notify_on_view)
+        sqlc.narg(max_views), @expires_at, @created_by, @notify_on_view, @recipient)
 RETURNING *;
 
 -- name: LockUsableShareLinksByCreator :many
@@ -86,7 +86,7 @@ RETURNING l.view_count, l.last_viewed_at;
 -- creator lost access), else exhausted, else locked (too many wrong
 -- passwords over its life, ADR-055), else active.
 SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.max_views, l.view_count,
-       l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view, l.failed_unlocks,
+       l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view, l.failed_unlocks, l.recipient,
        (l.password_hash IS NOT NULL)::bool AS password_protected,
        s.label AS secret_label, s.vault_id, sv.version_number,
        st.secret_live, st.state, u.full_name AS creator_name, u.email AS creator_email,
@@ -120,9 +120,10 @@ WHERE l.workspace_id = @workspace_id
   AND (sqlc.narg(secret_id)::uuid IS NULL OR l.secret_id = sqlc.narg(secret_id)::uuid)
   AND (sqlc.narg(created_by)::uuid IS NULL OR l.created_by = sqlc.narg(created_by)::uuid)
   AND (sqlc.narg(status)::text IS NULL OR st.state = sqlc.narg(status)::text)
-  -- A substring of the secret's name, or of who made the link.
+  -- A substring of the secret's name, of who made the link, or of who it's for.
   AND (@search::text = '' OR s.label ILIKE '%' || @search::text || '%'
-       OR u.full_name ILIKE '%' || @search::text || '%' OR u.email ILIKE '%' || @search::text || '%')
+       OR u.full_name ILIKE '%' || @search::text || '%' OR u.email ILIKE '%' || @search::text || '%'
+       OR l.recipient ILIKE '%' || @search::text || '%')
 ORDER BY l.created_at DESC, l.id
 LIMIT @page_limit OFFSET @page_offset;
 
@@ -131,7 +132,7 @@ LIMIT @page_limit OFFSET @page_offset;
 -- the viewer can open (ADR-044). The caller still applies "a member sees
 -- only their own" (ADR-042).
 SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.max_views, l.view_count,
-       l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view, l.failed_unlocks,
+       l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view, l.failed_unlocks, l.recipient,
        (l.password_hash IS NOT NULL)::bool AS password_protected,
        s.label AS secret_label, s.vault_id, sv.version_number,
        (s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())

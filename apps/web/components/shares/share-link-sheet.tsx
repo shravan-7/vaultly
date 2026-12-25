@@ -70,6 +70,7 @@ function SheetBody({ link, onRevoked }: { link: ShareLinkDetail; onRevoked: () =
   return (
     <div className="mt-5 space-y-6">
       <dl className="grid grid-cols-2 gap-x-4 gap-y-4 text-sm tabular-nums sm:grid-cols-3">
+        {link.recipient && <Item label="For" value={link.recipient} />}
         <Item label="Status" value={SHARE_STATE[link.state].label} />
         <Item label="Views" value={viewsText(link)} />
         <Item label="Version" value={`v${link.versionNumber}`} />
@@ -148,7 +149,7 @@ function Item({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <dt className={labelStyles}>{label}</dt>
-      <dd className="text-foreground mt-1">{value}</dd>
+      <dd className="text-foreground mt-1 break-words">{value}</dd>
     </div>
   );
 }

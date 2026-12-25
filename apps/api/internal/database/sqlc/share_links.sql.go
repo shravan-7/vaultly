@@ -88,10 +88,10 @@ func (q *Queries) ConsumeShareLinkView(ctx context.Context, arg ConsumeShareLink
 const createShareLink = `-- name: CreateShareLink :one
 
 INSERT INTO share_links (workspace_id, secret_id, secret_version_id, token_hash, password_hash,
-                         max_views, expires_at, created_by, notify_on_view)
+                         max_views, expires_at, created_by, notify_on_view, recipient)
 VALUES ($1, $2, $3, $4, $5,
-        $6, $7, $8, $9)
-RETURNING id, workspace_id, secret_id, secret_version_id, token_hash, password_hash, max_views, view_count, expires_at, revoked_at, created_by, created_at, last_viewed_at, notify_on_view, last_notified_at, failed_unlocks
+        $6, $7, $8, $9, $10)
+RETURNING id, workspace_id, secret_id, secret_version_id, token_hash, password_hash, max_views, view_count, expires_at, revoked_at, created_by, created_at, last_viewed_at, notify_on_view, last_notified_at, failed_unlocks, recipient
 `
 
 type CreateShareLinkParams struct {
@@ -104,6 +104,7 @@ type CreateShareLinkParams struct {
 	ExpiresAt       pgtype.Timestamptz `json:"expires_at"`
 	CreatedBy       pgtype.UUID        `json:"created_by"`
 	NotifyOnView    bool               `json:"notify_on_view"`
+	Recipient       string             `json:"recipient"`
 }
 
 // Share link queries (Slice 1.8).
@@ -118,6 +119,7 @@ func (q *Queries) CreateShareLink(ctx context.Context, arg CreateShareLinkParams
 		arg.ExpiresAt,
 		arg.CreatedBy,
 		arg.NotifyOnView,
+		arg.Recipient,
 	)
 	var i ShareLink
 	err := row.Scan(
@@ -137,12 +139,13 @@ func (q *Queries) CreateShareLink(ctx context.Context, arg CreateShareLinkParams
 		&i.NotifyOnView,
 		&i.LastNotifiedAt,
 		&i.FailedUnlocks,
+		&i.Recipient,
 	)
 	return i, err
 }
 
 const getShareLink = `-- name: GetShareLink :one
-SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.token_hash, l.password_hash, l.max_views, l.view_count, l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view, l.last_notified_at, l.failed_unlocks, s.label AS secret_label, s.vault_id
+SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.token_hash, l.password_hash, l.max_views, l.view_count, l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view, l.last_notified_at, l.failed_unlocks, l.recipient, s.label AS secret_label, s.vault_id
 FROM share_links l
 JOIN secrets s ON s.id = l.secret_id
 WHERE l.id = $1
@@ -171,6 +174,7 @@ type GetShareLinkRow struct {
 	NotifyOnView    bool               `json:"notify_on_view"`
 	LastNotifiedAt  pgtype.Timestamptz `json:"last_notified_at"`
 	FailedUnlocks   int32              `json:"failed_unlocks"`
+	Recipient       string             `json:"recipient"`
 	SecretLabel     string             `json:"secret_label"`
 	VaultID         pgtype.UUID        `json:"vault_id"`
 }
@@ -195,6 +199,7 @@ func (q *Queries) GetShareLink(ctx context.Context, arg GetShareLinkParams) (Get
 		&i.NotifyOnView,
 		&i.LastNotifiedAt,
 		&i.FailedUnlocks,
+		&i.Recipient,
 		&i.SecretLabel,
 		&i.VaultID,
 	)
@@ -202,7 +207,7 @@ func (q *Queries) GetShareLink(ctx context.Context, arg GetShareLinkParams) (Get
 }
 
 const getShareLinkByTokenHash = `-- name: GetShareLinkByTokenHash :one
-SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.token_hash, l.password_hash, l.max_views, l.view_count, l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view, l.last_notified_at, l.failed_unlocks, s.type AS secret_type, s.label AS secret_label, s.vault_id,
+SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.token_hash, l.password_hash, l.max_views, l.view_count, l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view, l.last_notified_at, l.failed_unlocks, l.recipient, s.type AS secret_type, s.label AS secret_label, s.vault_id,
        w.name AS workspace_name, u.full_name AS sharer_name,
        (s.deleted_at IS NULL AND v.deleted_at IS NULL AND w.deleted_at IS NULL
         AND s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())
@@ -232,6 +237,7 @@ type GetShareLinkByTokenHashRow struct {
 	NotifyOnView    bool               `json:"notify_on_view"`
 	LastNotifiedAt  pgtype.Timestamptz `json:"last_notified_at"`
 	FailedUnlocks   int32              `json:"failed_unlocks"`
+	Recipient       string             `json:"recipient"`
 	SecretType      SecretType         `json:"secret_type"`
 	SecretLabel     string             `json:"secret_label"`
 	VaultID         pgtype.UUID        `json:"vault_id"`
@@ -265,6 +271,7 @@ func (q *Queries) GetShareLinkByTokenHash(ctx context.Context, tokenHash string)
 		&i.NotifyOnView,
 		&i.LastNotifiedAt,
 		&i.FailedUnlocks,
+		&i.Recipient,
 		&i.SecretType,
 		&i.SecretLabel,
 		&i.VaultID,
@@ -277,7 +284,7 @@ func (q *Queries) GetShareLinkByTokenHash(ctx context.Context, tokenHash string)
 
 const getVisibleShareLink = `-- name: GetVisibleShareLink :one
 SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.max_views, l.view_count,
-       l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view, l.failed_unlocks,
+       l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view, l.failed_unlocks, l.recipient,
        (l.password_hash IS NOT NULL)::bool AS password_protected,
        s.label AS secret_label, s.vault_id, sv.version_number,
        (s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())
@@ -313,6 +320,7 @@ type GetVisibleShareLinkRow struct {
 	LastViewedAt      pgtype.Timestamptz `json:"last_viewed_at"`
 	NotifyOnView      bool               `json:"notify_on_view"`
 	FailedUnlocks     int32              `json:"failed_unlocks"`
+	Recipient         string             `json:"recipient"`
 	PasswordProtected bool               `json:"password_protected"`
 	SecretLabel       string             `json:"secret_label"`
 	VaultID           pgtype.UUID        `json:"vault_id"`
@@ -340,6 +348,7 @@ func (q *Queries) GetVisibleShareLink(ctx context.Context, arg GetVisibleShareLi
 		&i.LastViewedAt,
 		&i.NotifyOnView,
 		&i.FailedUnlocks,
+		&i.Recipient,
 		&i.PasswordProtected,
 		&i.SecretLabel,
 		&i.VaultID,
@@ -409,7 +418,7 @@ func (q *Queries) ListShareLinkViews(ctx context.Context, arg ListShareLinkViews
 
 const listShareLinks = `-- name: ListShareLinks :many
 SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.max_views, l.view_count,
-       l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view, l.failed_unlocks,
+       l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view, l.failed_unlocks, l.recipient,
        (l.password_hash IS NOT NULL)::bool AS password_protected,
        s.label AS secret_label, s.vault_id, sv.version_number,
        st.secret_live, st.state, u.full_name AS creator_name, u.email AS creator_email,
@@ -443,9 +452,10 @@ WHERE l.workspace_id = $2
   AND ($4::uuid IS NULL OR l.secret_id = $4::uuid)
   AND ($5::uuid IS NULL OR l.created_by = $5::uuid)
   AND ($6::text IS NULL OR st.state = $6::text)
-  -- A substring of the secret's name, or of who made the link.
+  -- A substring of the secret's name, of who made the link, or of who it's for.
   AND ($7::text = '' OR s.label ILIKE '%' || $7::text || '%'
-       OR u.full_name ILIKE '%' || $7::text || '%' OR u.email ILIKE '%' || $7::text || '%')
+       OR u.full_name ILIKE '%' || $7::text || '%' OR u.email ILIKE '%' || $7::text || '%'
+       OR l.recipient ILIKE '%' || $7::text || '%')
 ORDER BY l.created_at DESC, l.id
 LIMIT $9 OFFSET $8
 `
@@ -476,6 +486,7 @@ type ListShareLinksRow struct {
 	LastViewedAt      pgtype.Timestamptz `json:"last_viewed_at"`
 	NotifyOnView      bool               `json:"notify_on_view"`
 	FailedUnlocks     int32              `json:"failed_unlocks"`
+	Recipient         string             `json:"recipient"`
 	PasswordProtected bool               `json:"password_protected"`
 	SecretLabel       string             `json:"secret_label"`
 	VaultID           pgtype.UUID        `json:"vault_id"`
@@ -527,6 +538,7 @@ func (q *Queries) ListShareLinks(ctx context.Context, arg ListShareLinksParams) 
 			&i.LastViewedAt,
 			&i.NotifyOnView,
 			&i.FailedUnlocks,
+			&i.Recipient,
 			&i.PasswordProtected,
 			&i.SecretLabel,
 			&i.VaultID,

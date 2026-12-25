@@ -5348,6 +5348,7 @@ paths:
                 expiresAt: { type: string, format: date-time, description: A custom expiry, 5 minutes to 30 days from now. }
                 versionId: { type: string, format: uuid, description: Share this version of the secret instead of the current one. }
                 notifyOnView: { type: boolean, description: Email the creator when the link is opened. }
+                recipient: { type: string, maxLength: 100, description: Who the link is for. One line, for your workspace; whoever opens the link never sees it. }
                 maxViews: { type: integer, minimum: 1, maximum: 1000, description: Omit for unlimited. }
                 password: { type: string, minLength: 8, maxLength: 72 }
       responses:
@@ -6950,6 +6951,7 @@ components:
         revokedAt: { type: [string, "null"], format: date-time }
         createdBy: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
+        recipient: { type: string, description: Who the link is for; empty if its maker didn't say. }
     PublicShare:
       type: object
       required: [secretType, secretLabel, passwordProtected, expiresAt, viewsRemaining, fields, customFields]

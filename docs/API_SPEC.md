@@ -2523,7 +2523,8 @@ existing link answers `410 share_link_expired`.
   "ttl": "24h",
   "maxViews": 1,
   "password": "optional-password-or-omit",
-  "notifyOnView": false
+  "notifyOnView": false,
+  "recipient": "Dana, the new contractor"
 }
 ```
 
@@ -2532,7 +2533,10 @@ and 30 days from now; give one, never both (`400` otherwise). `versionId`
 (optional) shares that version of the secret instead of the current one; a
 version of another secret is `404` (Slice 5.2, ADR-055). `maxViews`: 1–1000, omitted = unlimited.
 `password`: 8–72 bytes, omitted = none. `notifyOnView` (default `false`):
-email the creator when the link is opened (Slice 5.1).
+email the creator when the link is opened (Slice 5.1). `recipient` (optional):
+who the link is for, one line of at most 100 characters. It's for your
+workspace: the list, the link's details and the audit log show it, and whoever
+opens the link never sees it.
 
 **Response `201`:**
 
@@ -2554,6 +2558,7 @@ email the creator when the link is opened (Slice 5.1).
     "createdAt": "2026-05-16T10:00:00Z",
     "lastViewedAt": null,
     "notifyOnView": false,
+    "recipient": "Dana, the new contractor",
     "token": "<64 hex characters>",
     "path": "/share#<token>"
   }
@@ -2946,7 +2951,7 @@ ADR-055) or `revoked`.
 
 **Query params:** `secretId` (one secret's links), `status` (`active` —
 default — `expired`, `revoked`, `exhausted`, `locked` or `all`; anything else is a 400),
-`search` (part of the secret's name, or of the name or email of who made the link),
+`search` (part of the secret's name, of the name or email of who made the link, or of who it's for),
 `page`, `perPage`
 
 Newest first. Items are the share link object from §9, with `creatorName` and `creatorEmail`, without `token`/`path`
@@ -2972,6 +2977,7 @@ they can't open, gets `404`.
     "viewCount": 3,
     "lastViewedAt": "2026-05-16T11:00:00Z",
     "notifyOnView": true,
+    "recipient": "",
     "views": [
       {
         "id": "uuid",

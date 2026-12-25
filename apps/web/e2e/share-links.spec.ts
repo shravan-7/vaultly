@@ -48,6 +48,8 @@ async function createLink(
     views: string;
     password?: string;
     notify?: boolean;
+    /** Who it's for. */
+    recipient?: string;
     /** A custom expiry, as yyyy-mm-ddThh:mm local time. */
     customAt?: string;
     /** The version to share, as the select's label. */
@@ -56,6 +58,7 @@ async function createLink(
 ) {
   await page.getByRole("button", { name: "Share", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: /^Share / });
+  if (options.recipient) await dialog.getByLabel(/^Who is it for/).fill(options.recipient);
   if (options.customAt) {
     await dialog.getByRole("radio", { name: "Custom" }).click();
     await dialog.getByLabel("Expires at").fill(options.customAt);
@@ -171,7 +174,7 @@ test("the creator sees who opened a link, and is emailed when it opens", async (
 }) => {
   const { secretUrl, email } = await seedSecret(page, request);
   await page.goto(secretUrl);
-  const url = await createLink(page, { views: "", notify: true });
+  const url = await createLink(page, { views: "", notify: true, recipient: "Dana" });
 
   const recipient = await browser.newContext({
     userAgent: "Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0",
@@ -180,7 +183,8 @@ test("the creator sees who opened a link, and is emailed when it opens", async (
   await visitor.goto(url);
   await visitor.getByRole("button", { name: "Open the secret" }).click();
   await expect(visitor.getByText("shared-pw-value", { exact: true })).toBeVisible();
-  // The recipient's page says nothing about who is looking.
+  // The recipient's page says nothing about who is looking, or who it's for.
+  await expect(visitor.getByText("Dana")).toHaveCount(0);
   await expect(visitor.getByText("Firefox")).toHaveCount(0);
   await recipient.close();
 
@@ -195,6 +199,7 @@ test("the creator sees who opened a link, and is emailed when it opens", async (
   await page.goto("/share-links");
   const row = page.getByRole("listitem").filter({ hasText: "Orders DB" });
   await expect(row).toContainText("1 view");
+  await expect(row).toContainText("For Dana");
   await row.getByRole("button", { name: /^Details for link/ }).click();
   const sheet = page.getByRole("dialog", { name: "Share link" });
   await expect(sheet.getByText("Email on open")).toBeVisible();

@@ -115,7 +115,7 @@ export function describeEntry(e: AuditEntry): string {
       const views = num("maxViews");
       return `v${num("version")} · ${str("ttl")} · ${views ? `${views} views` : "unlimited views"}${
         m["passwordProtected"] ? " · password" : ""
-      }`;
+      }${str("recipient") ? ` · for ${str("recipient")}` : ""}`;
     }
     case "share_link.viewed": {
       const max = num("maxViews");
