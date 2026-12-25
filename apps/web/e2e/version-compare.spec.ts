@@ -92,5 +92,5 @@ test("compare v1 with v3, then restore v1 after the preview", async ({ page, req
   await confirm.getByRole("button", { name: "Restore version" }).click();
   await expect(page.getByText("Its values are now version 7.")).toBeVisible();
   await expect(rows.first()).toContainText("Version 7");
-  await expect(rows.first()).toContainText("restored from v1");
+  await expect(rows.first()).toContainText("restored from version 1");
 });

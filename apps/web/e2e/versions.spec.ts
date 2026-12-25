@@ -58,7 +58,7 @@ test("version history: view, label, restore", async ({ page, request }) => {
     .getByRole("dialog", { name: "Restore version 1?" })
     .getByRole("button", { name: "Restore version" })
     .click();
-  await expect(rows.first()).toContainText("restored from v1");
+  await expect(rows.first()).toContainText("restored from version 1");
   await expect(page.getByText("Its values are now version 4.")).toBeVisible();
   await expect(rows).toHaveCount(4);
   await expect(rows.first()).toContainText("Version 4");
