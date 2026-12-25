@@ -1,5 +1,15 @@
 import { SECRET_BULK_MAX } from "@/types";
 
+/** A change across vaults that stopped partway: what was done, and why it stopped. */
+export class PartlyDone extends Error {
+  constructor(
+    readonly done: string[],
+    override readonly cause: unknown,
+  ) {
+    super("Some of the secrets weren't changed");
+  }
+}
+
 export interface Placed {
   id: string;
   vaultId: string;

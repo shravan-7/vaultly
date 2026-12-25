@@ -33,6 +33,9 @@ refuses a tag without one.
 ### Changed
 
 - Search lists secrets before vaults, actions and pages.
+- **All secrets** can be ticked like a vault's: move, copy, tag, extend or
+  delete them together, whichever vaults they're in.
+- **Share vault** and **Grant access** offer groups beside people.
 - Say who a share link is for when you make it. The list, its search, the
   link's details and the audit log show it; whoever opens the link doesn't see
   it.

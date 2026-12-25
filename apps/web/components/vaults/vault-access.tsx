@@ -124,7 +124,7 @@ export function VaultAccessPanel({ vault }: { vault: Vault }) {
         <GrantDialog
           vault={vault}
           onClose={() => setGranting(false)}
-          without={(access.data?.grants ?? []).flatMap((g) => (g.group ? [] : [g.userId]))}
+          without={(access.data?.grants ?? []).map((g) => g.group?.id ?? g.userId)}
         />
       )}
       <ChangeAccessDialog grant={extending} onClose={() => setExtending(null)} vault={vault} />

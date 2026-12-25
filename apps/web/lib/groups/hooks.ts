@@ -9,12 +9,12 @@ import { groupService } from "@/services/groups";
  * group holds decides who can open which vault, so the two refresh together.
  */
 
-export function useGroups() {
+export function useGroups(enabled = true) {
   const { current } = useCurrentWorkspace();
   return useQuery({
     queryKey: workspaceScopedKey(current?.id, "vaults", "groups"),
     queryFn: () => groupService.list(),
-    enabled: !!current,
+    enabled: enabled && !!current,
   });
 }
 

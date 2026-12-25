@@ -1,6 +1,7 @@
 import { isAxiosError } from "axios";
 import { PasskeyError } from "@/lib/auth/webauthn";
 import { isRateLimited, rateLimitMessage, retryAfterSeconds } from "@/lib/rate-limit";
+import { PartlyDone } from "@/lib/secrets/by-vault";
 import type { ErrorResponse } from "@/types";
 
 /**
@@ -13,6 +14,12 @@ export function getErrorMessage(error: unknown): string {
   // Over the rate limit: say how long to wait, from Retry-After, whatever
   // surface shows the message.
   if (isRateLimited(error)) return rateLimitMessage(retryAfterSeconds(error));
+
+  // Several requests, of which the first ones worked.
+  if (error instanceof PartlyDone) {
+    const n = error.done.length;
+    return `${n} ${n === 1 ? "is" : "are"} done, the others aren't. ${getErrorMessage(error.cause)}`;
+  }
 
   // Not from the API: the browser refused, and says why (Slice 12.2).
   if (error instanceof PasskeyError) return error.message;

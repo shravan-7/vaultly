@@ -2,14 +2,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type * as Permissions from "@/lib/workspace/permissions";
 import type { Permission } from "@/lib/workspace/permissions";
-import type { Secret, SecretBulkInput, Vault, WorkspaceRole } from "@/types";
+import { PartlyDone } from "@/lib/secrets/by-vault";
+import type { Secret, SecretBulkInput, WorkspaceRole } from "@/types";
 
 let role: WorkspaceRole = "owner";
 vi.mock("@/lib/workspace/permissions", async (importOriginal) => {
   const real = await importOriginal<typeof Permissions>();
   return { ...real, useCan: () => (p: Permission) => real.can(role, p) };
 });
-const bulk = vi.hoisted(() => vi.fn<(input: SecretBulkInput) => Promise<string[]>>());
+const bulk = vi.hoisted(() =>
+  vi.fn<(input: Omit<SecretBulkInput, "secretIds"> & { secrets: Secret[] }) => Promise<string[]>>(),
+);
 vi.mock("@/lib/secrets/hooks", () => ({
   useBulkSecrets: () => ({ mutateAsync: bulk, isPending: false }),
   useWorkspaceTags: () => ({ data: [] }),
@@ -29,25 +32,31 @@ vi.mock("@/lib/vaults/hooks", () => ({
 
 import { BulkBar } from "./bulk-bar";
 
-const vault = { id: "v1", name: "Production" } as Vault;
+const vault = { id: "v1", name: "Production" };
 const secrets = (n: number, over: Partial<Secret> = {}) =>
   Array.from({ length: n }, (_, i) => ({
     id: `s${i}`,
+    vaultId: "v1",
     label: `Secret ${i}`,
     status: "active",
     tags: ["old"],
     ...over,
   })) as Secret[];
-const onClear = vi.fn();
+const onDone = vi.fn();
+/** What was asked for, the secrets by id. */
+const asked = () => {
+  const { secrets: sent = [], ...input } = bulk.mock.lastCall?.[0] ?? {};
+  return { ...input, secretIds: sent.map((s) => s.id) };
+};
 const show = (selected: Secret[]) =>
-  render(<BulkBar vault={vault} selected={selected} onClear={onClear} />);
+  render(<BulkBar vault={vault} selected={selected} onDone={onDone} />);
 const buttons = () => screen.getAllByRole("button").map((b) => b.textContent);
 const options = () => screen.getAllByRole("option").map((o) => o.textContent);
 
 beforeEach(() => {
   role = "owner";
   bulk.mockReset().mockResolvedValue(["s0"]);
-  onClear.mockReset();
+  onDone.mockReset();
 });
 
 describe("BulkBar", () => {
@@ -70,8 +79,8 @@ describe("BulkBar", () => {
     many.unmount();
     show(secrets(2, { status: "trashed" }));
     fireEvent.click(screen.getByRole("button", { name: "Restore" }));
-    await waitFor(() => expect(onClear).toHaveBeenCalled());
-    expect(bulk).toHaveBeenCalledWith({ action: "restore", secretIds: ["s0", "s1"] });
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(asked()).toEqual({ action: "restore", secretIds: ["s0", "s1"] });
   });
 
   it("moves only to another vault the person can open; a copy may stay", async () => {
@@ -85,8 +94,8 @@ describe("BulkBar", () => {
     expect(options()).toEqual(["Choose a vault", "Production (this vault)", "Staging"]);
     fireEvent.change(screen.getByLabelText("To vault"), { target: { value: "v2" } });
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
-    await waitFor(() => expect(onClear).toHaveBeenCalled());
-    expect(bulk).toHaveBeenCalledWith({
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(asked()).toEqual({
       action: "copy",
       secretIds: ["s0", "s1"],
       toVaultId: "v2",
@@ -100,12 +109,36 @@ describe("BulkBar", () => {
     fireEvent.click(screen.getByLabelText("old"));
     fireEvent.click(screen.getByRole("button", { name: "Save tags" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Secret 1: no");
-    expect(bulk).toHaveBeenCalledWith({
+    expect(asked()).toEqual({
       action: "tag",
       secretIds: ["s0", "s1"],
       addTags: [],
       removeTags: ["old"],
     });
-    expect(onClear).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("moves secrets of several vaults, and leaves those there already", async () => {
+    const mixed = [...secrets(2), ...secrets(1, { id: "x", vaultId: "v2" })];
+    render(<BulkBar selected={mixed} onDone={onDone} />);
+    fireEvent.click(screen.getByRole("button", { name: "Move or copy" }));
+    expect(options()).toEqual(["Choose a vault", "Production", "Staging"]);
+    fireEvent.change(screen.getByLabelText("To vault"), { target: { value: "v2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Move" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith(["s0", "s1", "x"]));
+    expect(asked()).toEqual({ action: "move", secretIds: ["s0", "s1"], toVaultId: "v2" });
+  });
+
+  it("unticks only what was done when a later vault's fail", async () => {
+    const refused = { response: { data: { error: { message: "No access" } } } };
+    bulk.mockRejectedValue(new PartlyDone(["s0"], refused));
+    show(secrets(2));
+    fireEvent.click(screen.getByRole("button", { name: "Tags" }));
+    fireEvent.click(screen.getByLabelText("old"));
+    fireEvent.click(screen.getByRole("button", { name: "Save tags" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "1 is done, the others aren't. No access",
+    );
+    expect(onDone).toHaveBeenCalledExactlyOnceWith(["s0"]);
   });
 });

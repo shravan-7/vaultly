@@ -13,9 +13,10 @@ import {
 } from "@/components/app";
 import { getErrorMessage } from "@/lib/api-errors";
 import { useTrashDays } from "@/lib/instance";
+import { PartlyDone } from "@/lib/secrets/by-vault";
 import { useBulkSecrets, useWorkspaceTags } from "@/lib/secrets/hooks";
 import { useCan } from "@/lib/workspace/permissions";
-import { SECRET_BULK_MAX, type Secret, type SecretBulkInput, type Vault } from "@/types";
+import { SECRET_BULK_MAX, type Secret, type SecretBulkInput } from "@/types";
 import { ExtendDialog } from "./extend-dialog";
 import { PlaceSecretsDialog } from "./place-secrets-dialog";
 import { TagInput } from "./tag-input";
@@ -25,35 +26,43 @@ type Open = "place" | "tags" | "extend" | "trash" | null;
 const count = (n: number) => `${n} secret${n === 1 ? "" : "s"}`;
 
 /**
- * BulkBar - what to do with the secrets ticked in a vault's list (ADR-088)
+ * BulkBar - what to do with the secrets ticked in a list (ADR-088)
  *
- * Every change is to all of them or none. Those in the trash can only be
+ * A change is to all of a vault's or none. When one vault's fail after
+ * another's were changed, only those left stay ticked. Those in the trash can only be
  * restored, so a mix of both offers nothing until one kind is left.
  */
 export function BulkBar({
   vault,
   selected,
-  onClear,
+  onDone,
 }: {
-  vault: Vault;
+  /** The one vault they're in; absent in a list of several vaults'. */
+  vault?: { id: string; name: string } | undefined;
   selected: Secret[];
-  onClear: () => void;
+  /** Those that needn't be ticked any more. */
+  onDone: (secretIds: string[]) => void;
 }) {
   const allowed = useCan();
   const trashDays = useTrashDays();
-  const bulk = useBulkSecrets(vault.id);
+  const bulk = useBulkSecrets();
   const [open, setOpen] = useState<Open>(null);
   const close = () => setOpen(null);
 
   const trashed = selected.filter((s) => s.status === "trashed").length;
   const tooMany = selected.length > SECRET_BULK_MAX;
   const mixed = trashed > 0 && trashed < selected.length;
-  const secretIds = selected.map((s) => s.id);
+  const clear = () => onDone(selected.map((s) => s.id));
 
   const change = async (input: Omit<SecretBulkInput, "secretIds">, done: string) => {
-    await bulk.mutateAsync({ ...input, secretIds });
+    try {
+      await bulk.mutateAsync({ ...input, secrets: selected });
+    } catch (err) {
+      if (err instanceof PartlyDone) onDone(err.done);
+      throw err;
+    }
     toast.success(done);
-    onClear();
+    clear();
   };
 
   const restore = async () => {
@@ -120,7 +129,7 @@ export function BulkBar({
           Restore
         </button>
       )}
-      <button type="button" className={buttonStyles.ghost} onClick={onClear}>
+      <button type="button" className={buttonStyles.ghost} onClick={clear}>
         Clear
       </button>
 
@@ -131,7 +140,8 @@ export function BulkBar({
           secrets={selected}
           open
           onOpenChange={close}
-          onDone={onClear}
+          onDone={clear}
+          onPartlyDone={onDone}
         />
       )}
       {open === "tags" && (
