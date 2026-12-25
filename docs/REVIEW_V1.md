@@ -5,7 +5,7 @@ docs, the [second](REVIEW_WEB.md) the web app and the [third](REVIEW_PAGES.md) e
 what they left out: the newer services line by line, other browsers, large data, and what an operator needs
 when something goes wrong.
 
-It isn't a third-party audit. Issue #207 stays open for that.
+It isn't a third-party audit, and none is planned for now.
 
 ## In short
 
@@ -100,7 +100,7 @@ reading the others (`setFields`), so two changes at once can't undo each other.
 
 - **Release what's there first.** 0.6.1 is the latest release and 37 pull requests have been merged
   since. A 0.7.0, used for a week or two, would show problems before 1.0 promises stability.
-- **1.0 without an outside security review** (#207). If so, the README and the release notes should say it.
+- **1.0 without an outside security review.** If so, the README and the release notes should say it.
 - **The agent skills** are kept in both `.agents/skills` and `.claude/skills`. Most of the second are links to the
   first, but `impeccable` is there twice and differs.
 - **After 1.0, if people ask:** file attachments, a browser extension, SAML and SCIM, translations.
