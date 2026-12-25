@@ -19,11 +19,11 @@ operators and one part of the product that only goes one way. The rest is upkeep
 | P1 | Postgres spent up to a second compiling some queries | The dashboard could take seconds in a large workspace | Medium | Fixed |
 | T1 | Browser tests ran on Chromium only | A fault in Firefox or Safari would reach people first | Medium | Fixed |
 | F1 | The CLI can only read | Rotating a key from a script means calling the API by hand | Medium | Fixed |
-| D1 | `SECURITY.md` calls two finished protections "not built yet" | It's the page a security team reads | Medium | |
-| D2 | The README shows no picture of the product | It's what people decide on | Low | |
-| D3 | 99 decision records have no index | They can't be found | Low | |
-| D4 | The unreleased changelog's upgrade notes are out of order, and miss migrations | Operators read them before upgrading | Medium | |
-| M1 | Ten Go and four npm packages have a small update | Fewer at once later | Low | |
+| D1 | `SECURITY.md` calls two finished protections "not built yet" | It's the page a security team reads | Medium | Fixed |
+| D2 | The README shows no picture of the product | It's what people decide on | Low | Fixed |
+| D3 | 99 decision records have no index | They can't be found | Low | Fixed |
+| D4 | The unreleased changelog's upgrade notes are out of order, and miss migrations | Operators read them before upgrading | Medium | Fixed |
+| M1 | Ten Go and four npm packages have a small update | Fewer at once later | Low | Dependabot's, on Mondays |
 
 ## What was checked
 
@@ -91,10 +91,10 @@ reading the others (`setFields`), so two changes at once can't undo each other.
   off isn't built. Turning two-factor off does end them. Removing a member doesn't, and needn't: every request
   checks the membership, and the account isn't the workspace's to sign out.
 - **D2:** pictures of the dashboard, a vault and a share link, from the demo data.
-- **D3:** `docs/adr/README.md`, by subject.
+- **D3:** `docs/adr/README.md`, with what later records changed.
 - **D4:** one list of what to do before upgrading, and every migration that needs a word.
-- **M1:** the updates, but for TypeScript 7, Vite's React plugin 6 and knip 6, which are major versions and can
-  wait until after 1.0.
+- **M1:** nothing to do by hand: Dependabot opens one pull request for them every Monday. TypeScript 7, Vite's
+  React plugin 6 and knip 6 are major versions and can wait until after 1.0.
 
 ## Left for a decision
 
@@ -107,4 +107,4 @@ reading the others (`setFields`), so two changes at once can't undo each other.
 
 ## Order
 
-S1, P1, then O1, T1, F1, D1–D4 and M1, a pull request each.
+S1, P1, O1, T1, F1, then D1–D4 together, a pull request each.

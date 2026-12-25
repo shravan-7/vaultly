@@ -16,12 +16,18 @@ grants access through requests and approvals, and shares a single secret with
 someone outside through a link that expires. Every access is in an audit log
 that can't be edited.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png">
+  <img alt="The dashboard: what needs you, what's coming up, and how often secrets were opened" src="docs/images/dashboard.png">
+</picture>
+
 Secrets are encrypted with AES-256-GCM using a master key that only your
 instance holds.
 
-> **Status:** under active development. Releases and their notes are in
-> [CHANGELOG.md](CHANGELOG.md); signed images for amd64 and arm64 are
-> published to GitHub Container Registry with each release.
+> **Status:** before 1.0. The API is already kept [compatible](docs/API_STABILITY.md)
+> between releases. No third party has reviewed the security yet; how it works
+> is in [SECURITY.md](docs/SECURITY.md). Releases are in
+> [CHANGELOG.md](CHANGELOG.md), each with signed images for amd64 and arm64.
 
 ## Features
 
@@ -31,22 +37,29 @@ instance holds.
 - Custom fields on any secret, hidden or not, encrypted with its values
 - A password and passphrase generator in the form
 - Import from `.env` files, Bitwarden, 1Password or any CSV, with a preview first
-- An admin area for the instance: accounts (disable, two-factor reset, admins), settings and job health
 - Full version history, comparing any two versions, and restoring an old one
-- Expiry dates, with an email warning a week before
-- Search, filters and saved filters across every vault you can open
+- Expiry dates and reminders to change a secret, with an email before it's due
+- One-time codes next to the password they belong to
+- A page of what's weak, old, overdue or used twice
+- A list of every secret someone who leaves has seen, to change
+- Search, filters and favorites across every vault you can open
+- A trash that restores what was deleted
+
+![A vault's secrets, with who can open it and what happened in it](docs/images/vault.png)
 
 **Access control**
 
 - Workspaces with owner, admin, member and viewer roles
 - Per-vault access grants, optionally time-limited, to one person or to a group
 - Access requests that an admin approves or denies, and an access overview to revoke or extend grants
+- IP allowlists, for people and for service accounts
 
 **Sharing outside the team**
 
 - Share links that expire, with a view limit and an optional password
 - No account needed to open one; the recipient sees who shared it
 - The sharer can see each view and get an email when a link is opened
+- A link that lets someone put a secret *into* a vault, once
 
 **Accounts and audit**
 
@@ -60,11 +73,17 @@ instance holds.
 - The events you choose in Slack, Discord or Microsoft Teams, or sent to
   your own systems as signed webhooks
 
+**Running it**
+
+- Docker Compose or a Helm chart, with encrypted backups and a tested restore
+- The master key in the environment, or in AWS KMS, Google Cloud KMS or HashiCorp Vault
+- An admin area: accounts, settings and job health
+
 **Scripts, CI and the terminal**
 
 - Service accounts with their own revocable tokens, limited to the vaults
   they're granted
-- The `vaultly` CLI: sign in through the browser, then `get` a value, write
+- The `vaultly` CLI: sign in through the browser, then `get` or `set` a value, write
   a `.env` file, or `run` a program with a vault's secrets in its
   environment ([apps/cli](apps/cli/README.md))
 - A GitHub Action that loads secrets into a job, masked

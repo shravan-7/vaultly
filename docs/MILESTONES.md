@@ -57,14 +57,14 @@ Build the Next.js authentication pages that connect to the existing JWT backend.
 - Auth middleware: redirect authenticated users away from /signin and /signup to /dashboard
 
 **Acceptance Criteria:**
-- [ ] User can register with email/password (password min 8 chars)
-- [ ] User can login with registered credentials
-- [ ] Unauthenticated users accessing protected routes are redirected to /signin
-- [ ] Authenticated users are redirected away from /signin and /signup to /dashboard
-- [ ] Logout clears session and redirects to /signin
-- [ ] Form validation shows appropriate error messages
-- [ ] Access token stored in memory (not localStorage)
-- [ ] Refresh token stored in HttpOnly Secure SameSite=Strict cookie
+- [x] User can register with email/password (password min 8 chars)
+- [x] User can login with registered credentials
+- [x] Unauthenticated users accessing protected routes are redirected to /signin
+- [x] Authenticated users are redirected away from /signin and /signup to /dashboard
+- [x] Logout clears session and redirects to /signin
+- [x] Form validation shows appropriate error messages
+- [x] Access token stored in memory (not localStorage)
+- [x] Refresh token stored in HttpOnly Secure SameSite=Strict cookie
 
 **Defer to post-MVP:** Email verification flow, OAuth (Google/GitHub), Magic link authentication, 2FA (TOTP/Email OTP)
 

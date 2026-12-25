@@ -248,9 +248,9 @@ OAuth sign-in stores no provider tokens (ADR-053, ADR-054, ADR-072).
 | User signs out everywhere     | `POST /auth/logout-all`: all sessions ended (refresh tokens + access-token cutoff) |
 | User signs one session out    | `DELETE /users/me/sessions/{id}` (Slice 7.3, ADR-063): that family's refresh tokens revoked and marked `signed_out_at`; its access tokens stop at once (below). "Sign out everywhere else" does the same for every family but the caller's. The signed-out browser's next refresh is refused as invalid, not treated as a replay, so it ends nothing else |
 | User changes password         | All sessions ended (refresh tokens + access-token cutoff), inside the reset transaction. Their tokens are marked `signed_out_at` too, so a browser that still has one is refused without ending the sessions made since |
-| Admin removes member          | All sessions ended _(flow not built yet; must call `SessionRevoker`)_. Their live stream ends (Slice 10.5, ADR-077) |
+| Admin removes member          | Nothing of the account's: the workspace doesn't own it. Every request checks the membership, so the next one is refused, their share links and vault access end in the same transaction, and their live stream ends (Slice 10.5, ADR-077) |
 | Refresh token replay detected | All sessions ended, including issued access tokens (suspicious — may indicate theft). Exception: reuse within 10 s of the token's *rotation* is a concurrent refresh (another tab, or a response the browser never got). It gets the same successor back (kept in Redis, sealed under a key derived from the old token), or `409 refresh_superseded` if that's gone, without ending anything (ADR-037) |
-| 2FA disabled                  | All sessions ended; re-login required _(flow not built yet; must call `SessionRevoker`)_ |
+| 2FA disabled                  | All sessions ended, as when any second factor is added or removed. The browser that did it gets a new one |
 
 **"All sessions ended"** always means `SessionRevoker.RevokeAllForUser`
 (ADR-025): every refresh token revoked **and** the access-token cutoff set, in
@@ -283,8 +283,8 @@ authenticated request:
   `401`. The token is never accepted unchecked, and the client is not pushed
   into a logout by a transient outage.
 - **Ending all sessions:** replay detection, password change, and
-  `POST /auth/logout-all` set the cutoff through `SessionRevoker` (ADR-025).
-  Member removal and 2FA disable must use it too when they are built.
+  `POST /auth/logout-all`, and a change of second factor set the cutoff through
+  `SessionRevoker` (ADR-025).
 
 ### 3.5a Active Sessions and New Browsers (Slice 7.3, ADR-063)
 

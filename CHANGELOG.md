@@ -13,7 +13,14 @@ refuses a tag without one.
 
 ## [Unreleased]
 
-**Breaking configuration changes:**
+In short: a new dashboard, passkeys, IP allowlists, master keys kept in a KMS, groups, asking someone outside for
+a secret, reminders to change secrets, a trash, and every page redone.
+
+### Before you upgrade
+
+Back up first (docs/SELF_HOSTING.md, "Backups"). You can come from any earlier release.
+
+**Settings that changed:**
 
 - `RATE_LIMIT_FREE_RPM` is no longer read. It has been deprecated since 0.1.0;
   if you still set it, rename it to `RATE_LIMIT_USER_RPM`, or the limit becomes
@@ -27,14 +34,17 @@ refuses a tag without one.
   keep at most 50 MB of logs each. If a `docker-compose.override.yml` has a
   service write outside its volumes and `/tmp`, set `read_only: false` there.
 
-- The first nightly purge after this upgrade deletes, for good, every vault and
-  workspace's vaults deleted more than `TRASH_RETENTION_DAYS` ago. They were
-  supposed to be gone already. To see them first:
-  `SELECT id, name, deleted_at FROM vaults WHERE deleted_at IS NOT NULL;`
+**The first nightly purge** after the upgrade deletes, for good, every vault, and
+every workspace's vaults, deleted more than `TRASH_RETENTION_DAYS` ago. They were
+supposed to be gone already. To see them first:
+`SELECT id, name, deleted_at FROM vaults WHERE deleted_at IS NOT NULL;`
 
-Migration 000051 drops a database type nothing used.
-Migrations 000054, 000055, 000062 and 000065 add an index each, without blocking writes: the
-nightly trash purge is much faster on a large instance.
+**The migrations** are 000051 to 000071. Those that build an index on a large table
+(000054, 000055, 000062, 000064, 000065 and 000069) don't block writes, but take
+time and disk space with a long audit log. The rest are instant. `migrate`, which the Compose
+stack and the chart run for you, also gives the app's database user its rights on the
+new tables and functions. If you run the migrations another way, run
+`scripts/db/app-role.sql` after them.
 
 ### Added
 
