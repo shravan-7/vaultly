@@ -83,8 +83,14 @@ type cliResult struct {
 
 func runCLI(t *testing.T, env []string, args ...string) cliResult {
 	t.Helper()
+	return runCLIWith(t, env, "", args...)
+}
+
+// runCLIWith is runCLI with something on standard input.
+func runCLIWith(t *testing.T, env []string, stdin string, args ...string) cliResult {
+	t.Helper()
 	cmd := exec.CommandContext(t.Context(), cliBinary(t), args...) //nolint:gosec // the CLI just built, with the test's arguments
-	cmd.Env = env
+	cmd.Env, cmd.Stdin = env, strings.NewReader(stdin)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
@@ -95,6 +101,59 @@ func runCLI(t *testing.T, env []string, args ...string) cliResult {
 		require.NoError(t, err)
 	}
 	return cliResult{code: code, stdout: stdout.String(), stderr: stderr.String()}
+}
+
+// A job rotates one field of a secret, with a token that may write, and leaves
+// the others alone.
+func TestCLI_Set(t *testing.T) {
+	e := newSAEnv(t, "member")
+	app.grantVault(t, e.people["owner"].token, e.ws, e.vault, e.sa, nil)
+	res := e.as(t, "owner", http.MethodPost, "/vaults/"+e.vault+"/secrets", map[string]any{
+		"type": "db_credential", "label": "Prod DB", "fields": map[string]string{"host": "db.internal", "password": "old"},
+		"customFields": []map[string]any{{"name": "Region", "value": "eu", "hidden": true}},
+	})
+	require.Equal(t, http.StatusCreated, res.statusCode, string(res.body))
+	var vault string
+	require.NoError(t, app.pool.QueryRow(t.Context(), `SELECT name FROM vaults WHERE id = $1`, e.vault).Scan(&vault))
+	env := cliEnv(t, "VAULTLY_TOKEN="+e.token, "VAULTLY_SERVER="+app.server.URL)
+
+	for field, value := range map[string]string{"password": "new", "Region": "us"} {
+		out := runCLIWith(t, env, value+"\n", "set", vault+"/Prod DB", field)
+		require.Equal(t, 0, out.code, out.stderr)
+	}
+	for field, want := range map[string]string{"password": "new", "Region": "us", "host": "db.internal"} {
+		assert.Equal(t, want+"\n", runCLI(t, env, "get", vault+"/Prod DB", field).stdout, field)
+	}
+	assert.Contains(t, runCLIWith(t, env, "new", "set", vault+"/Prod DB", "password").stdout, "version 3", "the same value makes no version")
+	out := runCLIWith(t, env, "x", "set", vault+"/Prod DB", "nope")
+	assert.Equal(t, 1, out.code)
+	assert.Contains(t, out.stderr, "no field by that name")
+
+	out = runCLIWith(t, env, "sk_1", "set", vault+"/Mailer", "key", "--create", "api_key")
+	require.Equal(t, 0, out.code, out.stderr)
+	assert.Equal(t, "sk_1\n", runCLI(t, env, "get", vault+"/Mailer", "key").stdout)
+}
+
+// A change to some fields can't also replace them all.
+func TestSecret_SetFieldsAlone(t *testing.T) {
+	e := newSAEnv(t, "member")
+	res := e.as(t, "owner", http.MethodPost, "/vaults/"+e.vault+"/secrets", map[string]any{
+		"type": "api_key", "label": "K", "fields": map[string]string{"key": "a"},
+	})
+	require.Equal(t, http.StatusCreated, res.statusCode, string(res.body))
+	var made struct {
+		ID string `json:"id"`
+	}
+	decodeData(t, res.body, &made)
+	path := "/vaults/" + e.vault + "/secrets/" + made.ID
+	for name, body := range map[string]map[string]any{
+		"with fields":       {"setFields": map[string]string{"key": "b"}, "fields": map[string]string{"key": "c"}},
+		"with customFields": {"setFields": map[string]string{"key": "b"}, "customFields": []any{}},
+		"a required one":    {"setFields": map[string]string{"key": ""}},
+		"none":              {"setFields": map[string]string{}},
+	} {
+		assert.Equal(t, http.StatusBadRequest, e.as(t, "owner", http.MethodPatch, path, body).statusCode, name)
+	}
 }
 
 func TestCLI_ServiceAccountToken(t *testing.T) {

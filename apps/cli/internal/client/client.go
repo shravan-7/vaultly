@@ -303,6 +303,27 @@ func (c *Client) Secrets(ctx context.Context, vaultID string) ([]Secret, error) 
 	return allPages[Secret](ctx, c, "/vaults/"+url.PathEscape(vaultID)+"/secrets", url.Values{"status": {"active"}})
 }
 
+// SetField gives one field of a secret a new value, and returns the version
+// that has it. The other fields stay as they are.
+func (c *Client) SetField(ctx context.Context, vaultID, secretID, field, value string) (int, error) {
+	return c.write(ctx, http.MethodPatch, "/vaults/"+url.PathEscape(vaultID)+"/secrets/"+url.PathEscape(secretID),
+		map[string]any{"setFields": map[string]string{field: value}})
+}
+
+// CreateSecret makes a secret with one field, and returns its version.
+func (c *Client) CreateSecret(ctx context.Context, vaultID, kind, label, field, value string) (int, error) {
+	return c.write(ctx, http.MethodPost, "/vaults/"+url.PathEscape(vaultID)+"/secrets",
+		map[string]any{"type": kind, "label": label, "fields": map[string]string{field: value}})
+}
+
+func (c *Client) write(ctx context.Context, method, path string, body any) (version int, err error) {
+	var out struct {
+		Version int `json:"currentVersionNumber"`
+	}
+	err = c.do(ctx, method, path, nil, body, &out, true)
+	return out.Version, err
+}
+
 // Reveal reads a secret's values: all of them, or with field, that one.
 func (c *Client) Reveal(ctx context.Context, vaultID, secretID, field string) (Secret, error) {
 	q := url.Values{"reveal": {"true"}}

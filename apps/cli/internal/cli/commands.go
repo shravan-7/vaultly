@@ -363,8 +363,8 @@ func (a *App) get(ctx context.Context, args []string) error {
 		fs.Usage()
 		return errUsage
 	}
-	vaultName, secretName, ok := strings.Cut(rest[0], "/")
-	if !ok || vaultName == "" || secretName == "" {
+	vaultName, secretName, ok := splitSecret(rest[0])
+	if !ok {
 		fs.Usage()
 		return errUsage
 	}
@@ -564,6 +564,9 @@ func checkedVars(all []dotenv.Secret, allowUnsafe bool) (vars map[string]string,
 	return vars, skipped, nil
 }
 
+// errNoSecret: the vault, which findSecret still returns, has no such secret.
+var errNoSecret = errors.New("no secret")
+
 func (a *App) findSecret(ctx context.Context, s *session, vaultName, secretName string) (client.Vault, client.Secret, error) {
 	vaults, err := s.Vaults(ctx)
 	if err != nil {
@@ -585,7 +588,7 @@ func (a *App) findSecret(ctx context.Context, s *session, vaultName, secretName 
 	}
 	switch len(found) {
 	case 0:
-		return client.Vault{}, client.Secret{}, fmt.Errorf("no secret %q in %s: vaultly list %q shows them", secretName, v.Name, v.Name)
+		return v, client.Secret{}, fmt.Errorf("%w %q in %s: vaultly list %q shows them", errNoSecret, secretName, v.Name, v.Name)
 	case 1:
 		return v, found[0], nil
 	default:

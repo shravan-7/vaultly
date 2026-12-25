@@ -18,7 +18,7 @@ operators and one part of the product that only goes one way. The rest is upkeep
 | O1 | Nobody can take over a workspace whose owner is gone | Its settings, admins and deletion are stuck for good | High | Fixed |
 | P1 | Postgres spent up to a second compiling some queries | The dashboard could take seconds in a large workspace | Medium | Fixed |
 | T1 | Browser tests ran on Chromium only | A fault in Firefox or Safari would reach people first | Medium | Fixed |
-| F1 | The CLI can only read | Rotating a key from a script means calling the API by hand | Medium | |
+| F1 | The CLI can only read | Rotating a key from a script means calling the API by hand | Medium | Fixed |
 | D1 | `SECURITY.md` calls two finished protections "not built yet" | It's the page a security team reads | Medium | |
 | D2 | The README shows no picture of the product | It's what people decide on | Low | |
 | D3 | 99 decision records have no index | They can't be found | Low | |
@@ -76,13 +76,14 @@ an error. They now offer a button.
 
 The one test that needs Chromium says so, the others run on any, and CI runs them on Firefox and WebKit too.
 
-### F1. Writing from the CLI
+### F1. Writing from the CLI (fixed)
 
 The API lets a service account with the member role write secrets, but `vaultly` only reads. So a job that
 rotates a key has to call the API itself, and put the new value together with the fields it doesn't change.
 
-**Fix:** `vaultly set VAULT/SECRET FIELD`, which reads the value from standard input so that it isn't in the
-shell's history, and makes the secret when told to with `--create TYPE`.
+`vaultly set VAULT/SECRET FIELD` now changes one, and makes the secret when told to with `--create TYPE`. It reads
+the value from standard input, so it isn't in the shell's history. The API got a way to change one field without
+reading the others (`setFields`), so two changes at once can't undo each other.
 
 ### D1–D4, M1. Upkeep
 

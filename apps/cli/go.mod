@@ -2,7 +2,10 @@ module github.com/shravan-7/vaultly/apps/cli
 
 go 1.26.12
 
-require github.com/zalando/go-keyring v0.2.9
+require (
+	github.com/zalando/go-keyring v0.2.9
+	golang.org/x/term v0.49.0
+)
 
 require (
 	github.com/danieljoos/wincred v1.2.3 // indirect

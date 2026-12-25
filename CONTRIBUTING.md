@@ -248,7 +248,7 @@ bug fix with a test that fails without it.
 - E2E specs (`apps/web/e2e/`, Playwright) for flows that need the real API,
   such as session recovery. `make test-e2e` boots its own API (:18080) on a
   throwaway `<db>_e2e` database and a production web build (:13000), so your
-  dev servers on :8080/:3000 keep running. First run: `npx playwright install chromium`.
+  dev servers on :8080/:3000 keep running. First run: `npx playwright install chromium`. `E2E_BROWSER=firefox` (or `webkit`) runs them in another; CI runs all three.
   One pass misses a spec that fails now and then: after a change to sign-in,
   live updates or navigation, repeat the specs it touches, with
   `npx playwright test <spec> --repeat-each=20` in `apps/web`.

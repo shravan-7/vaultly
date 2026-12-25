@@ -46,12 +46,14 @@ type UpdateSecretRequest struct {
 	RotateEveryDays OptionalInt       `json:"rotateEveryDays"`
 	Fields          map[string]string `json:"fields"`
 	CustomFields    *[]CustomField    `json:"customFields"`
+	// SetFields changes only the fields it names, custom ones included.
+	SetFields map[string]string `json:"setFields"`
 }
 
 // Empty reports whether the patch changes nothing.
 func (r *UpdateSecretRequest) Empty() bool {
 	return r.Label == nil && r.Description == nil && r.Tags == nil && r.EnvironmentTag == nil &&
-		!r.ExpiresAt.Set && !r.RotateEveryDays.Set && r.Fields == nil && r.CustomFields == nil
+		!r.ExpiresAt.Set && !r.RotateEveryDays.Set && r.Fields == nil && r.CustomFields == nil && len(r.SetFields) == 0
 }
 
 // OptionalTime tells an absent JSON field (Set false) from an explicit null

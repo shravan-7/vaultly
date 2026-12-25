@@ -79,6 +79,9 @@ test("expiry, filters and tag autocomplete", async ({ page, request }) => {
   await expect(page.getByText("No secrets match these filters.")).toBeVisible();
   await bar.getByRole("button", { name: "Clear all" }).click();
   await expect(rows).toHaveCount(3);
+  // The filters are in the address too, and it changes after the list does:
+  // leaving before that is two navigations at once, an error in WebKit.
+  await expect(page).toHaveURL(new RegExp(`/vaults/${vaultId}$`));
 
   // The expired secret's page carries the banner and stays readable.
   await page.goto(`/vaults/${vaultId}/secrets/${expiringId}`);
