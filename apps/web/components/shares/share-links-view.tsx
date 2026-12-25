@@ -38,7 +38,7 @@ export function ShareLinksView() {
   const enabled = useShareLinksEnabled();
   const tab = TABS.find((t) => t.value === status) ?? TABS[0];
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <WorkspaceGate>
         {(workspace) =>
           !can(workspace.role, "share_secrets") ? (

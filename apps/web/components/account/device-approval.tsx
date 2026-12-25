@@ -37,7 +37,7 @@ export function DeviceApproval() {
   const [code, setCode] = useState<string | null>(null);
 
   return (
-    <div className="mx-auto max-w-xl">
+    <div className="max-w-xl">
       <PageHeader
         title="Sign in the CLI"
         description="Approve the sign-in your terminal started with vaultly login. It gets an ordinary session, listed and signed out from Settings → Security."

@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, FileUp } from "lucide-react";
+import { FileUp } from "lucide-react";
 import {
   PageHeader,
   buttonStyles,
@@ -225,14 +225,7 @@ function ImportForm({ vault }: { vault: Vault }) {
   const count = plan?.planned.length ?? 0;
 
   return (
-    <div className="mx-auto max-w-3xl">
-      <Link
-        href={`/vaults/${vault.id}`}
-        className="text-muted-foreground hover:text-foreground mb-6 inline-flex items-center gap-1.5 text-sm transition-colors"
-      >
-        <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
-        {vault.name}
-      </Link>
+    <div className="max-w-3xl">
       <PageHeader
         title="Import secrets"
         description={`Bring secrets into ${vault.name} from a file. Nothing is saved until you confirm, and the file itself is never stored.`}

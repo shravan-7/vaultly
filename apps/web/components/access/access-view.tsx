@@ -60,7 +60,7 @@ const serializeView = (view: View) => new URLSearchParams(view === "person" ? {}
  */
 export function AccessView() {
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <WorkspaceGate>{(workspace) => <AccessTabs workspace={workspace} />}</WorkspaceGate>
     </div>
   );

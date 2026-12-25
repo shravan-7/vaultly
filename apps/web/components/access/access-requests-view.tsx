@@ -33,7 +33,7 @@ import { ApproveDialog, RejectDialog, requesterName } from "./decide-dialogs";
  */
 export function AccessRequestsView() {
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <WorkspaceGate>
         {(workspace) => (
           <>

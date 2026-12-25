@@ -41,7 +41,7 @@ export function WorkspacesView() {
   );
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <PageHeader
         title="Workspaces"
         description="Each workspace keeps its own vaults and secrets. You work in one at a time."

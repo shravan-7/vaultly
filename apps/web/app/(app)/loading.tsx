@@ -7,7 +7,7 @@
  */
 export default function AppLoading() {
   return (
-    <div className="mx-auto max-w-3xl" role="status" aria-label="Loading">
+    <div className="max-w-3xl" role="status" aria-label="Loading">
       {/* Header: title, then the description line */}
       <div className="bg-muted h-7 w-44 animate-pulse rounded-sm" />
       <div className="bg-muted mt-3.5 h-4 w-full max-w-[52ch] animate-pulse rounded-sm [animation-delay:100ms]" />

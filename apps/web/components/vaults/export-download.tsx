@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { ArrowLeft, Download } from "lucide-react";
+import { Download } from "lucide-react";
 import { LoadError, PageHeader, buttonStyles, toast } from "@/components/app";
 import { getErrorMessage } from "@/lib/api-errors";
 import { downloadExport, useVaultExports } from "@/lib/exports/hooks";
@@ -54,14 +53,7 @@ export function ExportDownload({
   };
 
   return (
-    <div className="mx-auto max-w-2xl">
-      <Link
-        href={`/vaults/${vaultId}`}
-        className="text-muted-foreground hover:text-foreground mb-5 inline-flex items-center gap-1.5 text-sm transition-colors lg:hidden"
-      >
-        <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
-        Back to the vault
-      </Link>
+    <div className="max-w-2xl">
       <PageHeader title="Vault export" />
       <div className="mt-6 text-base">
         {notMember ? (

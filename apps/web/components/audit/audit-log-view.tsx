@@ -47,7 +47,7 @@ import { knownSecretsHref } from "./known-secrets-view";
  */
 export function AuditLogView() {
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <WorkspaceGate>
         {(workspace) =>
           can(workspace.role, "view_audit") ? (

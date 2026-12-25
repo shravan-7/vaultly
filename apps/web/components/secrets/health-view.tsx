@@ -32,7 +32,7 @@ const PAGE = 50;
  */
 export function HealthView() {
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <PageHeader
         title="Health"
         description="Secrets worth changing, from every vault you can open. Change the value where it's used, then here."

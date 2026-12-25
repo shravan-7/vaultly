@@ -22,6 +22,7 @@ import { useSession } from "@/lib/auth";
 import { useCan } from "@/lib/workspace/permissions";
 import { NAV_ENTRIES, showNavEntry } from "./nav-entries";
 import { SETTINGS_SECTIONS } from "./settings-nav";
+import { sidebarButton } from "./styles";
 import { toast } from "./toast";
 import { confirmLeave } from "@/lib/leave-guard";
 import { toggleTheme } from "@/lib/theme-choice";
@@ -34,7 +35,7 @@ import { toggleTheme } from "@/lib/theme-choice";
  * theme flip, the session actions — and, once a query settles, the
  * vaults and secrets that match it by name. Filtering, arrow keys, and Enter
  * behave the way every palette since Quicksilver has trained people to
- * expect. Opens from the keyboard anywhere, or from the Search row in
+ * expect. Opens from the keyboard anywhere, or from the search button in
  * the sidebar; scopes (vault:, secret:) arrive when there is data to name.
  *
  * The query lives in PaletteBody, which mounts fresh with every
@@ -52,49 +53,26 @@ export function openCommandPalette() {
   window.dispatchEvent(new CustomEvent(OPEN_EVENT));
 }
 
-/**
- * The Search control that opens the palette. Two seats:
- * - "row" (default): the full-width bordered row in the sidebar (and
- * the mobile drawer) — prompt text and the kbd chip
- * - "icon": the square icon-only seat in the collapsed rail
- */
-export function CommandPaletteTrigger({ variant = "row" }: { variant?: "row" | "icon" }) {
-  // Platform-modifier shown on the kbd chip; suppressed hydration so a
-  // non-Mac client can relabel without a mismatch warning.
-  const modKey = useMemo(
-    () =>
-      typeof navigator === "undefined" || /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl",
-    [],
-  );
-
-  const bar = variant === "icon";
-
+/** The search button in the sidebar and on a small screen. */
+export function SearchButton() {
   return (
     <button
       type="button"
       onClick={openCommandPalette}
-      aria-label={bar ? "Search" : undefined}
-      aria-keyshortcuts="Meta+K"
-      className={`text-faint border-border hover:bg-muted hover:text-foreground flex h-9 items-center gap-2.5 rounded-lg border transition-colors ${
-        bar ? "size-10 shrink-0 justify-center" : "min-h-9 w-full px-3"
-      }`}
+      aria-label="Search"
+      aria-keyshortcuts="Meta+K Control+K"
+      title={`Search (${modKey()} K)`}
+      suppressHydrationWarning
+      className={sidebarButton}
     >
-      <Search size={16} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
-      {bar ? null : (
-        <>
-          <span className="flex-1 text-left text-sm">Search</span>
-          <kbd
-            aria-hidden="true"
-            suppressHydrationWarning
-            className="border-border text-muted-foreground rounded-md border px-1.5 py-0.5 text-xs tabular-nums"
-          >
-            {modKey}K
-          </kbd>
-        </>
-      )}
+      <Search size={18} strokeWidth={1.75} aria-hidden="true" />
     </button>
   );
 }
+
+/** The key that opens the palette with K, on this computer. */
+export const modKey = () =>
+  typeof navigator === "undefined" || /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
 
 interface CommandItem {
   id: string;

@@ -45,7 +45,7 @@ export function SidebarNav({
   );
 
   return (
-    <nav className="flex flex-1 flex-col gap-4" aria-label="Main">
+    <nav className="flex flex-1 flex-col gap-3.5" aria-label="Main">
       <div className="flex flex-col gap-0.5">
         {[HOME, ALL_SECRETS].map(entry)}
         {collapsed && entry(VAULTS)}
@@ -68,7 +68,7 @@ export function SidebarNav({
         })}
       </div>
       {!collapsed && current && <SidebarVaults onNavigate={onNavigate} />}
-      <div className="mt-auto flex flex-col gap-0.5">{MANAGE.filter(shown).map(entry)}</div>
+      <div className="mt-auto flex flex-col gap-0.5 pt-3">{MANAGE.filter(shown).map(entry)}</div>
     </nav>
   );
 }

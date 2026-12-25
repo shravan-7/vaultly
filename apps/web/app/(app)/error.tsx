@@ -23,7 +23,7 @@ export default function AppError({
   }, [error]);
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="max-w-3xl">
       <PageHeader
         title="This page failed to load"
         description="Something went wrong. You're still signed in, and nothing you stored was changed."

@@ -8,6 +8,10 @@
 const buttonBase =
   "inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-lg px-4 text-base font-semibold transition-colors disabled:pointer-events-none disabled:opacity-50";
 
+/** An icon button in the sidebar and the bar on a small screen. */
+export const sidebarButton =
+  "text-muted-foreground hover:bg-muted hover:text-foreground relative flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors lg:size-10";
+
 export const buttonStyles = {
   /** The page's one primary action. */
   primary: `${buttonBase} bg-primary text-primary-foreground hover:bg-primary-hover`,

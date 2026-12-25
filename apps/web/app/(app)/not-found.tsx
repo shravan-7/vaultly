@@ -11,7 +11,7 @@ import { PageHeader } from "@/components/app";
  */
 export default function AppNotFound() {
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="max-w-3xl">
       <PageHeader
         title="Not found"
         description="Nothing is registered at this address. It may have been revoked, expired, or never existed."

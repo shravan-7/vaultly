@@ -82,18 +82,18 @@ export function WorkspaceSwitcher({ compact = false }: { compact?: boolean }) {
       <Menu.Trigger
         aria-label={compact ? current.name : undefined}
         className={`hover:bg-muted flex h-11 min-w-0 items-center gap-2.5 rounded-lg text-left transition-colors ${
-          compact ? "w-11 justify-center" : "flex-1 px-2"
+          compact ? "w-11 justify-center" : "flex-1 px-1.5"
         }`}
       >
         <span
           aria-hidden="true"
-          className="bg-primary text-primary-foreground flex size-[26px] shrink-0 items-center justify-center rounded-[7px] text-xs font-semibold uppercase"
+          className="bg-primary text-primary-foreground flex size-8 shrink-0 items-center justify-center rounded-sm text-base font-semibold uppercase"
         >
           {[...current.name.trim()][0]}
         </span>
         {!compact && (
           <>
-            <span className="text-foreground min-w-0 truncate text-base leading-tight font-semibold">
+            <span className="text-foreground min-w-0 truncate text-lg leading-tight font-semibold">
               {current.name}
             </span>
             <ChevronsUpDown

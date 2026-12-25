@@ -4,7 +4,6 @@ import Link from "next/link";
 import { Search } from "lucide-react";
 import { LoadError } from "@/components/app";
 import { openCommandPalette } from "@/components/app/command-palette";
-import { PageActions } from "@/components/app/page-actions";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { useSession } from "@/lib/auth";
 import { useDashboardSummary } from "@/lib/dashboard/hooks";
@@ -35,7 +34,7 @@ import { YourAccount } from "./your-account";
  */
 export function DashboardView() {
   return (
-    <div className="mx-auto max-w-[1360px]">
+    <div>
       <WorkspaceGate>{(workspace) => <Overview workspace={workspace} />}</WorkspaceGate>
     </div>
   );
@@ -57,9 +56,9 @@ function Overview({ workspace }: { workspace: Workspace }) {
           {counts && <Counts counts={counts} />}
         </div>
         {can(workspace.role, "edit_secrets") && (
-          <PageActions>
+          <div className="flex flex-wrap gap-2">
             <QuickActions />
-          </PageActions>
+          </div>
         )}
       </div>
       {summary.isLoadingError && (

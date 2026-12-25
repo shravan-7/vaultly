@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Controller,
@@ -11,7 +10,7 @@ import {
   type Control,
   type UseFormRegisterReturn,
 } from "react-hook-form";
-import { ArrowLeft, Eye, EyeOff, Plus, WandSparkles, X } from "lucide-react";
+import { Eye, EyeOff, Plus, WandSparkles, X } from "lucide-react";
 import {
   ConfirmDialog,
   PageHeader,
@@ -91,14 +90,7 @@ export function SecretForm({
   const guard = useLeaveGuard(dirty);
 
   return (
-    <div className="mx-auto max-w-3xl">
-      <Link
-        href={backHref}
-        className="text-muted-foreground hover:text-foreground mb-5 inline-flex items-center gap-1.5 text-sm transition-colors lg:hidden"
-      >
-        <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
-        {secret ? secret.label : vault.name}
-      </Link>
+    <div className="max-w-3xl">
       {type ? (
         <SecretFields
           vault={vault}

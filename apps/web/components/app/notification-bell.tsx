@@ -13,6 +13,7 @@ import { storePendingInviteId } from "@/lib/workspace/pending-invite";
 import { useWorkspaceStore } from "@/lib/workspace/store";
 import type { AppNotification } from "@/services/notifications";
 import { LoadError } from "./load-error";
+import { sidebarButton } from "./styles";
 import { Loading } from "@/components/app/loading";
 
 /** The first look, and the most the API returns at once. */
@@ -68,13 +69,13 @@ export function NotificationBell() {
     >
       <Popover.Trigger
         aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
-        className="text-muted-foreground hover:bg-muted hover:text-foreground relative flex size-11 items-center justify-center rounded-lg transition-colors lg:size-8"
+        className={sidebarButton}
       >
-        <Bell size={16} strokeWidth={1.75} aria-hidden="true" />
+        <Bell size={18} strokeWidth={1.75} aria-hidden="true" />
         {unread > 0 && (
           <span
             aria-hidden="true"
-            className="bg-brand-wash border-brand-line text-brand absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full border px-1 text-xs leading-none font-semibold tabular-nums lg:-top-1 lg:-right-1"
+            className="bg-primary text-primary-foreground ring-side absolute top-0.5 right-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-xs leading-none font-semibold tabular-nums ring-2"
           >
             {unread > 99 ? "99+" : unread}
           </span>

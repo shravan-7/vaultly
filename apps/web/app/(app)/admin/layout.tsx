@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <PageHeader
         title="Instance admin"
         description="Everyone with an account on this Vaultly, and how it's running. No workspace's secrets are visible here."

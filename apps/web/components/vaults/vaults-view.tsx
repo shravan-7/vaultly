@@ -53,7 +53,7 @@ export function VaultsView() {
   }, [creating, searchParams, router]);
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <WorkspaceGate>
         {(workspace) => (
           <>

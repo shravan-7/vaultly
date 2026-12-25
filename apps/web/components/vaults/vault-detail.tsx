@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Download, FileUp, Inbox, Pencil, Trash2 } from "lucide-react";
+import { Download, FileUp, Inbox, Pencil, Trash2 } from "lucide-react";
 import { ConfirmDialog, PageHeader, tabBar, tabStyle, toast } from "@/components/app";
 import { MoreMenu, type MoreItem } from "@/components/app/more-menu";
 import { NewSecret } from "@/components/secrets/new-secret";
@@ -32,14 +32,7 @@ import { VaultSwatch } from "./vault-swatch";
  */
 export function VaultDetail({ vaultId }: { vaultId: string }) {
   return (
-    <div className="mx-auto max-w-6xl">
-      <Link
-        href="/vaults"
-        className="text-muted-foreground hover:text-foreground mb-5 inline-flex items-center gap-1.5 text-sm transition-colors lg:hidden"
-      >
-        <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
-        Vaults
-      </Link>
+    <div>
       <VaultLoader vaultId={vaultId}>{(vault) => <VaultBody vault={vault} />}</VaultLoader>
     </div>
   );
@@ -106,8 +99,10 @@ function VaultBody({ vault }: { vault: Vault }) {
         actions={
           <>
             <MoreMenu items={more} />
-            {/* An empty vault offers it in the list's place. */}
-            {allowed("edit_secrets") && secretCount > 0 && <NewSecret vault={vault} />}
+            {/* In the sidebar on a wide screen; an empty vault offers it in the list's place. */}
+            {allowed("edit_secrets") && secretCount > 0 && (
+              <NewSecret vault={vault} className="lg:hidden" />
+            )}
           </>
         }
       />

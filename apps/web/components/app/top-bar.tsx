@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { Menu, Search, X } from "lucide-react";
-import { CommandPaletteTrigger, openCommandPalette } from "./command-palette";
+import { Menu, X } from "lucide-react";
+import { SearchButton } from "./command-palette";
 import { NAV_ENTRIES, areaOf, isCurrentPath } from "./nav-entries";
 import { NotificationBell } from "./notification-bell";
 import { SidebarNav } from "./sidebar-nav";
+import { SidebarNewSecret } from "./sidebar-new-secret";
+import { sidebarButton } from "./styles";
 import { UserMenu } from "./user-menu";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 
@@ -15,12 +17,9 @@ import { WorkspaceSwitcher } from "./workspace-switcher";
  *
  * The menu, where you are, search and the notifications. The menu is a drawer
  * with everything the sidebar has: backdrop dismiss, Escape returns focus to
- * the trigger, every navigation retires it. From lg up the sidebar and the
- * PageBar take its place.
+ * the trigger, every navigation retires it. From lg up the sidebar
+ * takes its place.
  */
-
-const iconButton =
-  "text-muted-foreground hover:bg-muted hover:text-foreground flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors";
 
 export function TopBar() {
   const [open, setOpen] = useState(false);
@@ -69,21 +68,14 @@ export function TopBar() {
           onClick={() => setOpen(!open)}
           aria-expanded={open}
           aria-label={open ? "Close menu" : "Open menu"}
-          className={iconButton}
+          className={sidebarButton}
         >
           {open ? <X size={18} strokeWidth={1.75} /> : <Menu size={18} strokeWidth={1.75} />}
         </button>
-        <span className="text-foreground min-w-0 flex-1 truncate text-base font-semibold">
+        <span className="text-foreground min-w-0 flex-1 truncate text-lg font-semibold">
           {place ?? "Vaultly"}
         </span>
-        <button
-          type="button"
-          onClick={openCommandPalette}
-          aria-label="Search"
-          className={iconButton}
-        >
-          <Search size={18} strokeWidth={1.75} aria-hidden="true" />
-        </button>
+        <SearchButton />
         <NotificationBell />
       </header>
 
@@ -101,14 +93,16 @@ export function TopBar() {
             role="dialog"
             aria-modal="true"
             aria-label="Main menu"
-            className="bg-panel border-border absolute inset-y-0 left-0 flex w-[304px] max-w-[85vw] flex-col gap-3 overflow-y-auto border-r p-3 outline-none"
+            className="bg-side border-border absolute inset-y-0 left-0 flex w-[304px] max-w-[85vw] flex-col gap-3.5 overflow-y-auto border-r p-3.5 outline-none"
           >
             <div className="flex shrink-0">
               <WorkspaceSwitcher />
             </div>
-            <CommandPaletteTrigger />
+            <SidebarNewSecret />
             <SidebarNav onNavigate={close} />
-            <UserMenu />
+            <div className="flex">
+              <UserMenu />
+            </div>
           </div>
         </div>
       )}

@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  ArrowLeft,
   Eye,
   EyeOff,
   FolderInput,
@@ -64,7 +63,7 @@ const RESEAL_AFTER_MS = 60_000;
  */
 export function SecretDetail({ vaultId, secretId }: { vaultId: string; secretId: string }) {
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <VaultLoader vaultId={vaultId}>
         {(vault) => <SecretBody vault={vault} secretId={secretId} />}
       </VaultLoader>
@@ -93,20 +92,9 @@ function SecretBody({ vault, secretId }: { vault: Vault; secretId: string }) {
   // title ("Secret | Vaultly") stands.
   useDocumentTitle(secret?.label);
 
-  const back = (
-    <Link
-      href={`/vaults/${vault.id}`}
-      className="text-muted-foreground hover:text-foreground mb-5 inline-flex items-center gap-1.5 text-sm transition-colors lg:hidden"
-    >
-      <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
-      {vault.name}
-    </Link>
-  );
-
   if (isPending || (missing && (moved.isPending || movedTo))) {
     return (
       <>
-        {back}
         <Loading className="bg-muted h-40 rounded-sm" />
       </>
     );
@@ -114,7 +102,6 @@ function SecretBody({ vault, secretId }: { vault: Vault; secretId: string }) {
   if (missing) {
     return (
       <>
-        {back}
         <EmptyState
           icon={KeyRound}
           title="Secret not found"
@@ -126,14 +113,12 @@ function SecretBody({ vault, secretId }: { vault: Vault; secretId: string }) {
   if (isLoadingError) {
     return (
       <>
-        {back}
         <LoadError what="this secret" onRetry={() => void refetch()} />
       </>
     );
   }
   return (
     <>
-      {back}
       <SecretView key={secret.id} vault={vault} secret={secret} />
     </>
   );

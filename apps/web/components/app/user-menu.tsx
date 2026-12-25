@@ -34,9 +34,9 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
     return (
       <div
         aria-hidden="true"
-        className={`flex items-center gap-3 ${compact ? "size-11 justify-center" : "w-full p-2"}`}
+        className={`flex items-center gap-3 ${compact ? "size-11 justify-center" : "min-w-0 flex-1 p-1.5"}`}
       >
-        <span className="avatar size-8 shrink-0 opacity-60" />
+        <span className="avatar size-9 shrink-0 opacity-60" />
         {!compact && <span className="bg-muted block h-3 w-24 animate-pulse rounded-sm" />}
       </div>
     );
@@ -68,14 +68,16 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
   return (
     <Menu.Root>
       <Menu.Trigger
-        className={`group hover:bg-muted flex items-center rounded-sm text-left transition-colors ${
-          compact ? "size-11 shrink-0 justify-center" : "min-h-11 w-full gap-2.5 px-2 py-1.5"
+        className={`group hover:bg-muted flex items-center rounded-lg text-left transition-colors ${
+          compact
+            ? "size-11 shrink-0 justify-center"
+            : "min-h-12 min-w-0 flex-1 gap-3 px-1.5 py-1.5"
         }`}
       >
-        <span className="avatar size-8 shrink-0 text-xs font-semibold uppercase">{initials}</span>
+        <span className="avatar size-9 shrink-0 text-xs font-semibold uppercase">{initials}</span>
         {!compact && (
           <>
-            <span className="text-foreground min-w-0 flex-1 truncate text-sm font-medium">
+            <span className="text-foreground min-w-0 flex-1 truncate text-base font-semibold">
               {name}
             </span>
             <Ellipsis

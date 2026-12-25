@@ -45,7 +45,7 @@ const serialize = (person: string) => new URLSearchParams(person ? { person } : 
 export function KnownSecretsView() {
   const [person, setPerson] = useUrlState(parse, serialize);
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <WorkspaceGate>
         {(workspace) =>
           can(workspace.role, "view_audit") ? (

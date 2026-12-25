@@ -42,7 +42,7 @@ const serializeTab = (tab: Tab) =>
 export function ExpiringView() {
   const [tab, setTab] = useUrlState(parseTab, serializeTab);
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <PageHeader
         title="Expiring secrets"
         description="From every vault you can open, the next to expire first. Change the value where it's used, then here."
