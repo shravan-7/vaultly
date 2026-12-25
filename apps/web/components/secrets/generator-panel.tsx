@@ -109,7 +109,7 @@ export function GeneratorPanel({
               name={`${id}-kind`}
               checked={kind === k}
               onSelect={() => pick(k === "characters" ? characters : passphrase)}
-              className={`rounded-md px-3 py-1.5 text-[13px] transition-colors ${
+              className={`rounded-md px-3 py-1.5 text-sm transition-colors ${
                 kind === k
                   ? "bg-muted text-foreground"
                   : "text-muted-foreground hover:text-foreground"
@@ -119,7 +119,7 @@ export function GeneratorPanel({
             </RadioOption>
           ))}
         </div>
-        <span className="text-faint font-mono text-[13px] tabular-nums" aria-live="polite">
+        <span className="text-muted-foreground text-sm tabular-nums" aria-live="polite">
           ≈ {entropyBits(options)} bits
         </span>
       </div>
@@ -143,7 +143,7 @@ export function GeneratorPanel({
                 return (
                   <label
                     key={set}
-                    className="text-muted-foreground flex items-center gap-2 text-[13px]"
+                    className="text-muted-foreground flex items-center gap-2 text-sm"
                   >
                     <input
                       type="checkbox"
@@ -158,7 +158,7 @@ export function GeneratorPanel({
                             : [...characters.sets, set],
                         })
                       }
-                      className="accent-foreground size-4"
+                      className="accent-brand size-4"
                     />
                     <span className="font-mono tabular-nums">{SET_LABELS[set]}</span>
                   </label>
@@ -200,17 +200,17 @@ export function GeneratorPanel({
                 ))}
               </select>
             </div>
-            <label className="text-muted-foreground flex items-center gap-2 pb-2.5 text-[13px]">
+            <label className="text-muted-foreground flex items-center gap-2 pb-2.5 text-sm">
               <input
                 type="checkbox"
                 checked={passphrase.capitalize}
                 onChange={() => pick({ ...passphrase, capitalize: !passphrase.capitalize })}
-                className="accent-foreground size-4"
+                className="accent-brand size-4"
               />
               Capitalize words
             </label>
           </div>
-          <p className="text-faint text-[13px]">
+          <p className="text-muted-foreground text-sm">
             Words from the{" "}
             <a
               href="https://www.eff.org/dice"
@@ -227,7 +227,7 @@ export function GeneratorPanel({
 
       <div className="flex justify-end gap-2">
         <button type="button" className={buttonStyles.ghost} onClick={() => void make(options)}>
-          <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
+          <RefreshCw size={17} strokeWidth={1.75} aria-hidden="true" />
           Another
         </button>
         <button type="button" className={buttonStyles.outline} onClick={onClose}>
@@ -266,12 +266,9 @@ function Slider({
           max={max}
           value={value}
           onChange={(event) => onChange(Number(event.target.value))}
-          className="accent-foreground flex-1"
+          className="accent-brand flex-1"
         />
-        <span
-          className="text-foreground w-8 text-right font-mono text-[13px] tabular-nums"
-          aria-hidden="true"
-        >
+        <span className="text-foreground w-8 text-right text-sm tabular-nums" aria-hidden="true">
           {value}
         </span>
       </div>

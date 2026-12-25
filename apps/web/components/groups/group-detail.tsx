@@ -78,21 +78,19 @@ function GroupPage({ group }: { group: GroupDetail }) {
   }));
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-14">
       <div>
         <Link
           href="/settings/groups"
-          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-[13px]"
+          className="text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center gap-2 text-base"
         >
-          <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
+          <ArrowLeft size={17} strokeWidth={1.75} aria-hidden="true" />
           Groups
         </Link>
         <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="text-foreground truncate text-[19px] font-semibold tracking-[-0.01em]">
-              {group.name}
-            </h2>
-            <p className="text-faint mt-1 font-mono text-[13px] tabular-nums">
+            <h2 className="truncate text-2xl">{group.name}</h2>
+            <p className="text-muted-foreground mt-1 text-sm tabular-nums">
               Created {formatDate(group.createdAt)}
             </p>
           </div>
@@ -208,15 +206,13 @@ function ItemsSection({
   };
 
   return (
-    <section aria-labelledby={`${id}-title`} className="border-border bg-card rounded-xl border">
-      <header className="border-border flex items-baseline justify-between gap-2 border-b px-5 py-4">
-        <h3 id={`${id}-title`} className="text-foreground text-[15px] font-semibold">
-          {title}
-        </h3>
-        <span className="text-faint font-mono text-[13px] tabular-nums">{items.length}</span>
+    <section aria-labelledby={`${id}-title`}>
+      <header className="border-border flex items-baseline justify-between gap-2 border-b pb-4">
+        <h3 id={`${id}-title`}>{title}</h3>
+        <span className="text-muted-foreground text-sm tabular-nums">{items.length}</span>
       </header>
       <form
-        className="border-border-subtle flex flex-wrap items-end gap-3 border-b px-5 py-4"
+        className="border-border flex flex-wrap items-end gap-3 border-b py-5"
         onSubmit={(event) => {
           event.preventDefault();
           if (chosen) void onAdd();
@@ -253,24 +249,28 @@ function ItemsSection({
         </button>
       </form>
       {items.length === 0 ? (
-        <p className="text-muted-foreground px-5 py-6 text-[13.5px]">{empty}</p>
+        <p className="text-muted-foreground py-6 text-sm">{empty}</p>
       ) : (
-        <ul className="divide-border-subtle divide-y" aria-label={title}>
+        <ul className="divide-border divide-y" aria-label={title}>
           {items.map((item) => (
-            <li key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3">
+            <li key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3.5">
               <span className="min-w-0 flex-1 basis-56">
                 {item.href ? (
                   <Link
                     href={item.href}
-                    className="text-foreground block truncate text-[14px] hover:underline"
+                    className="text-foreground block truncate text-base font-semibold hover:underline"
                   >
                     {item.name}
                   </Link>
                 ) : (
-                  <span className="text-foreground block truncate text-[14px]">{item.name}</span>
+                  <span className="text-foreground block truncate text-base font-semibold">
+                    {item.name}
+                  </span>
                 )}
                 {item.detail && (
-                  <span className="text-faint block truncate text-[13px]">{item.detail}</span>
+                  <span className="text-muted-foreground block truncate text-sm">
+                    {item.detail}
+                  </span>
                 )}
               </span>
               <button

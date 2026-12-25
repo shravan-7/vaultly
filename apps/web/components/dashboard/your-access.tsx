@@ -9,7 +9,15 @@ import { getErrorMessage } from "@/lib/api-errors";
 import { relativeDays } from "@/lib/format";
 import { useAllVaults } from "@/lib/vaults/hooks";
 import type { Vault } from "@/types";
-import { Card, CardLink, CardNote, CardRow, Status, cardList, compact } from "./card";
+import {
+  Section,
+  MoreLink,
+  Note,
+  ListRow,
+  Status,
+  rowList,
+  compact,
+} from "@/components/app/section";
 
 const SHOWN = 6;
 const ENDING_MS = 3 * 86_400_000;
@@ -28,7 +36,7 @@ export function YourAccess() {
   const asked = requests.data ?? [];
 
   return (
-    <Card title="Your access" aside={<CardLink href="/vaults">All vaults</CardLink>}>
+    <Section title="Your access" aside={<MoreLink href="/vaults">All vaults</MoreLink>}>
       {vaults.isLoadingError || requests.isLoadingError ? (
         <LoadError
           what="your access"
@@ -40,15 +48,15 @@ export function YourAccess() {
       ) : vaults.isPending || requests.isPending ? (
         <Loading className="bg-muted h-24 rounded-lg" />
       ) : mine.length + asked.length === 0 ? (
-        <CardNote>You can&rsquo;t open a vault yet. Open one from the list to ask for it.</CardNote>
+        <Note>You can&rsquo;t open a vault yet. Open one from the list to ask for it.</Note>
       ) : (
-        <ul className={cardList}>
+        <ul className={rowList}>
           {asked.slice(0, SHOWN).map((r) => (
-            <CardRow
+            <ListRow
               key={r.id}
               title={r.vaultName}
               detail={`Asked ${relativeDays(r.createdAt)}`}
-              status={<Status tone="lav">waiting</Status>}
+              status={<Status tone="warning">waiting</Status>}
               actions={
                 <button
                   type="button"
@@ -72,7 +80,7 @@ export function YourAccess() {
             const ends = v.accessExpiresAt;
             const soon = ends !== undefined && new Date(ends).getTime() - now < ENDING_MS;
             return (
-              <CardRow
+              <ListRow
                 key={v.id}
                 title={<Link href={`/vaults/${v.id}`}>{v.name}</Link>}
                 detail={`${v.secretCount ?? 0} ${v.secretCount === 1 ? "secret" : "secrets"}`}
@@ -86,6 +94,6 @@ export function YourAccess() {
           })}
         </ul>
       )}
-    </Card>
+    </Section>
   );
 }

@@ -148,7 +148,7 @@ export function InviteDialog({
     >
       <form onSubmit={handleSubmit(onInvite)} noValidate className="space-y-5">
         {!verified && (
-          <p role="status" className="text-muted-foreground text-[13px]">
+          <p role="status" className="text-muted-foreground text-sm">
             Verify your email address to invite people.
           </p>
         )}
@@ -177,7 +177,7 @@ export function InviteDialog({
               {errors.emails.message}
             </p>
           ) : (
-            <p id="invite-emails-hint" className="text-muted-foreground mt-1.5 text-[13px]">
+            <p id="invite-emails-hint" className="text-muted-foreground mt-1.5 text-sm">
               One, or several with a comma or a new line between them.
             </p>
           )}
@@ -200,7 +200,7 @@ export function InviteDialog({
               </option>
             ))}
           </select>
-          <p id="invite-role-hint" className="text-muted-foreground mt-1.5 text-[13px]">
+          <p id="invite-role-hint" className="text-muted-foreground mt-1.5 text-sm">
             {ROLE_HINT[role]}
           </p>
         </div>
@@ -211,13 +211,13 @@ export function InviteDialog({
               {vaults.map((v) => (
                 <label
                   key={v.id}
-                  className="text-foreground flex min-w-0 items-center gap-2.5 py-1.5 text-[13.5px]"
+                  className="text-foreground flex min-w-0 items-center gap-2.5 py-1.5 text-sm"
                 >
                   <input
                     type="checkbox"
                     value={v.id}
                     {...register("vaultIds")}
-                    className="accent-foreground size-4 shrink-0"
+                    className="accent-brand size-4 shrink-0"
                   />
                   <span className="truncate">{v.name}</span>
                 </label>
@@ -229,7 +229,7 @@ export function InviteDialog({
               </p>
             )}
             {chosen.length > 0 && (
-              <label className="text-muted-foreground mt-3 flex items-center gap-3 text-[13px]">
+              <label className="text-muted-foreground mt-3 flex items-center gap-3 text-sm">
                 Access lasts
                 <select {...register("accessDays")} className={`${fieldStyles} w-auto! py-1.5!`}>
                   {ACCESS_DAYS.map((d) => (
@@ -256,7 +256,7 @@ export function InviteDialog({
             className={buttonStyles.primary}
             disabled={!verified || isSubmitting}
           >
-            <MailPlus size={15} strokeWidth={1.75} aria-hidden="true" />
+            <MailPlus size={17} strokeWidth={1.75} aria-hidden="true" />
             {isSubmitting ? "Sending…" : "Send invite"}
           </button>
         </div>
@@ -290,24 +290,22 @@ export function OpenInvites({ workspace }: { workspace: Workspace }) {
 
   if (invites.length === 0) return null;
   return (
-    <section aria-labelledby="open-invites" className="border-border bg-card rounded-xl border">
-      <header className="border-border flex items-baseline justify-between gap-2 border-b px-5 py-4">
-        <h2 id="open-invites" className="text-foreground text-[15px] font-semibold">
-          Open invites
-        </h2>
-        <span className="text-faint text-[13px] tabular-nums">{invites.length}</span>
+    <section aria-labelledby="open-invites">
+      <header className="border-border flex items-baseline justify-between gap-2 border-b pb-4">
+        <h2 id="open-invites">Open invites</h2>
+        <span className="text-muted-foreground text-sm tabular-nums">{invites.length}</span>
       </header>
-      <ul aria-label="Open invites" className="divide-border-subtle divide-y">
+      <ul aria-label="Open invites" className="divide-border divide-y">
         {invites.map((inv) => (
-          <li key={inv.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+          <li key={inv.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5">
             <div className="min-w-0 flex-1">
-              <p className="text-foreground truncate text-[14px] font-medium">{inv.email}</p>
-              <p className="text-muted-foreground text-[13px]">
+              <p className="text-foreground truncate text-base font-semibold">{inv.email}</p>
+              <p className="text-muted-foreground text-sm">
                 {inv.role} · by {inv.inviterName} ·{" "}
                 {inv.expired ? "expired" : `expires ${formatDateTime(inv.expiresAt)}`}
               </p>
               {inv.vaults.length > 0 && (
-                <p className="text-muted-foreground text-[13px]">
+                <p className="text-muted-foreground text-sm">
                   Opens {inv.vaults.map((v) => v.name).join(", ")}
                   {inv.accessDays && ` for ${inv.accessDays} days`}
                 </p>

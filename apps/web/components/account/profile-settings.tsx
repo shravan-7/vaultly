@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BadgeCheck, MailWarning } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "@/lib/zod";
@@ -9,6 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   LoadError,
   buttonStyles,
+  Mark,
   fieldErrorStyles,
   fieldStyles,
   labelStyles,
@@ -56,15 +56,10 @@ export function ProfileSettings() {
   if (isLoadingError) return <LoadError what="your profile" onRetry={() => void refetch()} />;
 
   return (
-    <div className="space-y-8">
-      <section
-        aria-labelledby="profile-identity"
-        className="border-border bg-card rounded-xl border"
-      >
-        <header className="border-border border-b px-5 py-4">
-          <h2 id="profile-identity" className="text-foreground text-[15px] font-semibold">
-            Identity
-          </h2>
+    <div className="space-y-14">
+      <section aria-labelledby="profile-identity">
+        <header className="border-border border-b pb-4">
+          <h2 id="profile-identity">Identity</h2>
         </header>
         <NameForm me={me} />
         <EmailSection me={me} />
@@ -102,7 +97,7 @@ function NameForm({ me }: { me: User }) {
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate className="p-5">
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className="py-6">
       <label htmlFor="profile-name" className={labelStyles}>
         Name
       </label>
@@ -135,20 +130,14 @@ function EmailSection({ me }: { me: User }) {
   const [sentTo, setSentTo] = useState<string | null>(null);
 
   return (
-    <div className="border-border border-t p-5">
+    <div className="border-border border-t pt-6">
       <span className={labelStyles}>Email</span>
       <div className="mt-1.5 flex flex-wrap items-center gap-2">
-        <span className="text-foreground font-mono text-[13px] tabular-nums">{me.email}</span>
+        <span className="text-foreground text-base">{me.email}</span>
         {me.emailVerified ? (
-          <span className="border-sage-line bg-sage-wash text-sage inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 text-[12px] font-semibold">
-            <BadgeCheck size={12} strokeWidth={2} aria-hidden="true" />
-            Verified
-          </span>
+          <Mark tone="brand">Verified</Mark>
         ) : (
-          <span className="border-border text-muted-foreground inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 text-[12px] font-semibold">
-            <MailWarning size={12} strokeWidth={2} aria-hidden="true" />
-            Not verified
-          </span>
+          <Mark tone="warning">Not verified</Mark>
         )}
         {!changing && (
           <button
@@ -166,7 +155,7 @@ function EmailSection({ me }: { me: User }) {
 
       {!me.emailVerified && !changing && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
-          <p className="text-muted-foreground max-w-[52ch] text-[14px] leading-relaxed">
+          <p className="text-muted-foreground max-w-[52ch] text-base leading-relaxed">
             Open the link we emailed you to verify this address. You need a verified email to join
             or invite a team.
           </p>
@@ -175,9 +164,9 @@ function EmailSection({ me }: { me: User }) {
       )}
 
       {sentTo && (
-        <p role="status" className="text-muted-foreground mt-4 text-[14px] leading-relaxed">
-          We sent a link to <span className="text-foreground font-mono">{sentTo}</span>. Your email
-          changes once you open it; until then, keep using this one.
+        <p role="status" className="text-muted-foreground mt-4 text-base leading-relaxed">
+          We sent a link to <span className="text-foreground">{sentTo}</span>. Your email changes
+          once you open it; until then, keep using this one.
         </p>
       )}
 
@@ -254,7 +243,7 @@ function ChangeEmailForm({
           {errors.email.message}
         </p>
       ) : (
-        <p id="new-email-hint" className="text-faint mt-2 text-[13px]">
+        <p id="new-email-hint" className="text-muted-foreground mt-2 text-sm">
           We email a link to the new address. Your old address is told once it changes.
         </p>
       )}

@@ -3,16 +3,17 @@
 import Link from "next/link";
 import { Tooltip } from "@base-ui/react/tooltip";
 
-/** The chosen row, in the sidebar's lists: the page's own white, on the panel. */
+/** The chosen row, in the sidebar's lists and in Settings. */
 export const rowTone = (current: boolean) =>
-  current
-    ? "bg-card dark:bg-muted text-foreground"
-    : "text-muted-foreground hover:bg-muted hover:text-foreground";
+  current ? "bg-brand-wash text-brand" : "text-foreground hover:bg-muted";
+
+/** The icon in such a row. */
+export const rowIcon = (current: boolean) => (current ? "text-brand" : "text-muted-foreground");
 
 /** A count beside a destination: something there waits. */
 export function NavCount({ count, what }: { count: number; what: string }) {
   return (
-    <span className="bg-warning-wash text-warning ml-auto rounded-full px-1.5 font-mono text-[12px] leading-[18px] tabular-nums">
+    <span className="bg-warning-wash text-warning ml-auto rounded-md px-1.5 text-xs leading-5 font-semibold tabular-nums">
       {count}
       <span className="sr-only"> {what}</span>
     </span>
@@ -46,13 +47,9 @@ export function NavRow({
   const name = count > 0 ? `${label}, ${count} ${what}` : label;
   const icon = (
     <span aria-hidden="true" className="relative shrink-0">
-      <Icon
-        size={16}
-        strokeWidth={1.75}
-        className={current ? "text-sage" : "text-faint group-hover:text-muted-foreground"}
-      />
+      <Icon size={19} strokeWidth={1.75} className={rowIcon(current)} />
       {collapsed && count > 0 && (
-        <span className="bg-sage-fill absolute -top-1 -right-1.5 size-2 rounded-full" />
+        <span className="bg-primary absolute -top-1 -right-1.5 size-2 rounded-full" />
       )}
     </span>
   );
@@ -60,8 +57,8 @@ export function NavRow({
     href,
     ...(onNavigate ? { onClick: onNavigate } : {}),
     "aria-current": current ? ("page" as const) : undefined,
-    className: `group flex h-11 items-center gap-2.5 rounded-lg text-[13.5px] font-medium transition-colors lg:h-[34px] ${
-      collapsed ? "justify-center" : "px-2.5"
+    className: `flex h-11 items-center gap-3 rounded-lg text-base font-semibold transition-colors ${
+      collapsed ? "w-11 justify-center" : "px-3 lg:h-10"
     } ${rowTone(current)}`,
   };
   if (!collapsed) {
@@ -84,7 +81,7 @@ export function NavRow({
       />
       <Tooltip.Portal>
         <Tooltip.Positioner side="right" sideOffset={8} className="z-50">
-          <Tooltip.Popup className="bg-panel border-border text-foreground shadow-card rounded-lg border px-2.5 py-1.5 text-[13px]">
+          <Tooltip.Popup className="bg-panel border-border text-foreground shadow-card rounded-lg border px-2.5 py-1.5 text-sm">
             {name}
           </Tooltip.Popup>
         </Tooltip.Positioner>

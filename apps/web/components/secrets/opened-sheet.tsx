@@ -1,12 +1,13 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { CopyButton } from "@/components/app/copy-button";
 import { isOneTimeAddress } from "@/lib/secrets/one-time";
 import type { SecretTypeSpec } from "@/lib/secrets/types";
 import type { CustomField } from "@/types";
 import { CopyCode, OneTimeCode } from "./one-time-code";
+import { ValuesPanel, valueName, valueRow } from "./values-panel";
 
 export const ONE_TIME_CODE = "One-time code";
 
@@ -17,15 +18,13 @@ export interface OpenedValues {
 }
 
 /**
- * OpenedSheet - decrypted values under the pastel dawn
+ * OpenedSheet - the decrypted values
  *
  * The one authored motion moment in the product (DESIGN.md): the values
- * fade in while a translucent sage wash sweeps across them once. While
- * open, a thin sage line drains toward the re-seal — the parent owns the
- * timer; this sheet only draws it — and the open itself is already
- * recorded in the audit log, so the sheet says so. `note` is the quiet
- * line under the values. Surfaces without a re-seal timer (version
- * history, public shares) pass no deadline and get no countdown.
+ * fade in while a blue wash crosses them once. With a deadline the first line
+ * counts down to when they hide again; the parent owns that timer, and gives
+ * the button that hides them sooner. Without one (version history, public
+ * shares) there's no first line. `note` is said under the values.
  *
  * Custom fields (Slice 9.2) follow the type's own, under their own names;
  * hidden ones stay masked until shown, one at a time, and copy either way.
@@ -36,16 +35,19 @@ export function OpenedSheet({
   customFields = [],
   note,
   sealDeadline,
-  sealTotalMs,
+  headingId,
+  action,
 }: {
   spec: SecretTypeSpec;
   values: Record<string, string>;
   customFields?: CustomField[] | null | undefined;
-  note: string;
+  note?: string;
   /** Epoch ms when the parent re-seals the values; omit if it doesn't. */
   sealDeadline?: number;
-  /** Full open window, for the countdown line's scale. */
-  sealTotalMs?: number;
+  /** Names the first line, for the section it heads. */
+  headingId?: string;
+  /** The button beside it. */
+  action?: ReactNode;
 }) {
   const remaining = useCountdown(sealDeadline);
   // One polite word when the window is nearly spent — not a chatter of
@@ -56,66 +58,63 @@ export function OpenedSheet({
   const sealWarning =
     sealDeadline != null && remaining > 0 && remaining <= 10 ? "Values hide in ten seconds" : "";
 
-  return (
-    <div className="reveal-dawn">
-      <dl className="border-border dawn-sweep bg-card divide-border-subtle relative divide-y overflow-hidden rounded-xl border">
-        {spec.fields.map((field) => {
-          const value = values[field.name] ?? "";
-          return (
-            <Fragment key={field.name}>
-              {field.oneTime && value && <CodeRow label={ONE_TIME_CODE} value={value} />}
-              <OpenedValue
-                label={field.label}
-                value={value}
-                multiline={!!field.multiline}
-                hidden={!!field.oneTime}
-              />
-            </Fragment>
-          );
-        })}
-        {(customFields ?? []).map((field) => (
-          <Fragment key={`custom:${field.name}`}>
-            {isOneTimeAddress(field.value) && (
-              <CodeRow label={`${field.name} code`} value={field.value} />
-            )}
+  const rows = (
+    <dl className="reveal-sweep divide-border relative divide-y">
+      {spec.fields.map((field) => {
+        const value = values[field.name] ?? "";
+        return (
+          <Fragment key={field.name}>
+            {field.oneTime && value && <CodeRow label={ONE_TIME_CODE} value={value} />}
             <OpenedValue
-              label={field.name}
-              value={field.value}
-              multiline={field.value.includes("\n")}
-              hidden={field.hidden}
+              label={field.label}
+              value={value}
+              multiline={!!field.multiline}
+              hidden={!!field.oneTime}
             />
           </Fragment>
-        ))}
-        {/* The countdown line: quiet sage, draining to the re-seal. The
-            timer is queryable (role=timer) but not live; the one-time
-            warning below speaks. */}
-        {sealDeadline != null && (
-          <div className="border-border-subtle flex items-center gap-3 border-t px-4 py-2.5">
-            <span
-              role="timer"
-              aria-live="off"
-              className="text-faint font-mono text-[13px] tabular-nums"
-            >
-              {remaining > 0 ? `hides in ${remaining} s` : "hiding…"}
-            </span>
-            <span
-              aria-hidden="true"
-              className="bg-border h-[3px] flex-1 overflow-hidden rounded-full"
-            >
-              <span
-                className="bg-sage block h-full rounded-full transition-[width] duration-1000 ease-linear"
-                style={{
-                  width: `${
-                    sealTotalMs ? Math.max(0, Math.min(100, (remaining * 1000) / sealTotalMs)) : 100
-                  }%`,
-                }}
-              />
-            </span>
-            <span className="text-lav microcap">Logged in the audit log</span>
-          </div>
-        )}
-      </dl>
-      <p className="text-muted-foreground mt-2 px-1 text-[13px]">{note}</p>
+        );
+      })}
+      {(customFields ?? []).map((field) => (
+        <Fragment key={`custom:${field.name}`}>
+          {isOneTimeAddress(field.value) && (
+            <CodeRow label={`${field.name} code`} value={field.value} />
+          )}
+          <OpenedValue
+            label={field.name}
+            value={field.value}
+            multiline={field.value.includes("\n")}
+            hidden={field.hidden}
+          />
+        </Fragment>
+      ))}
+    </dl>
+  );
+
+  return (
+    <div>
+      {sealDeadline == null ? (
+        <div className="border-brand bg-card reveal overflow-hidden rounded-2xl border-[1.5px]">
+          {rows}
+        </div>
+      ) : (
+        <ValuesPanel
+          open
+          title={
+            <h2 id={headingId} className="text-base tracking-normal">
+              Open. {/* Queryable (role=timer) but not live: the warning below speaks once. */}
+              <span role="timer" aria-live="off" className="tabular-nums">
+                {remaining > 0
+                  ? `Hides in ${remaining} ${remaining === 1 ? "second" : "seconds"}.`
+                  : "Hiding…"}
+              </span>
+            </h2>
+          }
+          action={action}
+        >
+          {rows}
+        </ValuesPanel>
+      )}
+      {note && <p className="text-muted-foreground mt-2.5 text-sm">{note}</p>}
       {sealWarning && (
         <p role="status" className="sr-only">
           {sealWarning}
@@ -128,14 +127,14 @@ export function OpenedSheet({
 /** The code a one-time key gives now, above the key itself. */
 function CodeRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="grid gap-1 px-4 py-3 sm:grid-cols-[160px_minmax(0,1fr)_auto] sm:items-start sm:gap-4">
-      <dt className="microcap break-words sm:pt-1">{label}</dt>
-      <dd className="min-w-0 font-mono text-[13px] tabular-nums">
+    <div className={valueRow}>
+      <dt className={valueName}>{label}</dt>
+      <dd className="min-w-0 font-mono text-base tabular-nums">
         <OneTimeCode value={value} />
       </dd>
-      <span className="justify-self-start">
-        <CopyCode value={value} what={label} className="-my-1" />
-      </span>
+      <dd>
+        <CopyCode value={value} what={label} />
+      </dd>
     </div>
   );
 }
@@ -166,10 +165,10 @@ function OpenedValue({
   const [shown, setShown] = useState(!hidden);
 
   return (
-    <div className="grid gap-1 px-4 py-3 sm:grid-cols-[160px_minmax(0,1fr)_auto] sm:items-start sm:gap-4">
-      <dt className="microcap break-words sm:pt-1">{label}</dt>
+    <div className={valueRow}>
+      <dt className={valueName}>{label}</dt>
       <dd
-        className={`text-foreground min-w-0 font-mono text-[13px] break-all tabular-nums ${multiline ? "whitespace-pre-wrap" : ""}`}
+        className={`text-foreground min-w-0 font-mono text-base break-all ${multiline ? "py-2 text-sm! whitespace-pre-wrap" : ""}`}
       >
         {value === "" ? (
           <span className="text-faint">—</span>
@@ -182,23 +181,23 @@ function OpenedValue({
         )}
       </dd>
       {value !== "" && (
-        <span className="flex items-center gap-1 justify-self-start">
+        <dd className={`flex items-center ${multiline ? "self-start" : ""}`}>
           {hidden && (
             <button
               type="button"
               onClick={() => setShown(!shown)}
               aria-label={shown ? `Hide ${label}` : `Show ${label}`}
-              className="text-muted-foreground hover:text-foreground hover:bg-muted -my-1 flex size-8 items-center justify-center rounded-lg transition-colors"
+              className="text-muted-foreground hover:text-foreground hover:bg-muted flex size-10 items-center justify-center rounded-lg transition-colors"
             >
               {shown ? (
-                <EyeOff size={14} strokeWidth={1.75} />
+                <EyeOff size={17} strokeWidth={1.75} />
               ) : (
-                <Eye size={14} strokeWidth={1.75} />
+                <Eye size={17} strokeWidth={1.75} />
               )}
             </button>
           )}
-          <CopyButton secret value={value} what={label} className="-my-1" />
-        </span>
+          <CopyButton secret value={value} what={label} />
+        </dd>
       )}
     </div>
   );

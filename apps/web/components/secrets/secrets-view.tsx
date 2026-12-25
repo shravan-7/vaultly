@@ -9,14 +9,18 @@ import { SecretList } from "./secret-list";
 /** Every secret you can open in the workspace, whichever vault it's in. */
 export function SecretsView() {
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <WorkspaceGate>
         {(workspace) => (
           <>
             <PageHeader
               title="All secrets"
               description={`Everything you can open in ${workspace.name}, from all its vaults.`}
-              actions={can(workspace.role, "edit_secrets") ? <NewSecret /> : undefined}
+              actions={
+                can(workspace.role, "edit_secrets") ? (
+                  <NewSecret className="lg:hidden" />
+                ) : undefined
+              }
             />
             <div className="mt-8">
               <SecretList key={workspace.id} />

@@ -1,164 +1,145 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-08-25T15:24:17.101Z",
+  "generatedAt": "2026-12-25T12:00:00.000Z",
   "title": "Design System: Vaultly",
   "extensions": {
     "colorMeta": {
-      "ink": {
+      "foreground": {
         "role": "neutral",
-        "displayName": "Envelope Ink",
-        "canonical": "oklch(0.2091 0.0104 268.24)",
+        "displayName": "Text",
+        "canonical": "oklch(0.2003 0.0105 268.16)",
         "tonalRamp": [
-          "oklch(0.1391 0.0104 268.24)",
-          "oklch(0.1641 0.0104 268.24)",
-          "oklch(0.1891 0.0104 268.24)",
-          "oklch(0.2091 0.0104 268.24)",
-          "oklch(0.2291 0.0102 268.24)",
-          "oklch(0.2541 0.0098 268.24)",
-          "oklch(0.2791 0.0095 268.24)",
-          "oklch(0.3091 0.0092 268.24)"
+          "oklch(0.0503 0.0105 268.16)",
+          "oklch(0.1003 0.0105 268.16)",
+          "oklch(0.1503 0.0105 268.16)",
+          "oklch(0.2003 0.0105 268.16)",
+          "oklch(0.2503 0.0105 268.16)",
+          "oklch(0.3003 0.0105 268.16)",
+          "oklch(0.3503 0.0105 268.16)",
+          "oklch(0.4003 0.0105 268.16)"
         ]
       },
-      "ink-2": {
+      "muted-foreground": {
         "role": "neutral",
-        "displayName": "Ink Deep",
-        "canonical": "oklch(0.2435 0.0141 267.03)",
+        "displayName": "Quiet text",
+        "canonical": "oklch(0.4703 0.0208 264.35)",
         "tonalRamp": [
-          "oklch(0.1735 0.0141 267.03)",
-          "oklch(0.1985 0.0141 267.03)",
-          "oklch(0.2235 0.0141 267.03)",
-          "oklch(0.2435 0.0141 267.03)",
-          "oklch(0.2635 0.0138 267.03)",
-          "oklch(0.2885 0.0133 267.03)",
-          "oklch(0.3135 0.0129 267.03)",
-          "oklch(0.3435 0.0124 267.03)"
+          "oklch(0.3203 0.0208 264.35)",
+          "oklch(0.3703 0.0208 264.35)",
+          "oklch(0.4203 0.0208 264.35)",
+          "oklch(0.4703 0.0208 264.35)",
+          "oklch(0.5203 0.0208 264.35)",
+          "oklch(0.5703 0.0208 264.35)",
+          "oklch(0.6203 0.0208 264.35)",
+          "oklch(0.6703 0.0208 264.35)"
         ]
       },
-      "cream": {
+      "border": {
         "role": "neutral",
-        "displayName": "Opened Cream",
-        "canonical": "oklch(0.9685 0.0041 120.89)",
+        "displayName": "Line",
+        "canonical": "oklch(0.9218 0.0071 268.54)",
         "tonalRamp": [
-          "oklch(0.8985 0.0041 120.89)",
-          "oklch(0.9235 0.0041 120.89)",
-          "oklch(0.9485 0.0041 120.89)",
-          "oklch(0.9685 0.0041 120.89)",
-          "oklch(0.9800 0.0040 120.89)",
-          "oklch(0.9800 0.0039 120.89)",
-          "oklch(0.9800 0.0038 120.89)",
-          "oklch(0.9800 0.0036 120.89)"
+          "oklch(0.7718 0.0071 268.54)",
+          "oklch(0.8218 0.0071 268.54)",
+          "oklch(0.8718 0.0071 268.54)",
+          "oklch(0.9218 0.0071 268.54)",
+          "oklch(0.9718 0.0071 268.54)",
+          "oklch(0.9900 0.0071 268.54)",
+          "oklch(0.9900 0.0071 268.54)",
+          "oklch(0.9900 0.0071 268.54)"
         ]
       },
-      "cream-2": {
-        "role": "neutral",
-        "displayName": "Cream Deep",
-        "canonical": "oklch(0.9346 0.0081 113.9)",
-        "tonalRamp": [
-          "oklch(0.8646 0.0081 113.9)",
-          "oklch(0.8896 0.0081 113.9)",
-          "oklch(0.9146 0.0081 113.9)",
-          "oklch(0.9346 0.0081 113.9)",
-          "oklch(0.9546 0.0079 113.9)",
-          "oklch(0.9796 0.0077 113.9)",
-          "oklch(0.9800 0.0074 113.9)",
-          "oklch(0.9800 0.0071 113.9)"
-        ]
-      },
-      "seal-indigo": {
+      "brand": {
         "role": "primary",
-        "displayName": "Seal Indigo",
-        "canonical": "oklch(0.4328 0.1356 265.57)",
+        "displayName": "Blue",
+        "canonical": "oklch(0.4882 0.2172 264.38)",
         "tonalRamp": [
-          "oklch(0.3628 0.1356 265.57)",
-          "oklch(0.3878 0.1356 265.57)",
-          "oklch(0.4128 0.1356 265.57)",
-          "oklch(0.4328 0.1356 265.57)",
-          "oklch(0.4528 0.1323 265.57)",
-          "oklch(0.4778 0.1283 265.57)",
-          "oklch(0.5028 0.1242 265.57)",
-          "oklch(0.5328 0.1193 265.57)"
+          "oklch(0.3382 0.2172 264.38)",
+          "oklch(0.3882 0.2172 264.38)",
+          "oklch(0.4382 0.2172 264.38)",
+          "oklch(0.4882 0.2172 264.38)",
+          "oklch(0.5382 0.2172 264.38)",
+          "oklch(0.5882 0.2172 264.38)",
+          "oklch(0.6382 0.2172 264.38)",
+          "oklch(0.6882 0.2172 264.38)"
         ]
       },
-      "seal-indigo-bright": {
+      "dark-brand": {
         "role": "primary",
-        "displayName": "Seal Indigo Bright",
-        "canonical": "oklch(0.5495 0.1409 265.89)",
+        "displayName": "Blue in the dark",
+        "canonical": "oklch(0.7641 0.1197 266.3)",
         "tonalRamp": [
-          "oklch(0.4795 0.1409 265.89)",
-          "oklch(0.5045 0.1409 265.89)",
-          "oklch(0.5295 0.1409 265.89)",
-          "oklch(0.5495 0.1409 265.89)",
-          "oklch(0.5695 0.1375 265.89)",
-          "oklch(0.5945 0.1333 265.89)",
-          "oklch(0.6195 0.1291 265.89)",
-          "oklch(0.6495 0.1240 265.89)"
+          "oklch(0.6141 0.1197 266.3)",
+          "oklch(0.6641 0.1197 266.3)",
+          "oklch(0.7141 0.1197 266.3)",
+          "oklch(0.7641 0.1197 266.3)",
+          "oklch(0.8141 0.1197 266.3)",
+          "oklch(0.8641 0.1197 266.3)",
+          "oklch(0.9141 0.1197 266.3)",
+          "oklch(0.9641 0.1197 266.3)"
         ]
       },
-      "stamp-red": {
-        "role": "secondary",
-        "displayName": "Stamp Red",
-        "canonical": "oklch(0.5397 0.1829 31.22)",
+      "warning": {
+        "role": "tertiary",
+        "displayName": "Amber",
+        "canonical": "oklch(0.4991 0.1135 63.31)",
         "tonalRamp": [
-          "oklch(0.4697 0.1829 31.22)",
-          "oklch(0.4947 0.1829 31.22)",
-          "oklch(0.5197 0.1829 31.22)",
-          "oklch(0.5397 0.1829 31.22)",
-          "oklch(0.5597 0.1785 31.22)",
-          "oklch(0.5847 0.1730 31.22)",
-          "oklch(0.6097 0.1675 31.22)",
-          "oklch(0.6397 0.1610 31.22)"
+          "oklch(0.3491 0.1135 63.31)",
+          "oklch(0.3991 0.1135 63.31)",
+          "oklch(0.4491 0.1135 63.31)",
+          "oklch(0.4991 0.1135 63.31)",
+          "oklch(0.5491 0.1135 63.31)",
+          "oklch(0.5991 0.1135 63.31)",
+          "oklch(0.6491 0.1135 63.31)",
+          "oklch(0.6991 0.1135 63.31)"
         ]
       },
-      "stamp-red-ink": {
-        "role": "secondary",
-        "displayName": "Stamp Red Ink",
-        "canonical": "oklch(0.6861 0.1666 31.77)",
+      "error": {
+        "role": "tertiary",
+        "displayName": "Red",
+        "canonical": "oklch(0.5013 0.1783 28.7)",
         "tonalRamp": [
-          "oklch(0.6161 0.1666 31.77)",
-          "oklch(0.6411 0.1666 31.77)",
-          "oklch(0.6661 0.1666 31.77)",
-          "oklch(0.6861 0.1666 31.77)",
-          "oklch(0.7061 0.1626 31.77)",
-          "oklch(0.7311 0.1576 31.77)",
-          "oklch(0.7561 0.1526 31.77)",
-          "oklch(0.7861 0.1466 31.77)"
+          "oklch(0.3513 0.1783 28.7)",
+          "oklch(0.4013 0.1783 28.7)",
+          "oklch(0.4513 0.1783 28.7)",
+          "oklch(0.5013 0.1783 28.7)",
+          "oklch(0.5513 0.1783 28.7)",
+          "oklch(0.6013 0.1783 28.7)",
+          "oklch(0.6513 0.1783 28.7)",
+          "oklch(0.7013 0.1783 28.7)"
         ]
       }
     },
     "typographyMeta": {
       "display": {
-        "displayName": "Display",
-        "purpose": "One per page — the offer, ≤13ch, balanced."
+        "displayName": "Page title",
+        "purpose": "One per page, 40px."
       },
       "headline": {
-        "displayName": "Headline",
-        "purpose": "Section headings, ≤20ch."
+        "displayName": "Section",
+        "purpose": "A section's heading, 20px."
       },
       "body": {
-        "displayName": "Body",
-        "purpose": "Prose blocks, ≤52ch measure, cream at 0.7–0.8 alpha."
-      },
-      "label": {
-        "displayName": "Microcap Label",
-        "purpose": "Routing/evidence strips, fine print; mono uppercase 0.22em."
+        "displayName": "Text",
+        "purpose": "Everything that's read, 15px."
       },
       "data": {
-        "displayName": "Data Mono",
-        "purpose": "Ledger rows, spec values, timestamps, plan figures; tabular numerals."
+        "displayName": "Value",
+        "purpose": "Secret values, codes, keys and addresses."
       }
     },
     "shadows": [
       {
-        "name": "raised-paper",
-        "value": "0 24px 60px -24px rgba(0,0,0,0.8)",
-        "purpose": "The only shadow: sheets deliberately lifted off the stock (hero envelope, leak channel, pipeline sheet)."
+        "name": "card",
+        "value": "0 12px 32px -12px rgba(20,22,27,0.18), 0 2px 6px -2px rgba(20,22,27,0.08)",
+        "purpose": "Only what floats: menus, dialogs, messages, the bar over ticked rows."
       }
     ],
     "motion": [
       {
-        "name": "unseal",
-        "value": "clip-path inset wipe, 0.7s cubic-bezier(0.22, 1, 0.36, 1), once on viewport entry",
-        "purpose": "The single authored moment: a sealed sheet revealing as opened. Disabled under prefers-reduced-motion."
+        "name": "reveal",
+        "value": "values fade in while a blue light crosses them once",
+        "purpose": "The only motion: a secret is opened. Off under prefers-reduced-motion."
       }
     ],
     "breakpoints": [
@@ -169,108 +150,16 @@
       {
         "name": "lg",
         "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
       }
     ]
   },
-  "components": [
-    {
-      "name": "Evidence Seal (primary CTA)",
-      "kind": "button",
-      "refersTo": "button-seal",
-      "description": "Round certified-mail seal; the only round object in the system.",
-      "html": "<a class=\"ds-seal\" href=\"#\">Start a vault — free <span class=\"ds-seal-k\">→</span></a>",
-      "css": ".ds-seal { display: inline-flex; align-items: center; justify-content: center; gap: 12px; height: 56px; padding: 0 36px; border-radius: 9999px; border: 1px solid rgba(244,245,242,0.35); background: radial-gradient(circle at 38% 32%, rgba(255,255,255,0.22), transparent 55%), #2c4a9a; color: #f4f5f2; font-size: 15px; font-weight: 600; letter-spacing: 0.01em; text-decoration: none; transition: transform 0.15s ease; } .ds-seal:hover { transform: scale(1.02); } .ds-seal:active { transform: scale(0.99); } .ds-seal:focus-visible { outline: 2px solid #f4f5f2; outline-offset: 2px; } .ds-seal-k { font-family: ui-monospace, monospace; font-size: 12px; opacity: 0.7; }"
-    },
-    {
-      "name": "Outline Button (on ink)",
-      "kind": "button",
-      "refersTo": "button-outline-ink",
-      "description": "Secondary action on the navy field; 2px-cut, cream-alpha border.",
-      "html": "<a class=\"ds-outline\" href=\"#\">Start free</a>",
-      "css": ".ds-outline { display: inline-flex; align-items: center; justify-content: center; height: 48px; padding: 0 24px; border: 1px solid rgba(244,245,242,0.4); border-radius: 2px; color: #f4f5f2; background: transparent; font-size: 14px; font-weight: 600; text-decoration: none; transition: background 0.15s ease; } .ds-outline:hover { background: rgba(244,245,242,0.08); } .ds-outline:focus-visible { outline: 2px solid #f4f5f2; outline-offset: 2px; }"
-    },
-    {
-      "name": "VOID Stamp",
-      "kind": "custom",
-      "refersTo": "stamp",
-      "description": "Irreversible mark; once stamped, part of the record.",
-      "html": "<span class=\"ds-stamp\">void</span>",
-      "css": ".ds-stamp { display: inline-flex; align-items: center; justify-content: center; border: 2px solid #c2331f; border-radius: 2px; color: #ef6c55; font-family: ui-monospace, monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 0.18em; padding: 4px 10px; transform: rotate(-4deg); background: transparent; }"
-    },
-    {
-      "name": "Ledger Row",
-      "kind": "custom",
-      "refersTo": "ledger-row",
-      "description": "Append-only audit entry; mono grid with sealed/unsealed/void states.",
-      "html": "<div class=\"ds-ledger\"><div class=\"ds-lrow\"><span class=\"ds-time\">09:52:31</span><span class=\"ds-actor\">r.singh</span><span class=\"ds-what\"><em>r.singh</em> retrieved prod-db v41</span><span class=\"ds-state ds-open\">◉ unsealed</span></div><div class=\"ds-lrow\"><span class=\"ds-time\">11:20:44</span><span class=\"ds-actor\">m.okafor</span><span class=\"ds-what ds-struck\">a.duarte access to stripe-webhook</span><span class=\"ds-state ds-void\">void</span></div></div>",
-      "css": ".ds-ledger { border: 1px solid rgba(244,245,242,0.16); background: rgba(22,24,29,0.55); font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; } .ds-lrow { display: grid; grid-template-columns: 7ch 9ch 1fr auto; gap: 16px; align-items: baseline; padding: 10px 20px; border-bottom: 1px solid rgba(244,245,242,0.09); font-size: 13px; color: #f4f5f2; } .ds-time { color: rgba(244,245,242,0.5); } .ds-actor { color: rgba(244,245,242,0.75); } .ds-what em { font-style: normal; color: rgba(244,245,242,0.75); } .ds-state { font-size: 11px; } .ds-open { color: #4a6cc3; } .ds-void { color: #ef6c55; border: 2px solid #c2331f; border-radius: 2px; padding: 2px 8px; transform: rotate(-4deg); text-transform: uppercase; letter-spacing: 0.18em; font-size: 9px; } .ds-struck { text-decoration: line-through; text-decoration-color: #c2331f; }"
-    },
-    {
-      "name": "Opened Cream Field",
-      "kind": "card",
-      "refersTo": "field-cream",
-      "description": "The opened sheet: decrypted values and their evidence, lifted off the stock.",
-      "html": "<div class=\"ds-cream\"><div class=\"ds-crow\"><span class=\"ds-ckey\">DATABASE_URL</span><span class=\"ds-cmeta\">opened by r.singh · grant #4108</span></div><div class=\"ds-cval\">postgres://vault:•••••••@db-prod-3.internal:5432/••••</div></div>",
-      "css": ".ds-cream { background: #f4f5f2; color: #16181d; border-radius: 2px; padding: 20px; border: 1px solid rgba(22,24,29,0.18); box-shadow: 0 24px 60px -24px rgba(0,0,0,0.8); font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; } .ds-crow { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; } .ds-ckey { font-size: 14px; } .ds-cmeta { font-size: 12px; color: rgba(22,24,29,0.62); } .ds-cval { margin-top: 8px; font-size: 13px; color: #2c4a9a; }"
-    },
-    {
-      "name": "Tamper Hatch Panel",
-      "kind": "card",
-      "refersTo": "card-certificate",
-      "description": "Sealed-state material: security-tint crosshatch over ink.",
-      "html": "<div class=\"ds-hatch\"><div class=\"ds-hrow\"><span class=\"ds-hk\">Cipher</span><span class=\"ds-hv\">AES-256-GCM</span></div><div class=\"ds-hrow\"><span class=\"ds-hk\">Audit log</span><span class=\"ds-hv\">append-only, immutable</span></div></div>",
-      "css": ".ds-hatch { background-color: #16181d; background-image: repeating-linear-gradient(45deg, rgba(244,245,242,0.09) 0 1px, transparent 1px 8px), repeating-linear-gradient(-45deg, rgba(244,245,242,0.09) 0 1px, transparent 1px 8px); border: 1px solid rgba(244,245,242,0.16); border-radius: 2px; padding: 20px; color: #f4f5f2; } .ds-hrow { display: flex; justify-content: space-between; gap: 24px; padding: 10px 0; border-bottom: 1px solid rgba(244,245,242,0.09); font-family: ui-monospace, monospace; font-size: 13px; } .ds-hk { color: rgba(244,245,242,0.55); text-transform: uppercase; letter-spacing: 0.14em; font-size: 11px; } .ds-hv { text-align: right; }"
-    }
-  ],
+  "components": [],
   "narrative": {
-    "northStar": "The Security Envelope",
-    "overview": "Vaultly's interface is tamper-evident mailing stock. The page ground is ink navy printed with a fine diagonal crosshatch — the security tint inside a courier envelope — and every region is either sealed (hatch over ink) or opened (a flat cream sheet). There is no third, neutral surface: a visitor can classify any region at a glance as sealed or opened, which is the product's entire thesis made visible. Opened content is the product's proof, sealed content is its promise, and the red stamp ink marks only what is irreversible. Density is documentation-grade: mono for everything measured, one grotesk for prose. The system refuses the SaaS defaults in favor of postal artifacts: evidence seals, VOID stamps, torn edges, perforations, registry postmarks.",
-    "keyCharacteristics": [
-      "Two-state surfaces only: sealed hatch (ink ground) or opened cream — never a neutral in between",
-      "Ink navy field carries the page; cream appears only where a secret has been opened",
-      "Red is reserved for irreversible facts (revocations, openings logged, VOID); it never decorates",
-      "Mono carries all data; the grotesk carries only prose",
-      "Sharp 2px corners throughout — envelopes are cut, not molded"
-    ],
-    "rules": [
-      {
-        "name": "The Two-Envelope Rule",
-        "body": "Every surface is sealed (hatch over ink) or opened (cream). A neutral panel on the navy ground, or a hatched panel on cream, is a system violation — the two-state logic is the design.",
-        "section": "colors"
-      },
-      {
-        "name": "The Irreversible Red Rule",
-        "body": "Red marks only what cannot be undone: revocations, VOID, logged openings. Red as decoration, emphasis, or a generic error accent empties the stamp of meaning.",
-        "section": "colors"
-      },
-      {
-        "name": "The Measured Mono Rule",
-        "body": "If a value can be measured, counted, timestamped, or versioned, it is mono with tabular numerals. Prose in mono, or data in the grotesk, are both violations.",
-        "section": "typography"
-      },
-      {
-        "name": "The Flat Stock Rule",
-        "body": "The page itself is flat printed stock. Depth exists only where a sheet is deliberately lifted for inspection; a card floating for emphasis alone is a violation.",
-        "section": "elevation"
-      },
-      {
-        "name": "The Cut Corner Rule",
-        "body": "If it isn't round like a seal, it's 2px. Intermediate radii belong to another product.",
-        "section": "shapes"
-      }
-    ],
-    "dos": [
-      "Do classify every new surface as sealed or opened before styling it — the two-state logic decides the materials.",
-      "Do keep data in mono with tabular numerals, and prose in the grotesk, ≤52ch.",
-      "Do use red only for irreversible facts, and stamp it rotated.",
-      "Do label all demonstration data as synthetic, in a visible microcap line."
-    ],
-    "donts": [
-      "Don't add a third surface state (neutral panel, blurred glass, or gradient wash) — sealed or opened, nothing between.",
-      "Don't use the incumbent SaaS vocabulary this world replaced: gradient text, icon-in-tinted-square bento grids, badge-plus-hero templates, full-accent CTA bands.",
-      "Don't invent customers, metrics, or compliance claims (no SOC 2 — none exists); evidence only.",
-      "Don't round corners beyond 2px except the round evidence seal.",
-      "Don't animate more than the single unseal moment (.env-reveal, 0.7s, reduced-motion-safe); nothing else on the page moves for decoration."
-    ]
+    "northStar": "Daylight",
+    "overview": "A bright, plain app that people open for a minute to find one secret. White pages, large type, open sections, and one blue for what can be pressed and what is chosen. DESIGN.md has the rest."
   }
 }

@@ -61,18 +61,16 @@ export function ChangePassword() {
   };
 
   return (
-    <section aria-labelledby="password-heading" className="border-border bg-card rounded-xl border">
-      <header className="border-border border-b px-5 py-4">
-        <h2 id="password-heading" className="text-foreground text-[15px] font-semibold">
-          {hasPassword ? "Change password" : "Set a password"}
-        </h2>
-        <p className="text-muted-foreground mt-1 text-[13px]">
+    <section aria-labelledby="password-heading">
+      <header className="border-border border-b pb-4">
+        <h2 id="password-heading">{hasPassword ? "Change password" : "Set a password"}</h2>
+        <p className="text-muted-foreground mt-1 text-sm">
           {hasPassword
             ? "Other devices are signed out, and we email you that it changed."
             : "You sign in with a provider today. A password lets you sign in without it."}
         </p>
       </header>
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="grid gap-5 p-5 sm:grid-cols-2">
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="grid gap-5 pt-5 sm:grid-cols-2">
         <div>
           <label htmlFor="new-password" className={labelStyles}>
             New password

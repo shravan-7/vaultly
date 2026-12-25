@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { FileQuestion } from "lucide-react";
-import { PageHeader } from "@/components/app";
+import { PageHeader, buttonStyles } from "@/components/app";
 
 /**
  * App Not Found - an unregistered address, inside the shell
@@ -11,33 +10,18 @@ import { PageHeader } from "@/components/app";
  */
 export default function AppNotFound() {
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="max-w-3xl">
       <PageHeader
         title="Not found"
-        description="Nothing is registered at this address. It may have been revoked, expired, or never existed."
+        description="Nothing is at this address. It may have been revoked, expired, or never existed."
       />
 
-      <div className="bg-panel border-border mt-8 rounded-sm border p-6 sm:p-8">
-        <div className="flex items-start gap-4">
-          <span
-            aria-hidden="true"
-            className="border-border bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-sm border"
-          >
-            <FileQuestion size={18} strokeWidth={1.75} />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-muted-foreground text-[13px] leading-relaxed">
-              If you followed a share link or a vault reference here, ask the sender to re-issue it.
-            </p>
-            <Link
-              href="/dashboard"
-              className="text-foreground border-border hover:bg-muted mt-5 inline-flex h-10 items-center rounded-sm border px-4 text-[13px] font-medium transition-colors"
-            >
-              Back to dashboard
-            </Link>
-          </div>
-        </div>
-      </div>
+      <p className="text-muted-foreground mt-7 text-base">
+        If you followed a share link or a link to a vault here, ask the sender for a new one.
+      </p>
+      <Link href="/dashboard" className={`${buttonStyles.outline} mt-6`}>
+        Back to dashboard
+      </Link>
     </div>
   );
 }

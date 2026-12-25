@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { buttonStyles } from "@/components/app/styles";
 
 /**
  * Not Found - a URL that leads nowhere
@@ -16,18 +17,15 @@ export default function NotFound() {
       className="bg-background text-foreground flex min-h-screen flex-col items-center justify-center px-4 antialiased"
     >
       <div className="w-full max-w-md text-center">
-        <p className="status-bad">not found</p>
+        <p className="text-muted-foreground text-sm font-medium">Not found</p>
         <h1 className="mt-6 text-3xl font-semibold tracking-[-0.02em] text-balance">
           Nothing is kept at this address.
         </h1>
-        <p className="text-muted-foreground mx-auto mt-4 max-w-[44ch] text-[14px] leading-relaxed">
+        <p className="text-muted-foreground mx-auto mt-4 max-w-[44ch] text-base leading-relaxed">
           The page may have been moved, or it never existed.
         </p>
         <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
-          <Link
-            href="/"
-            className="bg-sage-pill text-sage-pill-foreground hover:bg-sage-pill-hover inline-flex h-11 items-center justify-center rounded-lg px-6 text-[14px] font-medium transition-colors"
-          >
+          <Link href="/" className={buttonStyles.primary}>
             Go to Vaultly
           </Link>
         </div>

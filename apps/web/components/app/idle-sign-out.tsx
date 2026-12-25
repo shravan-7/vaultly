@@ -63,7 +63,7 @@ function Watch({ afterMs }: { afterMs: number }) {
   return (
     <div role="status" className="fixed inset-x-0 bottom-4 z-[80] flex justify-center px-4">
       {ending && (
-        <p className="bg-panel border-border shadow-card text-foreground rounded-xl border px-5 py-3.5 text-[13.5px]">
+        <p className="bg-panel border-border shadow-card text-foreground rounded-xl border px-5 py-3.5 text-sm">
           Nobody has used Vaultly for a while. You&apos;ll be signed out within a minute; move the
           mouse or press a key to stay.
         </p>

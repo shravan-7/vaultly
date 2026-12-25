@@ -4,7 +4,7 @@ export { Modal } from "./modal";
 export { ConfirmDialog } from "./confirm-dialog";
 export { EmptyState } from "./empty-state";
 export { LoadError } from "./load-error";
-export { tabBar, tabStyle } from "./tabs";
+export { chipStyle, tabBar, tabStyle } from "./tabs";
 export { Person } from "./person";
 export {
   buttonStyles,
@@ -13,6 +13,7 @@ export {
   fieldStyles,
   labelStyles,
   fieldErrorStyles,
+  selectionBar,
 } from "./styles";
 export { Kbd } from "./kbd";
 export { Mark } from "./mark";

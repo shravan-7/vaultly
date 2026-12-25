@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { LoadError, Person } from "@/components/app";
 import { Loading } from "@/components/app/loading";
 import { sentence } from "@/components/audit/sentence";
-import { Card, CardLink, CardNote, cardList } from "@/components/dashboard/card";
+import { Section, MoreLink, Note, rowList } from "@/components/app/section";
 import { auditLogHref } from "@/lib/audit/filters";
 import { useAuditLog, useNameOf } from "@/lib/audit/hooks";
 import { count, formatDate, formatDateTime } from "@/lib/format";
@@ -19,8 +19,8 @@ const SHOWN = 5;
 /** What's known about a secret besides its values. */
 export function SecretFacts({ secret, overdue }: { secret: Secret; overdue: boolean }) {
   return (
-    <Card title="Details">
-      <dl className="divide-border-subtle divide-y text-[13px]">
+    <Section title="Details">
+      <dl className="divide-border border-border divide-y border-t text-base">
         <Fact name="Type">{secretTypeSpec(secret.type).label}</Fact>
         {secret.environmentTag !== "other" && (
           <Fact name="Environment">
@@ -53,13 +53,13 @@ export function SecretFacts({ secret, overdue }: { secret: Secret; overdue: bool
           </Fact>
         )}
       </dl>
-    </Card>
+    </Section>
   );
 }
 
 function Fact({ name, children }: { name: string; children: ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-4 py-2">
+    <div className="flex items-baseline justify-between gap-4 py-3">
       <dt className="text-muted-foreground shrink-0">{name}</dt>
       <dd className="text-foreground min-w-0 text-right break-words">{children}</dd>
     </div>
@@ -81,9 +81,9 @@ export function WhoCanOpen({ vault }: { vault: Vault }) {
       ]
     : [];
   return (
-    <Card
+    <Section
       title="Who can open it"
-      aside={<CardLink href={`/vaults/${vault.id}?tab=access`}>Manage</CardLink>}
+      aside={<MoreLink href={`/vaults/${vault.id}?tab=access`}>Manage</MoreLink>}
     >
       {isPending ? (
         <Loading className="bg-muted h-24 rounded-lg" />
@@ -91,23 +91,23 @@ export function WhoCanOpen({ vault }: { vault: Vault }) {
         <LoadError what="who can open it" onRetry={() => void refetch()} />
       ) : (
         <>
-          <ul className="space-y-3 py-1">
+          <ul className="space-y-4">
             {people.slice(0, SHOWN).map((p) => (
               <li key={p.id}>
                 <Person name={p.name} email={shownEmail(p.email)}>
-                  {p.role}
+                  <span className="capitalize">{p.role}</span>
                 </Person>
               </li>
             ))}
           </ul>
           {people.length > SHOWN && (
-            <p className="text-muted-foreground mt-3 text-[13px]">
+            <p className="text-muted-foreground mt-3 text-sm">
               and {count(people.length - SHOWN, "more person", "more people")}
             </p>
           )}
         </>
       )}
-    </Card>
+    </Section>
   );
 }
 
@@ -117,38 +117,41 @@ export function SecretActivity({ secretId }: { secretId: string }) {
   const nameOf = useNameOf();
   const recent = (data?.pages[0]?.entries ?? []).slice(0, SHOWN);
   return (
-    <Card
+    <Section
       title="Recent activity"
-      aside={<CardLink href={auditLogHref({ itemId: secretId })}>All of it</CardLink>}
+      aside={<MoreLink href={auditLogHref({ itemId: secretId })}>All of it</MoreLink>}
     >
       {isPending ? (
         <Loading className="bg-muted h-24 rounded-lg" />
       ) : isLoadingError ? (
         <LoadError what="recent activity" onRetry={() => void refetch()} />
       ) : recent.length === 0 ? (
-        <CardNote>Nothing yet.</CardNote>
+        <Note>Nothing yet.</Note>
       ) : (
-        <ul className={cardList}>
+        <ul className={rowList}>
           {recent.map((e) => (
-            <li key={e.id} className="py-2 text-[13px]">
+            <li key={e.id} className="py-3 text-base">
               <p className="break-words">
-                <span className="text-foreground font-medium">
+                <span className="text-foreground font-semibold">
                   {nameOf(e.actorId, e.actorEmail)}
                 </span>{" "}
                 <span className="text-muted-foreground">
                   {sentence(e).before} it{sentence(e).after}
                 </span>
               </p>
-              <time dateTime={e.createdAt} className="text-faint">
+              <time dateTime={e.createdAt} className="text-muted-foreground text-sm">
                 {formatDateTime(e.createdAt)}
               </time>
               {e.actorId && (
-                <span className="text-faint break-words"> · {shownEmail(e.actorEmail)}</span>
+                <span className="text-muted-foreground text-sm break-words">
+                  {" "}
+                  · {shownEmail(e.actorEmail)}
+                </span>
               )}
             </li>
           ))}
         </ul>
       )}
-    </Card>
+    </Section>
   );
 }

@@ -92,7 +92,7 @@ export function PlaceSecretsDialog({
         {canMove && (
           <fieldset>
             <legend className={labelStyles}>What to do</legend>
-            <div className="mt-2 flex gap-5 text-[14px]">
+            <div className="mt-2 flex gap-5 text-base">
               {(["move", "copy"] as const).map((w) => (
                 <label key={w} className="flex items-center gap-2">
                   <input
@@ -126,7 +126,7 @@ export function PlaceSecretsDialog({
             ))}
           </select>
           {!isPending && !isError && choices.length === 0 && (
-            <p className="text-muted-foreground mt-2 text-[13px]">
+            <p className="text-muted-foreground mt-2 text-sm">
               There&apos;s no other vault you can open.
             </p>
           )}
@@ -136,7 +136,7 @@ export function PlaceSecretsDialog({
             </p>
           )}
         </div>
-        <p className="text-muted-foreground text-[13.5px]">
+        <p className="text-muted-foreground text-sm">
           {way === "move"
             ? "Whoever can open that vault will have access, and whoever can only open this one will lose it. The history goes along. Share links stop working."
             : "Whoever can open that vault will have access to the copy. It has the current values, tags and expiry, and a history of its own."}

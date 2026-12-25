@@ -25,10 +25,10 @@ export function EntryDialog({
   const person = e.resourceType === "member";
   return (
     <Modal open onOpenChange={(open) => !open && onClose()} title="Audit log entry">
-      <p className="text-[14px] leading-relaxed break-words">
+      <p className="text-base leading-relaxed break-words">
         <EntryText entry={e} />
       </p>
-      <dl className="divide-border-subtle mt-4 divide-y text-[13px]">
+      <dl className="divide-border-subtle mt-4 divide-y text-sm">
         <Fact name="When">{formatDateTime(e.createdAt)}</Fact>
         {e.actorEmail && <Fact name="Who">{shownEmail(e.actorEmail)}</Fact>}
         {details && <Fact name="Details">{details}</Fact>}

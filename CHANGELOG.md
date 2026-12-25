@@ -21,6 +21,18 @@ refuses a tag without one.
   over each page says where you are and holds its buttons. Addresses are the
   same, and search still opens every page (ADR-101).
 - The dashboard is called **Home**, and Secrets **All secrets**.
+- Every page has a new look, in light and dark: one blue on white, larger type
+  and controls, and fewer boxes. Emails match it (ADR-102).
+- Home starts with a search field.
+- Secrets and vaults are tables on a wide screen, with tags, expiry and the
+  last change in columns.
+- An opened secret says so at the top of its values, and counts down to when
+  they hide again.
+- A vault's page shows who can open it, with a **Share vault** button.
+
+### Removed
+
+- The app no longer shows or asks for a vault's color. The API still keeps it.
 
 ## [0.7.0] - 2026-12-25
 

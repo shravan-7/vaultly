@@ -13,6 +13,7 @@ import { storePendingInviteId } from "@/lib/workspace/pending-invite";
 import { useWorkspaceStore } from "@/lib/workspace/store";
 import type { AppNotification } from "@/services/notifications";
 import { LoadError } from "./load-error";
+import { sidebarButton } from "./styles";
 import { Loading } from "@/components/app/loading";
 
 /** The first look, and the most the API returns at once. */
@@ -68,13 +69,13 @@ export function NotificationBell() {
     >
       <Popover.Trigger
         aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
-        className="text-muted-foreground hover:bg-muted hover:text-foreground relative flex size-11 items-center justify-center rounded-lg transition-colors lg:size-8"
+        className={sidebarButton}
       >
-        <Bell size={16} strokeWidth={1.75} aria-hidden="true" />
+        <Bell size={18} strokeWidth={1.75} aria-hidden="true" />
         {unread > 0 && (
           <span
             aria-hidden="true"
-            className="bg-sage-wash border-sage-line text-sage absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full border px-1 text-[12px] leading-none font-semibold tabular-nums lg:-top-1 lg:-right-1"
+            className="bg-primary text-primary-foreground ring-side absolute top-0.5 right-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-xs leading-none font-semibold tabular-nums ring-2"
           >
             {unread > 99 ? "99+" : unread}
           </span>
@@ -87,13 +88,13 @@ export function NotificationBell() {
             className="bg-panel border-border shadow-card flex max-h-[min(560px,80dvh)] w-[min(380px,calc(100vw-1rem))] flex-col rounded-lg border"
           >
             <div className="border-border flex items-center justify-between gap-3 border-b px-4 py-3">
-              <Popover.Title className="text-foreground text-[14px] font-semibold">
+              <Popover.Title className="text-foreground text-base font-semibold">
                 Notifications
               </Popover.Title>
               {unread > 0 && (
                 <button
                   type="button"
-                  className="text-muted-foreground hover:text-foreground text-[13px] font-medium transition-colors"
+                  className="text-muted-foreground hover:text-foreground text-sm font-medium transition-colors"
                   disabled={markAllRead.isPending}
                   onClick={() => {
                     // The button goes once nothing is unread: keep the focus inside.
@@ -114,7 +115,7 @@ export function NotificationBell() {
               ) : !data ? (
                 <Loading className="bg-muted m-4 h-16 rounded-sm" />
               ) : notifications.length === 0 ? (
-                <p className="text-muted-foreground px-4 py-10 text-center text-[13px]">
+                <p className="text-muted-foreground px-4 py-10 text-center text-sm">
                   Nothing yet. Access requests, invitations and expiry warnings show up here.
                 </p>
               ) : (
@@ -132,7 +133,7 @@ export function NotificationBell() {
               {more && (
                 <button
                   type="button"
-                  className="text-muted-foreground hover:bg-muted hover:text-foreground border-border w-full border-t py-3 text-[13px] font-medium transition-colors"
+                  className="text-muted-foreground hover:bg-muted hover:text-foreground border-border w-full border-t py-3 text-sm font-medium transition-colors"
                   disabled={isFetching}
                   onClick={() => setPerPage((n) => Math.min(n * 3, MOST))}
                 >
@@ -145,7 +146,7 @@ export function NotificationBell() {
               <Link
                 href="/settings/notifications"
                 onClick={() => setOpen(false)}
-                className="text-muted-foreground hover:text-foreground text-[13px] font-medium transition-colors"
+                className="text-muted-foreground hover:text-foreground text-sm font-medium transition-colors"
               >
                 Choose what also comes by email
               </Link>
@@ -177,11 +178,11 @@ function NotificationRow({
       >
         <span
           aria-hidden="true"
-          className={`mt-1.5 size-1.5 shrink-0 rounded-full ${unread ? "bg-sage" : "bg-transparent"}`}
+          className={`mt-1.5 size-1.5 shrink-0 rounded-full ${unread ? "bg-brand" : "bg-transparent"}`}
         />
         <span className="min-w-0 flex-1">
           <span
-            className={`block text-[13px] leading-snug break-words ${
+            className={`block text-sm leading-snug break-words ${
               unread ? "text-foreground font-medium" : "text-muted-foreground"
             }`}
           >
@@ -189,11 +190,9 @@ function NotificationRow({
             {title}
           </span>
           {detail && (
-            <span className="text-muted-foreground mt-0.5 block text-[13px] break-words">
-              {detail}
-            </span>
+            <span className="text-muted-foreground mt-0.5 block text-sm break-words">{detail}</span>
           )}
-          <span className="text-faint mt-1 block truncate text-[13px] tabular-nums">
+          <span className="text-muted-foreground mt-1 block truncate text-sm tabular-nums">
             {n.workspace ? `${n.workspace.name} · ` : ""}
             {formatDateTime(n.createdAt)}
           </span>
@@ -209,9 +208,9 @@ function NotificationRow({
           }}
           aria-label={`Mark read: ${title}`}
           title="Mark read"
-          className="text-faint hover:text-foreground mt-2 flex size-8 shrink-0 items-center justify-center rounded-sm transition-colors"
+          className="text-faint hover:text-foreground mt-2 flex size-10 shrink-0 items-center justify-center rounded-sm transition-colors"
         >
-          <Check size={14} strokeWidth={1.75} aria-hidden="true" />
+          <Check size={17} strokeWidth={1.75} aria-hidden="true" />
         </button>
       )}
     </li>

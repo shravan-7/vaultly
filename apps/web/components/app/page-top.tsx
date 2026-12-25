@@ -7,40 +7,19 @@ import { useNavCounts } from "@/hooks/use-nav-counts";
 import { useSecret } from "@/lib/secrets/hooks";
 import { useVault } from "@/lib/vaults/hooks";
 import { useCan } from "@/lib/workspace/permissions";
-import { NAV_ENTRIES, areaOf, isCurrentPath, showNavEntry, type NavArea } from "./nav-entries";
+import { areaOf, isCurrentPath, showNavEntry, type NavArea } from "./nav-entries";
 import { NavCount } from "./nav-row";
-import { setActionsSlot } from "./page-actions";
 import { tabBar, tabStyle } from "./tabs";
 
 /**
- * PageBar - the top of the page, on a wide screen
+ * PageTop - where you are, over the page's title
  *
- * Where you are on the left: the way back up, or the pages of an area as
- * tabs. The page's own buttons are on the right (PageActions). It stays while
- * the page scrolls.
+ * The way back up from a vault or a secret, or the pages of an area as tabs.
+ * Other pages have their title and the sidebar, and nothing here.
  */
-export function PageBar() {
-  const pathname = usePathname();
-  const area = areaOf(pathname);
-  return (
-    <div className="bg-panel sticky top-0 z-30 hidden pt-2 lg:block">
-      <div className="bg-background border-border flex min-h-14 items-center justify-between gap-6 rounded-t-[14px] border px-6">
-        {area ? <AreaTabs area={area} /> : <Crumbs />}
-        <div ref={setActionsSlot} className="flex shrink-0 items-center gap-2 py-2" />
-      </div>
-    </div>
-  );
-}
-
-/** The same tabs on a small screen, under the bar with the menu. */
-export function PhoneAreaTabs() {
+export function PageTop() {
   const area = areaOf(usePathname());
-  if (!area) return null;
-  return (
-    <div className="border-border border-b px-4 lg:hidden">
-      <AreaTabs area={area} />
-    </div>
-  );
+  return area ? <AreaTabs area={area} /> : <Crumbs />;
 }
 
 function AreaTabs({ area }: { area: NavArea }) {
@@ -48,10 +27,7 @@ function AreaTabs({ area }: { area: NavArea }) {
   const allowed = useCan();
   const counts = useNavCounts();
   return (
-    <nav
-      aria-label={area.label}
-      className={`${tabBar} border-b-0 lg:-mb-px lg:h-14 lg:self-end lg:overflow-visible`}
-    >
+    <nav aria-label={area.label} className={`${tabBar} mb-7 sm:mb-9`}>
       {area.entries
         .filter((e) => showNavEntry(e, allowed, false))
         .map(({ href, label }) => {
@@ -62,7 +38,7 @@ function AreaTabs({ area }: { area: NavArea }) {
               key={href}
               href={href}
               aria-current={current ? "page" : undefined}
-              className={`${tabStyle(current)} h-11 lg:h-14`}
+              className={tabStyle(current)}
             >
               {label}
               {count > 0 && (
@@ -80,12 +56,6 @@ function AreaTabs({ area }: { area: NavArea }) {
 
 const UUID = /^[0-9a-f-]{36}$/;
 
-/** Pages that aren't in the sidebar. */
-const OTHER_PAGES: Record<string, string> = {
-  "/workspaces": "Workspaces",
-  "/device": "Sign in the CLI",
-};
-
 /** What a page inside a vault is for, when it isn't the vault or a secret. */
 const INSIDE: Record<string, string> = {
   new: "New secret",
@@ -97,23 +67,20 @@ const INSIDE: Record<string, string> = {
 function Crumbs() {
   const pathname = usePathname();
   const { id } = useParams<{ id?: string }>();
-  if (id && UUID.test(id) && pathname.startsWith(`/vaults/${id}`)) return <VaultCrumbs id={id} />;
-  const label =
-    NAV_ENTRIES.find((e) => isCurrentPath(pathname, e.href))?.label ?? OTHER_PAGES[pathname];
-  return <Trail steps={label ? [{ label }] : []} />;
+  if (!id || !UUID.test(id) || !pathname.startsWith(`/vaults/${id}`)) return null;
+  return <VaultCrumbs id={id} />;
 }
 
 interface Step {
   label: string | undefined;
   href?: string;
-  color?: string | undefined;
 }
 
 function VaultCrumbs({ id }: { id: string }) {
   const { data: vault } = useVault(id);
   const [, , , kind, secretId, action] = usePathname().split("/");
   const root = { label: "Vaults", href: "/vaults" };
-  const inVault = { label: vault?.name, color: vault?.color, href: `/vaults/${id}` };
+  const inVault = { label: vault?.name, href: `/vaults/${id}` };
   if (kind === "secrets" && secretId && UUID.test(secretId)) {
     return <SecretCrumbs vaultId={id} id={secretId} before={[root, inVault]} action={action} />;
   }
@@ -148,38 +115,31 @@ function SecretCrumbs({
 /** The steps down to the page; the last is the page itself. One still loading holds its place. */
 function Trail({ steps }: { steps: Step[] }) {
   return (
-    <nav aria-label="Breadcrumb" className="min-w-0">
-      <ol className="flex min-w-0 items-center gap-1.5 text-[13.5px]">
+    <nav aria-label="Breadcrumb" className="mb-5 min-w-0 sm:mb-7">
+      <ol className="flex min-w-0 items-center gap-2 text-base">
         {steps.map((step, i) => {
           const last = i === steps.length - 1;
           const text = step.label ?? (
             <span className="bg-muted block h-3 w-20 rounded-sm" aria-hidden="true" />
           );
           return (
-            <li key={i} className="flex min-w-0 items-center gap-1.5">
+            <li key={i} className="flex min-w-0 items-center gap-2">
               {i > 0 && (
                 <ChevronRight
-                  size={14}
+                  size={17}
                   strokeWidth={1.75}
                   aria-hidden="true"
                   className="text-faint shrink-0"
                 />
               )}
-              {step.color && (
-                <span
-                  aria-hidden="true"
-                  className="size-2.5 shrink-0 rounded-[3px]"
-                  style={{ backgroundColor: step.color }}
-                />
-              )}
               {last || !step.href ? (
-                <span aria-current="page" className="text-foreground truncate font-medium">
+                <span aria-current="page" className="text-foreground truncate">
                   {text}
                 </span>
               ) : (
                 <Link
                   href={step.href}
-                  className="text-muted-foreground hover:text-foreground truncate transition-colors"
+                  className="text-muted-foreground hover:text-foreground truncate py-1 transition-colors"
                 >
                   {text}
                 </Link>

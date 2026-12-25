@@ -22,6 +22,7 @@ import { useSession } from "@/lib/auth";
 import { useCan } from "@/lib/workspace/permissions";
 import { NAV_ENTRIES, showNavEntry } from "./nav-entries";
 import { SETTINGS_SECTIONS } from "./settings-nav";
+import { sidebarButton } from "./styles";
 import { toast } from "./toast";
 import { confirmLeave } from "@/lib/leave-guard";
 import { toggleTheme } from "@/lib/theme-choice";
@@ -34,7 +35,7 @@ import { toggleTheme } from "@/lib/theme-choice";
  * theme flip, the session actions — and, once a query settles, the
  * vaults and secrets that match it by name. Filtering, arrow keys, and Enter
  * behave the way every palette since Quicksilver has trained people to
- * expect. Opens from the keyboard anywhere, or from the Search row in
+ * expect. Opens from the keyboard anywhere, or from the search button in
  * the sidebar; scopes (vault:, secret:) arrive when there is data to name.
  *
  * The query lives in PaletteBody, which mounts fresh with every
@@ -52,49 +53,26 @@ export function openCommandPalette() {
   window.dispatchEvent(new CustomEvent(OPEN_EVENT));
 }
 
-/**
- * The Search control that opens the palette. Two seats:
- * - "row" (default): the full-width bordered row in the sidebar (and
- * the mobile drawer) — prompt text and the kbd chip
- * - "icon": the square icon-only seat in the collapsed rail
- */
-export function CommandPaletteTrigger({ variant = "row" }: { variant?: "row" | "icon" }) {
-  // Platform-modifier shown on the kbd chip; suppressed hydration so a
-  // non-Mac client can relabel without a mismatch warning.
-  const modKey = useMemo(
-    () =>
-      typeof navigator === "undefined" || /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl",
-    [],
-  );
-
-  const bar = variant === "icon";
-
+/** The search button in the sidebar and on a small screen. */
+export function SearchButton() {
   return (
     <button
       type="button"
       onClick={openCommandPalette}
-      aria-label={bar ? "Search" : undefined}
-      aria-keyshortcuts="Meta+K"
-      className={`text-faint border-border hover:bg-muted hover:text-foreground flex h-9 items-center gap-2.5 rounded-lg border transition-colors ${
-        bar ? "size-10 shrink-0 justify-center" : "min-h-9 w-full px-3"
-      }`}
+      aria-label="Search"
+      aria-keyshortcuts="Meta+K Control+K"
+      title={`Search (${modKey()} K)`}
+      suppressHydrationWarning
+      className={sidebarButton}
     >
-      <Search size={16} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
-      {bar ? null : (
-        <>
-          <span className="flex-1 text-left text-[13px]">Search</span>
-          <kbd
-            aria-hidden="true"
-            suppressHydrationWarning
-            className="border-border text-muted-foreground rounded-md border px-1.5 py-0.5 font-mono text-[12px] tabular-nums"
-          >
-            {modKey}K
-          </kbd>
-        </>
-      )}
+      <Search size={18} strokeWidth={1.75} aria-hidden="true" />
     </button>
   );
 }
+
+/** The key that opens the palette with K, on this computer. */
+export const modKey = () =>
+  typeof navigator === "undefined" || /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
 
 interface CommandItem {
   id: string;
@@ -342,7 +320,7 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
   return (
     <>
       <div className="border-border-subtle flex items-center gap-3 border-b px-4">
-        <Search size={16} strokeWidth={1.75} aria-hidden="true" className="text-faint shrink-0" />
+        <Search size={18} strokeWidth={1.75} aria-hidden="true" className="text-faint shrink-0" />
         <input
           value={query}
           onChange={(event) => {
@@ -356,7 +334,7 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
           aria-expanded="true"
           aria-controls="command-listbox"
           aria-activedescendant={filtered[highlight] ? `cmd-${filtered[highlight]?.id}` : undefined}
-          className="text-foreground placeholder:text-faint h-12 flex-1 bg-transparent text-[13px] outline-none"
+          className="text-foreground placeholder:text-faint h-12 flex-1 bg-transparent text-sm outline-none"
         />
       </div>
 
@@ -367,7 +345,7 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
         className="max-h-[320px] overflow-y-auto p-2"
       >
         {filtered.length === 0 ? (
-          <p className="text-faint px-3 py-6 text-center text-[13px]">
+          <p className="text-muted-foreground px-3 py-6 text-center text-sm">
             {secretHits.isFetching ? "Searching…" : `No matches for “${query.trim()}”`}
           </p>
         ) : (
@@ -385,21 +363,21 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
                   id={`cmd-${item.id}`}
                   onMouseMove={() => setHighlight(i)}
                   onClick={() => runItem(item)}
-                  className={`flex h-9 w-full items-center gap-3 rounded-sm px-3 text-left text-[13px] font-medium transition-colors ${
+                  className={`flex h-9 w-full items-center gap-3 rounded-sm px-3 text-left text-sm font-medium transition-colors ${
                     active
                       ? "bg-muted text-foreground"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   <ItemIcon
-                    size={16}
+                    size={18}
                     strokeWidth={1.75}
                     aria-hidden="true"
                     className="text-faint shrink-0"
                   />
                   <span className="min-w-0 flex-1 truncate">{item.label}</span>
                   {item.detail && (
-                    <span className="text-faint shrink-0 font-mono text-[13px] tabular-nums">
+                    <span className="text-muted-foreground shrink-0 text-sm tabular-nums">
                       {item.detail}
                     </span>
                   )}
@@ -411,15 +389,15 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
       </div>
 
       <footer className="border-border-subtle text-faint flex items-center gap-4 border-t px-4 py-2.5">
-        <span className="flex items-center gap-1.5 font-mono text-[13px] tabular-nums">
+        <span className="flex items-center gap-1.5 text-sm tabular-nums">
           <ArrowUpDown size={11} strokeWidth={1.75} aria-hidden="true" />
           navigate
         </span>
-        <span className="flex items-center gap-1.5 font-mono text-[13px] tabular-nums">
+        <span className="flex items-center gap-1.5 text-sm tabular-nums">
           <CornerDownLeft size={11} strokeWidth={1.75} aria-hidden="true" />
           select
         </span>
-        <span className="font-mono text-[13px] tabular-nums">esc close</span>
+        <span className="text-sm tabular-nums">esc close</span>
       </footer>
     </>
   );

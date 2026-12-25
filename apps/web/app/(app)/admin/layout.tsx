@@ -16,13 +16,13 @@ export const metadata: Metadata = {
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <PageHeader
         title="Instance admin"
         description="Everyone with an account on this Vaultly, and how it's running. No workspace's secrets are visible here."
       />
       <AdminOnly>
-        <div className="mt-8 grid gap-8 lg:grid-cols-[180px_minmax(0,1fr)]">
+        <div className="mt-9 grid gap-9 lg:grid-cols-[208px_minmax(0,1fr)] lg:gap-14">
           <AdminNav />
           <div className="min-w-0">{children}</div>
         </div>

@@ -1,18 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { LoadError } from "@/components/app";
+import { Plus } from "lucide-react";
+import { LoadError, buttonStyles } from "@/components/app";
 import { Loading } from "@/components/app/loading";
 import { useDashboardInsights } from "@/lib/dashboard/hooks";
 import type { DashboardInsights } from "@/types";
-import { Card, CardLink, CardNote } from "./card";
+import { Section, MoreLink, Note } from "@/components/app/section";
 
 /** The secrets opened most, as bars against the first. */
 export function MostOpened({ className }: { className?: string }) {
   const { data, isLoadingError, refetch } = useDashboardInsights();
   const most = data?.mostOpened[0]?.opened ?? 1;
   return (
-    <Card
+    <Section
       title="Most opened"
       hint="Times opened, last 30 days"
       {...(className ? { className } : {})}
@@ -22,22 +23,22 @@ export function MostOpened({ className }: { className?: string }) {
       ) : !data ? (
         <Loading className="bg-muted h-48 rounded-lg" />
       ) : data.mostOpened.length === 0 ? (
-        <CardNote>Nobody has opened a secret in the last 30 days.</CardNote>
+        <Note>Nobody has opened a secret in the last 30 days.</Note>
       ) : (
-        <ol className="space-y-3 pt-1">
+        <ol className="border-border space-y-4 border-t pt-4">
           {data.mostOpened.map((s) => (
             <li key={s.id}>
-              <div className="flex items-baseline justify-between gap-4 text-[14px]">
+              <div className="flex items-baseline justify-between gap-4 text-base">
                 <span className="min-w-0 truncate">
                   <Link
                     href={`/vaults/${s.vaultId}/secrets/${s.id}`}
-                    className="text-foreground font-medium underline-offset-4 hover:underline"
+                    className="text-foreground font-semibold underline-offset-4 hover:underline"
                   >
                     {s.label}
                   </Link>{" "}
-                  <span className="text-muted-foreground text-[13px]">{s.vaultName}</span>
+                  <span className="text-muted-foreground text-sm">{s.vaultName}</span>
                 </span>
-                <span className="font-mono text-[13px] tabular-nums">
+                <span className="text-muted-foreground tabular-nums">
                   {s.opened.toLocaleString()}
                 </span>
               </div>
@@ -50,62 +51,76 @@ export function MostOpened({ className }: { className?: string }) {
           ))}
         </ol>
       )}
-    </Card>
+    </Section>
   );
 }
 
-/** How many can open each vault, those the most can at the top. */
-export function VaultReach({ className }: { className?: string }) {
+/** The vaults the most can open, with how many people and service accounts that is. */
+export function VaultReach({ mayAdd }: { mayAdd: boolean }) {
   const { data, isLoadingError, refetch } = useDashboardInsights();
   return (
-    <Card
-      title="Who can open what"
-      hint={data ? reachHint(data) : "Vaults the most people can open"}
-      aside={<CardLink href="/access">Review access</CardLink>}
-      {...(className ? { className } : {})}
+    <Section
+      title="Vaults"
+      hint={data ? reachHint(data) : "Who can open each"}
+      aside={
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <MoreLink href="/access">Review access</MoreLink>
+          {mayAdd && (
+            <Link href="/vaults?new=1" className={buttonStyles.outline}>
+              <Plus size={17} strokeWidth={1.75} aria-hidden="true" />
+              New vault
+            </Link>
+          )}
+        </div>
+      }
     >
       {isLoadingError ? (
         <LoadError what="who can open what" onRetry={() => void refetch()} />
       ) : !data ? (
-        <Loading className="bg-muted h-48 rounded-lg" />
+        <Loading className="bg-muted h-48 rounded-xl" />
       ) : data.vaults.length === 0 ? (
-        <CardNote>There are no vaults yet.</CardNote>
+        <Note>There are no vaults yet.</Note>
       ) : (
-        <table className="w-full table-fixed text-[13px]">
-          <thead>
-            <tr className="text-faint border-border-subtle border-b">
-              <th scope="col" className="py-2 text-left font-normal">
-                Vault
-              </th>
-              {["People", "Services", "Secrets"].map((name) => (
-                <th key={name} scope="col" className="w-17 py-2 text-right font-normal">
-                  {name}
+        <div className="overflow-x-auto">
+          <table className="w-full text-base sm:table-fixed">
+            <thead>
+              <tr className="text-muted-foreground border-border border-b text-left text-sm">
+                <th scope="col" className="py-2.5 pr-3 font-medium sm:w-2/5">
+                  Vault
                 </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-border-subtle divide-y">
-            {data.vaults.map((v) => (
-              <tr key={v.id}>
-                <th scope="row" className="truncate py-2.5 text-left font-medium">
-                  <Link
-                    href={`/vaults/${v.id}`}
-                    className="text-foreground underline-offset-4 hover:underline"
-                  >
-                    {v.name}
-                  </Link>
-                </th>
-                {[v.people, v.services, v.secrets].map((n, i) => (
-                  <td key={i} className="py-2.5 text-right font-mono tabular-nums">
-                    {n.toLocaleString()}
-                  </td>
+                {["Secrets", "People", "Service accounts"].map((name) => (
+                  <th key={name} scope="col" className="px-3 py-2.5 font-medium last:pr-0">
+                    {name}
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-border divide-y">
+              {data.vaults.map((v) => (
+                <tr key={v.id}>
+                  <th scope="row" className="truncate py-3.5 pr-3 text-left font-semibold">
+                    <Link
+                      href={`/vaults/${v.id}`}
+                      className="text-foreground underline-offset-4 hover:underline"
+                    >
+                      {v.name}
+                    </Link>
+                  </th>
+                  {[v.secrets, v.people, v.services].map((n, i) => (
+                    <td
+                      key={i}
+                      className="text-muted-foreground px-3 py-3.5 tabular-nums last:pr-0"
+                    >
+                      {n.toLocaleString()}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
-    </Card>
+    </Section>
   );
 }
 

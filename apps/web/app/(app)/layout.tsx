@@ -9,7 +9,7 @@ import { CommandPalette } from "@/components/app/command-palette";
 import { IdleSignOut } from "@/components/app/idle-sign-out";
 import { LiveUpdates } from "@/components/app/live-updates";
 import { OfflineNotice } from "@/components/app/offline-notice";
-import { PageBar, PhoneAreaTabs } from "@/components/app/page-bar";
+import { PageTop } from "@/components/app/page-top";
 import { Sidebar } from "@/components/app/sidebar";
 import { Toaster } from "@/components/app/toast";
 import { TopBar } from "@/components/app/top-bar";
@@ -20,10 +20,10 @@ import { getSourceUrl } from "@/lib/site-server";
 /**
  * App Layout - the authenticated shell
  *
- * A sidebar on the panel, and the page as a sheet lying on it. The sheet's
- * top (PageBar) says where you are and holds the page's buttons. The window
- * scrolls, not the sheet, so the browser's Back returns to where you were.
- * Below lg the page fills the screen, with a bar whose menu has the sidebar.
+ * A sidebar, and the page beside it in one column of one width. PageTop says
+ * where you are. The window scrolls, not the page, so the browser's Back
+ * returns to where you were. Below lg a bar whose menu has the sidebar takes
+ * its place.
  *
  * Session lifecycle (token refresh, 401 recovery) is handled by the session
  * module's request interceptor, wired at the root via <SessionProvider>, so
@@ -42,7 +42,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const sourceUrl = await getSourceUrl();
   return (
     <SourceUrlProvider sourceUrl={sourceUrl}>
-      <div className="bg-background lg:bg-panel text-foreground min-h-dvh font-sans">
+      <div className="bg-background text-foreground min-h-dvh font-sans">
         {/* First, so its provider is listening before anything below raises
  a toast as it mounts (a page saying how a return from Google or
  GitHub went): effects run in tree order, and a toast raised
@@ -57,14 +57,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <IdleSignOut />
         <div className="flex">
           <Sidebar />
-          <div className="flex min-h-dvh min-w-0 flex-1 flex-col lg:pr-2 lg:pb-2">
+          <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
             <TopBar />
-            <PhoneAreaTabs />
-            <PageBar />
             <main
               id="main"
-              className="bg-background border-border flex-1 px-4 py-6 sm:px-6 lg:rounded-b-[14px] lg:border-x lg:border-b lg:px-8 lg:pt-7 lg:pb-10"
+              className="mx-auto w-full max-w-[1256px] flex-1 px-4 pt-6 pb-12 sm:px-8 lg:px-12 lg:pt-10 lg:pb-16"
             >
+              <PageTop />
               <OfflineNotice />
               {/* Single sign-on linked first when it's required (Slice 9.4).
  Workspaces need a verified email (Slice 4.1), and owners and

@@ -18,7 +18,7 @@ that can't be edited.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png">
-  <img alt="The dashboard: what needs you, what's coming up, and how often secrets were opened" src="docs/images/dashboard.png">
+  <img alt="Home: a search field, the secrets at hand, what needs you, and how secure the workspace is" src="docs/images/dashboard.png">
 </picture>
 
 Secrets are encrypted with AES-256-GCM using a master key that only your
@@ -45,7 +45,7 @@ instance holds.
 - Search, filters and favorites across every vault you can open
 - A trash that restores what was deleted
 
-![A vault's secrets, with who can open it and what happened in it](docs/images/vault.png)
+![A vault's secrets, with their tags, expiry and last change](docs/images/vault.png)
 
 **Access control**
 

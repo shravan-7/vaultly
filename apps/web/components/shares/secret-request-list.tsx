@@ -28,21 +28,19 @@ export function SecretRequestList() {
   if (requests.length === 0 && !ending) return null;
   return (
     <section aria-labelledby="asked-for" className="mt-10">
-      <h2 id="asked-for" className="text-foreground text-lg font-semibold">
-        Asked for
-      </h2>
-      <p className="text-muted-foreground mt-1 text-[13.5px]">
+      <h2 id="asked-for">Asked for</h2>
+      <p className="text-muted-foreground mt-1 text-sm">
         Links that let someone send a secret. Each works once.
       </p>
       <ul
         aria-labelledby="asked-for"
-        className="border-border bg-card divide-border-subtle mt-4 divide-y rounded-xl border"
+        className="divide-border border-border mt-4 divide-y border-t"
       >
         {requests.map((r) => (
-          <li key={r.id} className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3 sm:px-5">
+          <li key={r.id} className="flex flex-wrap items-center gap-x-5 gap-y-2 py-3.5">
             <div className="min-w-0 flex-1 basis-56">
-              <p className="text-foreground truncate text-[14px] font-medium">{r.label}</p>
-              <p className="text-muted-foreground mt-0.5 text-[13px]">
+              <p className="text-foreground truncate text-base font-semibold">{r.label}</p>
+              <p className="text-muted-foreground mt-0.5 text-sm">
                 {secretTypeSpec(r.type).label} for{" "}
                 <Link href={`/vaults/${r.vaultId}`} className="underline underline-offset-2">
                   {r.vaultName}

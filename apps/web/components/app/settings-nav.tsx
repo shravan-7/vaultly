@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bell, Bot, Building2, ShieldCheck, User, Users, UsersRound, Webhook } from "lucide-react";
+import { rowIcon, rowTone } from "./nav-row";
 import { PageHeader } from "./page-header";
 import { useCan, type Permission } from "@/lib/workspace/permissions";
 
@@ -98,25 +99,27 @@ export function SettingsTitle() {
 export function SettingsNav() {
   const pathname = usePathname();
   const can = useCan();
+  const workspace = WORKSPACE.filter((s) => !s.needs || can(s.needs));
   const open = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
     // Only sideways: the page itself stays where it is.
     const link = open.current;
     const strip = link?.closest("nav");
     if (link && strip) strip.scrollLeft = link.offsetLeft - strip.offsetLeft - 24;
-  }, [pathname]);
+    // Again once the role is known and its sections are there.
+  }, [pathname, workspace.length]);
 
   return (
     <nav
       aria-label="Settings sections"
-      className="-mx-4 flex [scrollbar-width:none] gap-1 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 lg:flex-col lg:gap-5 lg:overflow-visible lg:pb-0"
+      className="-mx-4 flex [scrollbar-width:none] gap-1 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 lg:flex-col lg:gap-7 lg:overflow-visible lg:pb-0"
     >
       {[
         { label: "Your account", sections: YOURS },
-        { label: "This workspace", sections: WORKSPACE.filter((s) => !s.needs || can(s.needs)) },
+        { label: "This workspace", sections: workspace },
       ].map((group) => (
         <div key={group.label} className="flex gap-1 lg:flex-col lg:gap-0.5">
-          <p className="text-faint hidden px-3 pb-1 text-[12px] font-medium lg:block">
+          <p className="text-muted-foreground hidden px-3 pb-1.5 text-sm font-medium lg:block">
             {group.label}
           </p>
           {group.sections.map(({ href, label, icon: Icon }) => {
@@ -127,19 +130,13 @@ export function SettingsNav() {
                 ref={current ? open : undefined}
                 href={href}
                 aria-current={current ? "page" : undefined}
-                className={`group flex h-9 shrink-0 items-center gap-2.5 rounded-sm px-3 text-[13px] font-medium whitespace-nowrap transition-colors ${
-                  current
-                    ? "bg-muted text-foreground"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                }`}
+                className={`flex h-10 shrink-0 items-center gap-3 rounded-lg px-3 text-base font-medium whitespace-nowrap transition-colors ${rowTone(current)}`}
               >
                 <Icon
-                  size={15}
+                  size={18}
                   strokeWidth={1.75}
                   aria-hidden="true"
-                  className={`shrink-0 transition-colors ${
-                    current ? "text-foreground" : "text-faint group-hover:text-muted-foreground"
-                  }`}
+                  className={`shrink-0 ${rowIcon(current)}`}
                 />
                 {label}
               </Link>

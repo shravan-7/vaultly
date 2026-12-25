@@ -3,13 +3,14 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Eye, LockKeyhole } from "lucide-react";
+import { authPrimaryClass } from "@/components/auth/auth-sheet";
 import { Logo } from "@/components/logo";
 import { OpenedSheet } from "@/components/secrets/opened-sheet";
 import { formatDateTime } from "@/lib/format";
 import { secretTypeSpec } from "@/lib/secrets/types";
 import { ShareError, publicShareService } from "@/services/shares";
 import type { PublicShare } from "@/types";
-import { labelStyles } from "@/components/app";
+import { labelStyles, codeFieldStyles } from "@/components/app";
 import { Loading } from "@/components/app/loading";
 
 type Phase =
@@ -104,10 +105,10 @@ export function PublicShareView({ token }: { token: string }) {
   return (
     <div className="w-full max-w-xl">
       <div className="mb-8 flex items-center justify-between">
-        <Link href="/" aria-label="Vaultly home" className="">
+        <Link href="/" aria-label="Vaultly home">
           <Logo size={30} />
         </Link>
-        <span className="text-muted-foreground text-[13px]">Shared with you</span>
+        <span className="text-muted-foreground text-sm">Shared with you</span>
       </div>
 
       {phase.kind === "loading" && (
@@ -115,9 +116,9 @@ export function PublicShareView({ token }: { token: string }) {
       )}
 
       {phase.kind === "gone" && (
-        <div className="bg-card border-border rounded-xl border p-8 text-center">
-          <h1 className="text-foreground text-xl font-semibold">{phase.title}</h1>
-          <p className="text-muted-foreground mt-2 text-[14px]">{phase.message}</p>
+        <div className="py-14 text-center">
+          <h1 className="text-3xl">{phase.title}</h1>
+          <p className="text-muted-foreground mt-2 text-base">{phase.message}</p>
         </div>
       )}
 
@@ -133,9 +134,7 @@ export function PublicShareView({ token }: { token: string }) {
         />
       )}
 
-      <p className="text-muted-foreground mt-8 text-center text-[13px]">
-        Every opening is recorded.
-      </p>
+      <p className="text-muted-foreground mt-8 text-center text-sm">Every opening is recorded.</p>
     </div>
   );
 }
@@ -166,22 +165,16 @@ function ShareBody({
 
   return (
     <section aria-labelledby="share-title">
+      <h1 id="share-title" className="text-3xl">
+        {share.secretLabel ?? "A protected secret"}
+      </h1>
       {share.sharedBy && share.workspaceName && (
-        <p className="text-foreground text-[13.5px]">
+        <p className="text-foreground mt-2.5 text-base">
           Shared by {share.sharedBy} from {share.workspaceName}
         </p>
       )}
-      <p className="text-muted-foreground mt-1 text-[13px]">
-        {spec ? spec.label : "Password protected"}
-      </p>
-      <h1
-        id="share-title"
-        className="text-foreground mt-1 text-2xl font-semibold tracking-[-0.02em]"
-      >
-        {share.secretLabel ?? "A protected secret"}
-      </h1>
-      <p className="text-muted-foreground mt-2 text-[13px]">
-        Expires {formatDateTime(share.expiresAt)}
+      <p className="text-muted-foreground mt-1 text-base">
+        {spec ? spec.label : "Password protected"} · expires {formatDateTime(share.expiresAt)}
         {views && ` · ${views}`}
       </p>
 
@@ -195,13 +188,13 @@ function ShareBody({
           />
         ) : (
           <form
-            className="border-border bg-card rounded-xl border p-6"
+            className="border-border bg-card rounded-2xl border-[1.5px] p-6"
             onSubmit={(event) => {
               event.preventDefault();
               onOpen();
             }}
           >
-            <p className="text-foreground text-[14px]">
+            <p className="text-foreground text-base">
               The values are hidden.{" "}
               {share.viewsRemaining !== null
                 ? "Opening them uses one of this link's views."
@@ -226,21 +219,21 @@ function ShareBody({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   aria-invalid={error ? true : undefined}
-                  className="bg-background border-border text-foreground focus:border-sage mt-2 w-full rounded-sm border px-3 py-2.5 font-mono text-[13px] tabular-nums focus:outline-none"
+                  className={`${codeFieldStyles} mt-2`}
                 />
               </div>
             )}
             {error && (
-              <p role="alert" className="text-error mt-2 font-mono text-[13px] tabular-nums">
+              <p role="alert" className="text-error mt-2 text-sm tabular-nums">
                 {error}
               </p>
             )}
             <button
               type="submit"
               disabled={busy || (share.passwordProtected && password === "")}
-              className="bg-sage-pill text-sage-pill-foreground hover:bg-sage-pill-hover mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm px-6 font-mono text-[13px] font-semibold tracking-wide tabular-nums transition-colors disabled:pointer-events-none disabled:opacity-50"
+              className={`${authPrimaryClass} mt-5`}
             >
-              <Eye size={15} strokeWidth={1.75} aria-hidden="true" />
+              <Eye size={17} strokeWidth={1.75} aria-hidden="true" />
               {busy ? "Opening…" : "Open the secret"}
             </button>
           </form>

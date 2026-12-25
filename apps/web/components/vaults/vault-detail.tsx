@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Download, FileUp, Inbox, Pencil, Trash2 } from "lucide-react";
+import { Download, FileUp, Inbox, Pencil, Trash2 } from "lucide-react";
 import { ConfirmDialog, PageHeader, tabBar, tabStyle, toast } from "@/components/app";
 import { MoreMenu, type MoreItem } from "@/components/app/more-menu";
 import { NewSecret } from "@/components/secrets/new-secret";
@@ -22,7 +22,7 @@ import { VaultAccessPanel } from "./vault-access";
 import { VaultActivity } from "./vault-activity";
 import { VaultFormDialog } from "./vault-form-dialog";
 import { VaultLoader } from "./vault-loader";
-import { VaultSwatch } from "./vault-swatch";
+import { VaultPeople } from "./vault-people";
 
 /**
  * VaultDetail - one vault
@@ -32,14 +32,7 @@ import { VaultSwatch } from "./vault-swatch";
  */
 export function VaultDetail({ vaultId }: { vaultId: string }) {
   return (
-    <div className="mx-auto max-w-6xl">
-      <Link
-        href="/vaults"
-        className="text-muted-foreground hover:text-foreground mb-5 inline-flex items-center gap-1.5 text-[13px] transition-colors lg:hidden"
-      >
-        <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
-        Vaults
-      </Link>
+    <div>
       <VaultLoader vaultId={vaultId}>{(vault) => <VaultBody vault={vault} />}</VaultLoader>
     </div>
   );
@@ -105,19 +98,16 @@ function VaultBody({ vault }: { vault: Vault }) {
         description={vault.description || undefined}
         actions={
           <>
+            {allowed("manage_vault_access") && <VaultPeople vault={vault} />}
             <MoreMenu items={more} />
-            {/* An empty vault offers it in the list's place. */}
-            {allowed("edit_secrets") && secretCount > 0 && <NewSecret vault={vault} />}
+            {/* In the sidebar on a wide screen; an empty vault offers it in the list's place. */}
+            {allowed("edit_secrets") && secretCount > 0 && (
+              <NewSecret vault={vault} className="lg:hidden" />
+            )}
           </>
         }
       />
-      <dl className="text-muted-foreground mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px]">
-        <div className="flex items-center gap-2">
-          <dt className="sr-only">Color</dt>
-          <dd>
-            <VaultSwatch color={vault.color} size="lg" />
-          </dd>
-        </div>
+      <dl className="text-muted-foreground mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
         <div>
           <dt className="sr-only">Secrets</dt>
           <dd>{count(secretCount, "secret")}</dd>
@@ -137,7 +127,7 @@ function VaultBody({ vault }: { vault: Vault }) {
       </dl>
 
       {tabs.length > 1 && (
-        <nav aria-label="Vault" className={`${tabBar} mt-6`}>
+        <nav aria-label="Vault" className={`${tabBar} mt-7`}>
           {tabs.map((t) => (
             <Link
               key={t.value}

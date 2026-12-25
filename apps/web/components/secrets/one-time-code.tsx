@@ -51,7 +51,7 @@ export function OneTimeCode({ value }: { value: string }) {
   const half = Math.ceil(key.digits / 2);
   return (
     <span className="flex flex-wrap items-baseline gap-x-3">
-      <span className="text-foreground text-[15px] font-semibold tracking-wider">
+      <span className="text-foreground text-base font-semibold tracking-wider">
         {made?.step === step ? `${made.code.slice(0, half)} ${made.code.slice(half)}` : "…"}
       </span>
       <span className="text-faint" aria-hidden="true">

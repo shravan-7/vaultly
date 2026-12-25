@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Plus } from "lucide-react";
+import { FolderLock, Plus } from "lucide-react";
 import { useSidebarVaults } from "@/lib/vaults/hooks";
 import { useCan } from "@/lib/workspace/permissions";
 import { isCurrentPath } from "./nav-entries";
-import { rowTone } from "./nav-row";
+import { rowIcon, rowTone } from "./nav-row";
 
 /**
  * SidebarVaults - the vaults themselves, a click away from any page
@@ -32,8 +32,8 @@ export function SidebarVaults({ onNavigate }: { onNavigate?: (() => void) | unde
           href="/vaults"
           {...go}
           aria-current={onList ? "page" : undefined}
-          className={`flex h-11 flex-1 items-center rounded-lg px-2.5 text-[12.5px] font-medium transition-colors lg:h-7 ${
-            onList ? rowTone(true) : "text-faint hover:bg-muted hover:text-foreground"
+          className={`flex h-11 flex-1 items-center rounded-lg px-3 text-sm font-medium transition-colors lg:h-9 ${
+            onList ? rowTone(true) : "text-muted-foreground hover:bg-muted hover:text-foreground"
           }`}
         >
           Vaults
@@ -43,9 +43,9 @@ export function SidebarVaults({ onNavigate }: { onNavigate?: (() => void) | unde
             href="/vaults?new=1"
             {...go}
             aria-label="New vault"
-            className="text-faint hover:bg-muted hover:text-foreground flex size-11 items-center justify-center rounded-lg transition-colors lg:size-7"
+            className="text-muted-foreground hover:bg-muted hover:text-foreground flex size-11 items-center justify-center rounded-lg transition-colors lg:size-9"
           >
-            <Plus size={15} strokeWidth={1.75} aria-hidden="true" />
+            <Plus size={18} strokeWidth={1.75} aria-hidden="true" />
           </Link>
         )}
       </div>
@@ -59,18 +59,19 @@ export function SidebarVaults({ onNavigate }: { onNavigate?: (() => void) | unde
                   href={`/vaults/${vault.id}`}
                   {...go}
                   aria-current={current ? "page" : undefined}
-                  className={`flex h-11 items-center gap-3 rounded-lg px-3 text-[13.5px] transition-colors lg:h-8 ${
-                    current ? "font-medium" : ""
+                  className={`flex h-11 items-center gap-3 rounded-lg px-3 text-base transition-colors lg:h-10 ${
+                    current ? "font-semibold" : "font-medium"
                   } ${rowTone(current)}`}
                 >
-                  <span
+                  <FolderLock
+                    size={19}
+                    strokeWidth={1.75}
                     aria-hidden="true"
-                    className="size-2.5 shrink-0 rounded-[3px]"
-                    style={{ backgroundColor: vault.color }}
+                    className={`shrink-0 ${rowIcon(current)}`}
                   />
                   <span className="min-w-0 flex-1 truncate">{vault.name}</span>
                   {vault.secretCount !== undefined && (
-                    <span className="text-faint font-mono text-[12px] tabular-nums">
+                    <span className="text-muted-foreground text-sm font-medium tabular-nums">
                       {vault.secretCount}
                       <span className="sr-only">
                         {vault.secretCount === 1 ? " secret" : " secrets"}
@@ -87,7 +88,7 @@ export function SidebarVaults({ onNavigate }: { onNavigate?: (() => void) | unde
         <Link
           href="/vaults"
           {...go}
-          className="text-faint hover:bg-muted hover:text-foreground flex h-11 items-center rounded-lg px-3 text-[13px] transition-colors lg:h-8"
+          className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-11 items-center rounded-lg px-3 text-sm font-medium transition-colors lg:h-10"
         >
           All vaults
         </Link>

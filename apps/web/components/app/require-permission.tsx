@@ -25,11 +25,11 @@ export function RequirePermission({
 }) {
   const { current, isPending } = useCurrentWorkspace();
   if (isPending) {
-    return <Loading className="bg-muted mx-auto h-64 max-w-3xl rounded-sm" />;
+    return <Loading className="bg-muted h-64 max-w-3xl rounded-sm" />;
   }
   if (!can(current?.role, permission)) {
     return (
-      <div className="mx-auto max-w-3xl">
+      <div className="max-w-3xl">
         <NoPermission what={what} who={who} />
       </div>
     );

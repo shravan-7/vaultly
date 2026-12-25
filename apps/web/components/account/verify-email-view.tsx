@@ -51,25 +51,25 @@ export function VerifyEmailView() {
   return (
     <div className="w-full max-w-md">
       <div className="mb-8">
-        <Link href="/" aria-label="Vaultly home" className="">
+        <Link href="/" aria-label="Vaultly home">
           <Logo size={30} />
         </Link>
       </div>
 
-      <div className="bg-panel border-border rounded-sm border p-8" aria-live="polite">
+      <div aria-live="polite">
         {phase.kind === "verifying" && (
-          <p className="text-muted-foreground text-[14px]" aria-busy="true">
+          <p className="text-muted-foreground text-base" aria-busy="true">
             Verifying your email…
           </p>
         )}
 
         {phase.kind === "verified" && (
           <>
-            <CircleCheck size={22} strokeWidth={1.75} className="text-sage" aria-hidden="true" />
-            <h1 className="text-foreground mt-4 text-xl font-semibold">Email verified</h1>
-            <p className="text-muted-foreground mt-2 text-[14px]">
-              <span className="text-foreground font-mono tabular-nums">{phase.email}</span> is
-              confirmed. You can now join and invite teams.
+            <CircleCheck size={22} strokeWidth={1.75} className="text-brand" aria-hidden="true" />
+            <h1 className="mt-4 text-3xl">Email verified</h1>
+            <p className="text-muted-foreground mt-2 text-base">
+              <span className="text-foreground tabular-nums">{phase.email}</span> is confirmed. You
+              can now join and invite teams.
             </p>
             <Link
               href={isAuthenticated ? "/dashboard" : "/signin"}
@@ -88,10 +88,8 @@ export function VerifyEmailView() {
               className="text-muted-foreground"
               aria-hidden="true"
             />
-            <h1 className="text-foreground mt-4 text-xl font-semibold">
-              This link doesn&apos;t work
-            </h1>
-            <p className="text-muted-foreground mt-2 text-[14px]">
+            <h1 className="mt-4 text-3xl">This link doesn&apos;t work</h1>
+            <p className="text-muted-foreground mt-2 text-base">
               It was already used, it expired (links last 24 hours), or it was copied incompletely.
             </p>
             <div className="mt-6">

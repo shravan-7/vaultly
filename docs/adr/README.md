@@ -106,3 +106,4 @@ later one changes it: the last column says so.
 | 99 | [What a disabled account left behind stops too](099-what-a-disabled-account-left.md) | |
 | 100 | [Handing over a workspace whose owner is gone](100-workspace-without-owner.md) | |
 | 101 | [A sidebar with the vaults in it, and tabs for the rest](101-the-app-shell.md) | |
+| 102 | [One blue on white, open sections, and no vault colors](102-daylight-design.md) | |

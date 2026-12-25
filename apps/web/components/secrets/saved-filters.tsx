@@ -65,9 +65,9 @@ export function SavedFiltersMenu({
         aria-controls="saved-filters-menu"
         onClick={() => setOpen(!open)}
       >
-        <Bookmark size={14} strokeWidth={1.75} aria-hidden="true" />
+        <Bookmark size={17} strokeWidth={1.75} aria-hidden="true" />
         Saved
-        <span className="font-mono text-[13px] tabular-nums">({saved.length})</span>
+        <span className="text-sm tabular-nums">({saved.length})</span>
       </button>
       {open && (
         <ul
@@ -79,7 +79,7 @@ export function SavedFiltersMenu({
             <li key={f.id} className="border-border-subtle flex items-center gap-1 px-2 py-1.5">
               <button
                 type="button"
-                className="text-foreground hover:bg-muted min-w-0 flex-1 truncate rounded-sm px-2 py-1.5 text-left text-[13px]"
+                className="text-foreground hover:bg-muted min-w-0 flex-1 truncate rounded-sm px-2 py-1.5 text-left text-sm"
                 onClick={() => {
                   onApply(toFilters(f));
                   setOpen(false);
@@ -90,18 +90,18 @@ export function SavedFiltersMenu({
               <button
                 type="button"
                 aria-label={`Rename ${f.name}`}
-                className="text-faint hover:text-foreground flex size-8 items-center justify-center rounded-sm"
+                className="text-faint hover:text-foreground flex size-10 items-center justify-center rounded-sm"
                 onClick={() => setRenaming(f)}
               >
-                <Pencil size={13} strokeWidth={1.75} aria-hidden="true" />
+                <Pencil size={15} strokeWidth={1.75} aria-hidden="true" />
               </button>
               <button
                 type="button"
                 aria-label={`Delete ${f.name}`}
-                className="text-faint hover:text-error flex size-8 items-center justify-center rounded-sm"
+                className="text-faint hover:text-error flex size-10 items-center justify-center rounded-sm"
                 onClick={() => setDeleting(f)}
               >
-                <Trash2 size={13} strokeWidth={1.75} aria-hidden="true" />
+                <Trash2 size={15} strokeWidth={1.75} aria-hidden="true" />
               </button>
             </li>
           ))}
@@ -150,7 +150,7 @@ export function SaveFilterButton({
     <>
       <button
         type="button"
-        className={`${buttonStyles.ghost} h-6 px-2 text-[13px]`}
+        className={`${buttonStyles.ghost} h-6 px-2 text-sm`}
         onClick={() => setOpen(true)}
       >
         Save filter

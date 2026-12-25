@@ -17,7 +17,7 @@ export function MoreMenu({ items }: { items: MoreItem[] }) {
   return (
     <Menu.Root>
       <Menu.Trigger className={buttonStyles.outline}>
-        <Ellipsis size={15} strokeWidth={1.75} aria-hidden="true" />
+        <Ellipsis size={17} strokeWidth={1.75} aria-hidden="true" />
         More
       </Menu.Trigger>
       <Menu.Portal>
@@ -28,9 +28,14 @@ export function MoreMenu({ items }: { items: MoreItem[] }) {
                 key={label}
                 onClick={onSelect}
                 disabled={disabled ?? false}
-                className="text-foreground data-[highlighted]:bg-muted flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-[13px] font-medium outline-none data-[disabled]:cursor-default data-[disabled]:opacity-60"
+                className="text-foreground data-[highlighted]:bg-muted flex h-11 cursor-pointer items-center gap-3 rounded-sm px-3 text-base font-medium outline-none data-[disabled]:cursor-default data-[disabled]:opacity-60"
               >
-                <Icon size={15} strokeWidth={1.75} aria-hidden="true" className="text-faint" />
+                <Icon
+                  size={17}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                  className="text-muted-foreground"
+                />
                 {label}
               </Menu.Item>
             ))}

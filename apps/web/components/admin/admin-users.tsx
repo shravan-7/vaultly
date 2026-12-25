@@ -102,19 +102,17 @@ export function AdminUsers() {
   };
 
   return (
-    <section aria-labelledby="admin-users-heading" className="space-y-4">
+    <section aria-labelledby="admin-users-heading" className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 id="admin-users-heading" className="text-foreground text-[15px] font-semibold">
-            Users
-          </h2>
-          <p className="text-muted-foreground mt-1 text-[13px]">
+          <h2 id="admin-users-heading">Users</h2>
+          <p className="text-muted-foreground mt-1 text-sm">
             {data ? `${data.total} ${data.total === 1 ? "account" : "accounts"}` : "Accounts"} on
             this instance. Service accounts belong to their workspaces and aren&apos;t listed.
           </p>
         </div>
         {ssoName && (
-          <label className="text-muted-foreground flex items-center gap-2 text-[13px]">
+          <label className="text-muted-foreground flex items-center gap-2 text-sm">
             <input
               type="checkbox"
               checked={ssoUnlinked}
@@ -136,16 +134,16 @@ export function AdminUsers() {
           }}
         >
           <Search
-            size={14}
+            size={17}
             aria-hidden="true"
-            className="text-faint pointer-events-none absolute top-1/2 left-3 -translate-y-1/2"
+            className="text-faint pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2"
           />
           <input
             type="search"
             aria-label="Search by email or name"
             placeholder="Search by email or name"
             maxLength={200}
-            className={`${fieldStyles} pl-8`}
+            className={`${fieldStyles} pl-10.5`}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -167,10 +165,7 @@ export function AdminUsers() {
         />
       )}
       {data && data.users.length > 0 && (
-        <ul
-          className="border-border bg-card divide-border divide-y rounded-xl border"
-          aria-label="Accounts"
-        >
+        <ul className="divide-border border-border divide-y border-t" aria-label="Accounts">
           {data.users.map((u) => (
             <UserRow
               key={u.id}
@@ -183,7 +178,7 @@ export function AdminUsers() {
       )}
 
       {pages > 1 && (
-        <div className="flex items-center justify-end gap-2 text-[13px]">
+        <div className="flex items-center justify-end gap-2 text-sm">
           <button
             type="button"
             className={buttonStyles.ghost}
@@ -192,7 +187,7 @@ export function AdminUsers() {
           >
             Previous
           </button>
-          <span className="text-muted-foreground font-mono tabular-nums">
+          <span className="text-muted-foreground tabular-nums">
             {page} / {pages}
           </span>
           <button
@@ -247,30 +242,30 @@ function UserRow({
   }
 
   return (
-    <li className="flex items-start gap-2 pr-3">
+    <li className="flex items-start gap-2">
       <details className="group min-w-0 flex-1">
-        <summary className="hover:bg-muted flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 [&::-webkit-details-marker]:hidden">
+        <summary className="hover:bg-muted -mx-3 flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 rounded-lg px-3 py-3 transition-colors [&::-webkit-details-marker]:hidden">
           <div className="min-w-0 flex-1 basis-56">
-            <p className="text-foreground flex flex-wrap items-center gap-2 text-[14px] font-medium">
+            <p className="text-foreground flex flex-wrap items-center gap-2 text-base font-medium">
               <span className="truncate">{user.fullName || user.email}</span>
-              {user.isInstanceAdmin && <Mark tone="sage">Admin</Mark>}
+              {user.isInstanceAdmin && <Mark tone="brand">Admin</Mark>}
               {user.disabledAt && <Mark tone="error">Disabled</Mark>}
               {!user.emailVerified && <Mark tone="warning">Unverified</Mark>}
               {self && <Mark>You</Mark>}
             </p>
-            <p className="text-muted-foreground mt-0.5 truncate text-[13px]">{user.email}</p>
+            <p className="text-muted-foreground mt-0.5 truncate text-sm">{user.email}</p>
           </div>
-          <span className="text-muted-foreground text-[13px]">
+          <span className="text-muted-foreground text-sm">
             {user.lastSeenAt ? `seen ${relativeDays(user.lastSeenAt)}` : "never seen"}
           </span>
           <ChevronRight
-            size={15}
+            size={17}
             strokeWidth={1.75}
             aria-hidden="true"
             className="text-faint shrink-0 transition-transform group-open:rotate-90"
           />
         </summary>
-        <dl className="text-muted-foreground grid grid-cols-1 gap-x-6 gap-y-1.5 px-5 pb-4 text-[13px] sm:grid-cols-2">
+        <dl className="text-muted-foreground grid grid-cols-1 gap-x-6 gap-y-1.5 px-5 pb-4 text-sm sm:grid-cols-2">
           <Fact label="Signs in with">
             {user.signInMethods
               .map((m) => (m === "password" ? "password" : providerName(m)))
@@ -293,7 +288,7 @@ function UserRow({
         {actions.length > 0 && (
           <Menu.Root>
             <Menu.Trigger className={buttonStyles.ghost} aria-label={`Manage ${user.email}`}>
-              <MoreHorizontal size={16} aria-hidden="true" />
+              <MoreHorizontal size={18} aria-hidden="true" />
             </Menu.Trigger>
             <Menu.Portal>
               <Menu.Positioner align="end" sideOffset={6} className="z-50">
@@ -302,7 +297,7 @@ function UserRow({
                     <Menu.Item
                       key={action}
                       onClick={() => onAction(action)}
-                      className={`data-[highlighted]:bg-muted flex h-9 cursor-default items-center rounded-sm px-3 text-[13px] outline-none ${
+                      className={`data-[highlighted]:bg-muted flex h-11 cursor-default items-center rounded-sm px-3 text-base font-medium outline-none ${
                         action === "disable" || action === "reset"
                           ? "text-error"
                           : "text-foreground"

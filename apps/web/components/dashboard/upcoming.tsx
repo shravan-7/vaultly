@@ -8,7 +8,7 @@ import { useDashboardUpcoming } from "@/lib/dashboard/hooks";
 import { LABEL_MAX, TIMELINE_DAYS, placeOnLines } from "@/lib/dashboard/timeline";
 import { formatShortDay, relativeDays } from "@/lib/format";
 import type { DashboardUpcoming, UpcomingEvent } from "@/types";
-import { Card, CardNote, CardRow, Status, cardList } from "./card";
+import { Section, Note, ListRow, Status, rowList } from "@/components/app/section";
 
 const DAY = 86_400_000;
 /** Inside this, a dot is amber: about as long as the expiry warnings. */
@@ -46,22 +46,22 @@ export function Upcoming({ everyone, className }: { everyone?: boolean; classNam
     e.kind !== "access_ends" ? e.label : everyone ? `${e.label}, ${e.vaultName}` : e.vaultName;
 
   return (
-    <Card title="Next 30 days" {...(className ? { className } : {})}>
+    <Section title="Next 30 days" {...(className ? { className } : {})}>
       {isLoadingError ? (
         <LoadError what="what's coming up" onRetry={() => void refetch()} />
       ) : !data ? (
         <Loading className="bg-muted h-40 rounded-lg" />
       ) : data.events.length === 0 ? (
-        <CardNote>
+        <Note>
           Nothing expires, no secret is due to change, and no access ends in the next 30 days.
-        </CardNote>
+        </Note>
       ) : (
         <>
           <Timeline data={data} textOf={textOf} now={now} />
           <Agenda data={data} textOf={textOf} now={now} />
         </>
       )}
-    </Card>
+    </Section>
   );
 }
 
@@ -74,14 +74,14 @@ interface Parts {
 function Timeline({ data, textOf, now }: Parts) {
   return (
     <div className="hidden xl:block">
-      <div className="divide-border-subtle divide-y">
+      <div className="divide-border border-border divide-y border-t">
         {LANES.map((lane) => {
           const events = data.events.filter((e) => e.kind === lane.kind);
           const { placed, lines } = placeOnLines(events, textOf, now);
           const more = data.totals[lane.total] - placed.length;
           return (
-            <div key={lane.kind} className="flex items-center py-2">
-              <div className="text-muted-foreground w-28 flex-none text-[13px]">
+            <div key={lane.kind} className="flex items-center py-2.5">
+              <div className="text-muted-foreground w-28 flex-none text-sm">
                 {lane.name}
                 {more > 0 && <span className="text-faint block">{more} more</span>}
               </div>
@@ -103,7 +103,7 @@ function Timeline({ data, textOf, now }: Parts) {
                     <Link
                       href={hrefOf(p.event)}
                       title={`${p.text}, ${formatShortDay(p.event.at)}`}
-                      className={`text-foreground flex h-full items-center gap-2 text-[13px] whitespace-nowrap underline-offset-4 hover:underline ${
+                      className={`text-foreground flex h-full items-center gap-2 text-sm whitespace-nowrap underline-offset-4 hover:underline ${
                         p.before ? "flex-row-reverse" : ""
                       }`}
                     >
@@ -124,7 +124,7 @@ function Timeline({ data, textOf, now }: Parts) {
         {[0, 7, 14, 21, 28].map((d) => (
           <span
             key={d}
-            className="text-faint absolute top-1.5 font-mono text-[12px] whitespace-nowrap"
+            className="text-faint absolute top-1.5 text-xs whitespace-nowrap"
             style={{ left: `${(d / TIMELINE_DAYS) * 100}%` }}
           >
             {d === 0 ? "Today" : formatShortDay(now + d * DAY)}
@@ -140,9 +140,9 @@ function Agenda({ data, textOf, now }: Parts) {
   const more = data.totals.expires + data.totals.change + data.totals.accessEnds - shown.length;
   return (
     <div className="xl:hidden">
-      <ul className={cardList}>
+      <ul className={rowList}>
         {shown.map((e) => (
-          <CardRow
+          <ListRow
             key={`${e.kind}${e.subjectId}${e.vaultId}`}
             title={<Link href={hrefOf(e)}>{textOf(e)}</Link>}
             detail={`${LANES.find((l) => l.kind === e.kind)?.name} ${relativeDays(e.at)}`}
@@ -152,7 +152,7 @@ function Agenda({ data, textOf, now }: Parts) {
           />
         ))}
       </ul>
-      {more > 0 && <p className="text-muted-foreground pt-2 text-[13px]">and {more} more</p>}
+      {more > 0 && <p className="text-muted-foreground pt-2 text-sm">and {more} more</p>}
     </div>
   );
 }

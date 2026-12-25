@@ -35,9 +35,9 @@ function Groups() {
   const [creating, setCreating] = useState(false);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-12">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <p className="text-muted-foreground max-w-xl text-[13.5px] leading-relaxed">
+        <p className="text-muted-foreground max-w-xl text-sm leading-relaxed">
           Everyone in a group can open every vault in it, as their own role allows.
         </p>
         <button type="button" className={buttonStyles.primary} onClick={() => setCreating(true)}>
@@ -78,23 +78,21 @@ function Groups() {
 
 function GroupList({ groups }: { groups: Group[] }) {
   return (
-    <section aria-labelledby="groups-heading" className="border-border bg-card rounded-xl border">
-      <header className="border-border flex items-baseline justify-between gap-2 border-b px-5 py-4">
-        <h2 id="groups-heading" className="text-foreground text-[15px] font-semibold">
-          Groups
-        </h2>
-        <span className="text-faint font-mono text-[13px] tabular-nums">{groups.length}</span>
+    <section aria-labelledby="groups-heading">
+      <header className="border-border flex items-baseline justify-between gap-2 border-b pb-4">
+        <h2 id="groups-heading">Groups</h2>
+        <span className="text-muted-foreground text-sm tabular-nums">{groups.length}</span>
       </header>
-      <ul className="divide-border-subtle divide-y" aria-label="Groups">
+      <ul className="divide-border divide-y" aria-label="Groups">
         {groups.map((g) => (
-          <li key={g.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3.5">
+          <li key={g.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3.5">
             <Link
               href={`/settings/groups/${g.id}`}
-              className="text-foreground min-w-0 flex-1 basis-56 truncate text-[14px] font-medium hover:underline"
+              className="text-foreground min-w-0 flex-1 basis-56 truncate text-base font-semibold hover:underline"
             >
               {g.name}
             </Link>
-            <span className="text-muted-foreground font-mono text-[13px] tabular-nums">
+            <span className="text-muted-foreground text-sm tabular-nums">
               {count(g.memberCount, "person", "people")} · {count(g.vaultCount, "vault")}
             </span>
           </li>

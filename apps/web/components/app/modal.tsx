@@ -62,20 +62,20 @@ export function Modal({
         >
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <Dialog.Title className="text-foreground text-[17px] font-semibold tracking-[-0.01em]">
+              <Dialog.Title className="text-foreground text-lg font-semibold tracking-[-0.01em]">
                 {title}
               </Dialog.Title>
               {description && (
-                <Dialog.Description className="text-muted-foreground mt-1.5 text-[13.5px] leading-relaxed">
+                <Dialog.Description className="text-muted-foreground mt-1.5 text-sm leading-relaxed">
                   {description}
                 </Dialog.Description>
               )}
             </div>
             <Dialog.Close
               aria-label="Close"
-              className="text-faint hover:bg-muted hover:text-foreground -m-1.5 flex size-8 shrink-0 items-center justify-center rounded-sm transition-colors"
+              className="text-faint hover:bg-muted hover:text-foreground -m-1.5 flex size-10 shrink-0 items-center justify-center rounded-sm transition-colors"
             >
-              <X size={15} strokeWidth={1.75} aria-hidden="true" />
+              <X size={17} strokeWidth={1.75} aria-hidden="true" />
             </Dialog.Close>
           </div>
           <div className="mt-6">{children}</div>

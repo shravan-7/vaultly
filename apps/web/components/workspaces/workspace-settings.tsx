@@ -130,14 +130,12 @@ function WorkspaceSettingsForm({ workspace }: { workspace: Workspace }) {
   };
 
   return (
-    <div className="space-y-8">
-      <section aria-labelledby="ws-general" className="border-border bg-card rounded-xl border">
-        <header className="border-border border-b px-5 py-4">
-          <h2 id="ws-general" className="text-foreground text-[15px] font-semibold">
-            General
-          </h2>
+    <div className="space-y-14">
+      <section aria-labelledby="ws-general">
+        <header className="border-border border-b pb-4">
+          <h2 id="ws-general">General</h2>
         </header>
-        <form onSubmit={handleSubmit(onRename)} noValidate className="space-y-6 p-5">
+        <form onSubmit={handleSubmit(onRename)} noValidate className="space-y-6 pt-5">
           <div>
             <label htmlFor="ws-name" className={labelStyles}>
               Name
@@ -175,7 +173,7 @@ function WorkspaceSettingsForm({ workspace }: { workspace: Workspace }) {
             <Detail term="Address" value={workspace.slug} />
             <Detail term="Created" value={formatDate(workspace.createdAt)} />
           </dl>
-          <p className="text-faint text-[13px]">
+          <p className="text-muted-foreground text-sm">
             {manage
               ? "The address is fixed when the workspace is created; renaming doesn't move it."
               : "Only the owner can rename or delete this workspace."}
@@ -190,14 +188,12 @@ function WorkspaceSettingsForm({ workspace }: { workspace: Workspace }) {
       {workspace.role === "owner" && <TransferOwnership workspace={workspace} />}
 
       {manage && (
-        <section aria-labelledby="ws-danger" className="border-error/60 rounded-sm border">
-          <header className="border-error/40 border-b px-5 py-4">
-            <h2 id="ws-danger" className="text-foreground text-[15px] font-semibold">
-              Delete workspace
-            </h2>
+        <section aria-labelledby="ws-danger">
+          <header className="border-border border-b pb-4">
+            <h2 id="ws-danger">Delete workspace</h2>
           </header>
-          <div className="flex flex-wrap items-center justify-between gap-4 p-5">
-            <p className="text-muted-foreground max-w-[52ch] text-[14px] leading-relaxed">
+          <div className="flex flex-wrap items-center justify-between gap-4 pt-5">
+            <p className="text-muted-foreground max-w-[52ch] text-base leading-relaxed">
               Deletes <span className="text-foreground font-medium">{workspace.name}</span> with all
               of its vaults ({workspace.vaultCount}) and secrets ({workspace.secretCount}). You lose
               access immediately.
@@ -214,14 +210,12 @@ function WorkspaceSettingsForm({ workspace }: { workspace: Workspace }) {
       )}
 
       {canLeave && (
-        <section aria-labelledby="ws-leave" className="border-border bg-card rounded-xl border">
-          <header className="border-border border-b px-5 py-4">
-            <h2 id="ws-leave" className="text-foreground text-[15px] font-semibold">
-              Leave workspace
-            </h2>
+        <section aria-labelledby="ws-leave">
+          <header className="border-border border-b pb-4">
+            <h2 id="ws-leave">Leave workspace</h2>
           </header>
-          <div className="flex flex-wrap items-center justify-between gap-4 p-5">
-            <p className="text-muted-foreground max-w-[52ch] text-[14px] leading-relaxed">
+          <div className="flex flex-wrap items-center justify-between gap-4 pt-5">
+            <p className="text-muted-foreground max-w-[52ch] text-base leading-relaxed">
               You lose access to{" "}
               <span className="text-foreground font-medium">{workspace.name}</span> at once, and the
               share links you made here are revoked. To come back, someone has to invite you again.
@@ -263,7 +257,7 @@ function Detail({ term, value }: { term: string; value: string }) {
   return (
     <div>
       <dt className={labelStyles}>{term}</dt>
-      <dd className="text-foreground mt-1.5 font-mono text-[13px] tabular-nums">{value}</dd>
+      <dd className="text-foreground mt-1.5 text-sm tabular-nums">{value}</dd>
     </div>
   );
 }

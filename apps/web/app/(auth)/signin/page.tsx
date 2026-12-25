@@ -1,5 +1,15 @@
 "use client";
 
+import { fieldStyles, labelStyles } from "@/components/app/styles";
+import {
+  authErrorClass,
+  authInputClass,
+  authLinkClass,
+  authNoteClass,
+  authPrimaryClass,
+  authSecondaryClass,
+  authToggleClass,
+} from "@/components/auth/auth-sheet";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -116,9 +126,8 @@ export default function LoginPage() {
 
   return (
     <div>
-      {/* The opened sheet */}
       <div>
-        <div className="bg-card border-border rounded-xl border px-6 py-8 sm:px-8">
+        <div>
           {/* Brand + header */}
           <div className="mb-8">
             <Link
@@ -128,36 +137,32 @@ export default function LoginPage() {
             >
               <Logo size={36} />
             </Link>
-            <h1 className="text-foreground mt-8 text-2xl font-semibold tracking-[-0.02em]">
-              Open your vault
-            </h1>
-            <p className="text-muted-foreground mt-2 text-[13px]">
+            <h1 className="mt-8 text-3xl">Open your vault</h1>
+            <p className="text-muted-foreground mt-2.5 text-base">
               Every opening is logged · access is revocable.
             </p>
           </div>
 
           {idled && !error && (
-            <p role="status" className="text-foreground mb-6 text-[13px] leading-relaxed">
+            <p role="status" className={authNoteClass}>
               You were signed out because nobody was using Vaultly. Sign in to carry on where you
               were.
             </p>
           )}
 
           {justReset && !error && (
-            <p role="status" className="text-foreground mb-6 text-[13px] leading-relaxed">
+            <p role="status" className={authNoteClass}>
               Password changed, and every device was signed out. Sign in with your new password.
             </p>
           )}
 
-          {/* Correction ink — a retryable error is a correction, not a
- record; red print on cream, never the irreversible stamp */}
           {error && (
-            <p role="alert" className="text-error mb-6 text-[13px] leading-relaxed">
+            <p role="alert" className={authErrorClass}>
               {error}
             </p>
           )}
           {oauthError && !error && (
-            <p role="alert" className="text-error mb-6 text-[13px] leading-relaxed">
+            <p role="alert" className={authErrorClass}>
               {oauthError}
             </p>
           )}
@@ -188,9 +193,7 @@ export default function LoginPage() {
             >
               <div>
                 <label htmlFor="email">
-                  <span className="text-foreground block text-[13px] leading-snug font-medium">
-                    Email
-                  </span>
+                  <span className={labelStyles}>Email</span>
                 </label>
                 <input
                   id="email"
@@ -206,11 +209,11 @@ export default function LoginPage() {
                     emailRef.current = el;
                     emailField.ref(el);
                   }}
-                  className="placeholder:text-faint border-field bg-card text-foreground focus:border-sage mt-2 w-full rounded-lg border px-3 py-2.5 text-[13px] transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                  className={authInputClass}
                   placeholder="you@example.com"
                 />
                 {errors.email && (
-                  <p id="email-error" className="text-error mt-1.5 text-[13px]">
+                  <p id="email-error" className="text-error mt-1.5 text-sm">
                     {errors.email.message}
                   </p>
                 )}
@@ -219,14 +222,9 @@ export default function LoginPage() {
               <div>
                 <div className="flex items-baseline justify-between">
                   <label htmlFor="password">
-                    <span className="text-foreground block text-[13px] leading-snug font-medium">
-                      Password
-                    </span>
+                    <span className={labelStyles}>Password</span>
                   </label>
-                  <Link
-                    href="/forgot-password"
-                    className="decoration-sage-wash text-sage hover:text-foreground text-[13px] underline underline-offset-[4px] transition-colors"
-                  >
+                  <Link href="/forgot-password" className={`${authLinkClass} text-sm`}>
                     Forgot password?
                   </Link>
                 </div>
@@ -239,35 +237,31 @@ export default function LoginPage() {
                     aria-invalid={errors.password ? true : undefined}
                     aria-describedby={errors.password ? "password-error" : undefined}
                     {...register("password")}
-                    className="placeholder:text-faint border-field bg-card text-foreground focus:border-sage w-full rounded-lg border px-3 py-2.5 pr-14 text-[13px] transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                    className={`${fieldStyles} pr-14`}
                     placeholder="••••••••"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
                     disabled={isLoading}
-                    className="text-muted-foreground hover:text-foreground absolute top-1/2 right-2 flex size-11 -translate-y-1/2 items-center justify-center transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                    className={authToggleClass}
                     aria-label={showPassword ? "Hide password" : "Show password"}
                   >
                     {showPassword ? (
-                      <EyeOff className="size-4" strokeWidth={2} />
+                      <EyeOff size={18} strokeWidth={1.75} />
                     ) : (
-                      <Eye className="size-4" strokeWidth={2} />
+                      <Eye size={18} strokeWidth={1.75} />
                     )}
                   </button>
                 </div>
                 {errors.password && (
-                  <p id="password-error" className="text-error mt-1.5 text-[13px]">
+                  <p id="password-error" className="text-error mt-1.5 text-sm">
                     {errors.password.message}
                   </p>
                 )}
               </div>
 
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="bg-sage-pill text-sage-pill-foreground hover:bg-sage-pill-hover inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-6 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50"
-              >
+              <button type="submit" disabled={isLoading} className={authPrimaryClass}>
                 {isLoading ? (
                   <>
                     <svg className="size-4 animate-spin" fill="none" viewBox="0 0 24 24">
@@ -298,29 +292,24 @@ export default function LoginPage() {
               type="button"
               onClick={() => void onPasskey()}
               disabled={isLoading}
-              className="border-field bg-card text-foreground hover:border-sage hover:bg-muted mt-3 inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border px-6 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50"
+              className={`${authSecondaryClass} mt-3`}
             >
-              <Fingerprint className="size-4" aria-hidden="true" />
+              <Fingerprint className="size-[18px]" aria-hidden="true" />
               Sign in with a passkey
             </button>
           )}
           <ProviderButtons next={next} disabled={isLoading} />
 
-          <div className="text-muted-foreground border-border-subtle mt-6 border-t pt-5 text-center text-[13px]">
+          <div className="text-muted-foreground border-border mt-8 border-t pt-6 text-center text-base">
             No vault yet?{" "}
-            <Link
-              href="/signup"
-              className="decoration-sage-wash text-sage hover:text-foreground underline underline-offset-[4px] transition-colors"
-            >
+            <Link href="/signup" className={authLinkClass}>
               Start one
             </Link>
           </div>
         </div>
       </div>
 
-      <p className="text-muted-foreground mt-6 text-center text-[13px]">
-        Open source and self-hosted.
-      </p>
+      <p className="text-muted-foreground mt-6 text-center text-sm">Open source and self-hosted.</p>
     </div>
   );
 }

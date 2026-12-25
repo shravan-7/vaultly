@@ -26,12 +26,10 @@ export function FirstSteps({
   return (
     <section
       aria-labelledby="first-steps"
-      className="border-border bg-card mt-6 rounded-xl border p-5"
+      className="border-border bg-card rounded-xl border p-5 sm:p-6"
     >
       <div className="flex items-center justify-between gap-4">
-        <h2 id="first-steps" className="text-foreground text-[15px] font-semibold">
-          First steps
-        </h2>
+        <h2 id="first-steps">First steps</h2>
         <button type="button" className={buttonStyles.ghost} onClick={() => hide(workspace.id)}>
           Hide
         </button>
@@ -43,7 +41,7 @@ export function FirstSteps({
               aria-hidden="true"
               className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border ${
                 step.done
-                  ? "bg-sage-pill text-sage-pill-foreground border-transparent"
+                  ? "bg-primary text-primary-foreground border-transparent"
                   : "border-border"
               }`}
             >
@@ -51,7 +49,7 @@ export function FirstSteps({
             </span>
             <div className="min-w-0 flex-1">
               {step.done ? (
-                <p className="text-muted-foreground text-[14px]">
+                <p className="text-muted-foreground text-base">
                   {step.title}
                   <span className="sr-only"> (done)</span>
                 </p>
@@ -59,13 +57,13 @@ export function FirstSteps({
                 <>
                   <Link
                     href={step.href}
-                    className={`text-foreground text-[14px] underline underline-offset-4 ${
+                    className={`text-foreground text-base underline underline-offset-4 ${
                       step === next ? "font-semibold" : "font-medium"
                     }`}
                   >
                     {step.title}
                   </Link>
-                  <p className="text-muted-foreground mt-0.5 text-[13px]">{step.hint}</p>
+                  <p className="text-muted-foreground mt-0.5 text-sm">{step.hint}</p>
                 </>
               )}
             </div>

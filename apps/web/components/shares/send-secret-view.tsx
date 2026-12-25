@@ -64,7 +64,7 @@ export function SendSecretView({ token }: { token: string }) {
         <Link href="/" aria-label="Vaultly home">
           <Logo size={30} />
         </Link>
-        <span className="text-muted-foreground text-[13px]">Send a secret</span>
+        <span className="text-muted-foreground text-sm">Send a secret</span>
       </div>
       {phase.kind === "loading" && (
         <Loading className="bg-card border-border h-48 rounded-xl border" />
@@ -78,11 +78,9 @@ export function SendSecretView({ token }: { token: string }) {
         />
       )}
       {(phase.kind === "gone" || phase.kind === "sent") && (
-        <div role="status" className="border-border bg-card rounded-xl border p-8 text-center">
-          <h1 className="text-foreground text-xl font-semibold">
-            {phase.kind === "sent" ? "Sent" : phase.title}
-          </h1>
-          <p className="text-muted-foreground mt-2 text-[14px]">
+        <div role="status" className="py-14 text-center">
+          <h1 className="text-3xl">{phase.kind === "sent" ? "Sent" : phase.title}</h1>
+          <p className="text-muted-foreground mt-2 text-base">
             {phase.kind === "sent"
               ? "It's in their vault, and they've been told. You can close this page."
               : phase.message}
@@ -131,26 +129,23 @@ function SendForm({
 
   return (
     <section aria-labelledby="send-title">
-      <p className="text-foreground text-[13.5px]">
+      <p className="text-foreground text-sm">
         {request.askedBy} from {request.workspaceName} asks you for
       </p>
-      <h1
-        id="send-title"
-        className="text-foreground mt-1 text-2xl font-semibold tracking-[-0.02em] break-words"
-      >
+      <h1 id="send-title" className="mt-1 text-3xl break-words">
         {request.label}
       </h1>
       {request.message && (
-        <p className="text-foreground border-border mt-4 border-l-2 pl-4 text-[14px] break-words whitespace-pre-wrap">
+        <p className="bg-muted text-foreground mt-5 rounded-xl px-5 py-4 text-base break-words whitespace-pre-wrap">
           {request.message}
         </p>
       )}
-      <p className="text-muted-foreground mt-3 text-[13px]">
+      <p className="text-muted-foreground mt-3 text-sm">
         This link works once, until {formatDateTime(request.expiresAt)}. Only send it if you know
         who&apos;s asking.
       </p>
       <form
-        className="border-border bg-card mt-6 space-y-5 rounded-xl border p-6"
+        className="border-border mt-8 space-y-5 border-t pt-8"
         noValidate
         onSubmit={handleSubmit(onSubmit)}
       >
@@ -179,7 +174,7 @@ function SendForm({
         >
           {isSubmitting ? "Sending…" : "Send"}
         </button>
-        <p className="text-faint text-[13px]">
+        <p className="text-muted-foreground text-sm">
           It&apos;s stored encrypted in their vault. You can&apos;t open or change it afterwards.
         </p>
       </form>

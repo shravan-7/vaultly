@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  ArrowLeft,
   Eye,
   EyeOff,
   FolderInput,
@@ -20,7 +19,6 @@ import {
   LoadError,
   PageHeader,
   buttonStyles,
-  labelStyles,
   toast,
 } from "@/components/app";
 import { VaultLoader } from "@/components/vaults/vault-loader";
@@ -48,6 +46,7 @@ import { MoreMenu, type MoreItem } from "@/components/app/more-menu";
 import { SecretActivity, SecretFacts, WhoCanOpen } from "./secret-side";
 import { ShareDialog } from "@/components/shares/share-dialog";
 import { ShareLinkList } from "@/components/shares/share-link-list";
+import { ValuesPanel } from "./values-panel";
 import { VersionHistory } from "./version-history";
 import { Loading } from "@/components/app/loading";
 
@@ -57,14 +56,14 @@ const RESEAL_AFTER_MS = 60_000;
 /**
  * SecretDetail - one secret: metadata always, values only when opened
  *
- * Values stay sealed (masked) until Reveal decrypts them on the server.
- * Opened, they sit on the cream sheet (the design's "opened" material), can
- * be copied field by field, and re-seal after a minute or on demand. They
- * live only in this component's state, never in the query cache.
+ * Values stay hidden until Reveal decrypts them on the server. Open, the
+ * panel they're in says so and counts down; they can be copied one by one,
+ * and hide again after a minute or on demand. They live only in this
+ * component's state, never in the query cache.
  */
 export function SecretDetail({ vaultId, secretId }: { vaultId: string; secretId: string }) {
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <VaultLoader vaultId={vaultId}>
         {(vault) => <SecretBody vault={vault} secretId={secretId} />}
       </VaultLoader>
@@ -93,28 +92,12 @@ function SecretBody({ vault, secretId }: { vault: Vault; secretId: string }) {
   // title ("Secret | Vaultly") stands.
   useDocumentTitle(secret?.label);
 
-  const back = (
-    <Link
-      href={`/vaults/${vault.id}`}
-      className="text-muted-foreground hover:text-foreground mb-5 inline-flex items-center gap-1.5 text-[13px] transition-colors lg:hidden"
-    >
-      <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
-      {vault.name}
-    </Link>
-  );
-
   if (isPending || (missing && (moved.isPending || movedTo))) {
-    return (
-      <>
-        {back}
-        <Loading className="bg-muted h-40 rounded-sm" />
-      </>
-    );
+    return <Loading className="bg-muted h-40 rounded-sm" />;
   }
   if (missing) {
     return (
       <>
-        {back}
         <EmptyState
           icon={KeyRound}
           title="Secret not found"
@@ -124,16 +107,10 @@ function SecretBody({ vault, secretId }: { vault: Vault; secretId: string }) {
     );
   }
   if (isLoadingError) {
-    return (
-      <>
-        {back}
-        <LoadError what="this secret" onRetry={() => void refetch()} />
-      </>
-    );
+    return <LoadError what="this secret" onRetry={() => void refetch()} />;
   }
   return (
     <>
-      {back}
       <SecretView key={secret.id} vault={vault} secret={secret} />
     </>
   );
@@ -231,7 +208,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
                 onClick={() => void onRestore()}
                 disabled={restore.isPending}
               >
-                <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
+                <RotateCcw size={17} strokeWidth={1.75} aria-hidden="true" />
                 Restore
               </button>
             )
@@ -243,7 +220,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
                   href={`/vaults/${vault.id}/secrets/${secret.id}/edit`}
                   className={`${buttonStyles.outline}`}
                 >
-                  <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
+                  <Pencil size={17} strokeWidth={1.75} aria-hidden="true" />
                   Edit
                 </Link>
               )}
@@ -253,7 +230,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
                   className={buttonStyles.outline}
                   onClick={() => setSharing(true)}
                 >
-                  <Share2 size={14} strokeWidth={1.75} aria-hidden="true" />
+                  <Share2 size={17} strokeWidth={1.75} aria-hidden="true" />
                   Share
                 </button>
               )}
@@ -276,7 +253,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
       {secret.status === "expired" && secret.expiresAt && (
         <div
           role="status"
-          className="border-border text-foreground mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed px-4 py-3 text-[13.5px]"
+          className="bg-warning-wash text-foreground mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl py-3 pr-3 pl-5 text-base"
         >
           <p>
             This secret expired on {formatDate(secret.expiresAt)}. It&apos;s still readable; rotate
@@ -297,7 +274,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
       {secret.expiringSoon && secret.expiresAt && (
         <div
           role="status"
-          className="border-warning/40 text-warning bg-warning-wash mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-[13.5px]"
+          className="bg-warning-wash mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl py-3 pr-3 pl-5 text-base"
         >
           <p className="text-foreground">
             Expires on {formatDate(secret.expiresAt)}. Extend or rotate it before then.
@@ -317,7 +294,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
       {overdue && secret.rotationDueAt && (
         <div
           role="status"
-          className="border-warning/40 bg-warning-wash mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-[13.5px]"
+          className="bg-warning-wash mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl py-3 pr-3 pl-5 text-base"
         >
           <p className="text-foreground">
             Due to change on {formatDate(secret.rotationDueAt)}. Give it a new value where it&apos;s
@@ -335,71 +312,72 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
       )}
 
       {trashed && (
-        <p
-          role="status"
-          className="border-border text-foreground mt-6 rounded-lg border border-dashed px-4 py-3 text-[13.5px]"
-        >
+        <p role="status" className="bg-muted text-foreground mt-6 rounded-xl px-5 py-4 text-base">
           This secret is in the trash. Restore it to edit it again.
         </p>
       )}
 
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="min-w-0 space-y-10">
+      <div className="mt-8 grid grid-cols-1 gap-x-14 gap-y-12 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0 space-y-12">
           <section aria-labelledby="values-heading">
-            <div className="mb-3 flex items-center justify-between gap-4">
-              <h2 id="values-heading" className={labelStyles}>
-                Values {values ? "· shown" : "· hidden"}
-              </h2>
-              {!allowed("reveal_secrets") ? (
-                <span className="text-faint font-mono text-[13px] tabular-nums">
-                  Viewers can&apos;t open values
-                </span>
-              ) : values ? (
-                <button
-                  type="button"
-                  className={buttonStyles.ghost}
-                  onClick={() => setOpened(null)}
-                >
-                  <EyeOff size={14} strokeWidth={1.75} aria-hidden="true" />
-                  Hide
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className={buttonStyles.outline}
-                  onClick={() => void open()}
-                  disabled={reveal.isPending}
-                >
-                  <Eye size={14} strokeWidth={1.75} aria-hidden="true" />
-                  {reveal.isPending ? "Decrypting…" : "Reveal"}
-                </button>
-              )}
-            </div>
-
             {values ? (
               <OpenedSheet
                 spec={spec}
                 values={values.fields}
                 customFields={values.customFields}
-                note="Hidden again on its own."
+                note="The audit log has a record that you opened it."
                 sealDeadline={sealedAt}
-                sealTotalMs={RESEAL_AFTER_MS}
+                headingId="values-heading"
+                action={
+                  <button
+                    type="button"
+                    className={buttonStyles.primary}
+                    onClick={() => setOpened(null)}
+                  >
+                    <EyeOff size={17} strokeWidth={1.75} aria-hidden="true" />
+                    Hide
+                  </button>
+                }
               />
             ) : (
-              <HiddenValues
-                key={state}
-                vaultId={vault.id}
-                secretId={secret.id}
-                spec={spec}
-                canOpen={allowed("reveal_secrets")}
-                hideAfterMs={RESEAL_AFTER_MS}
-              />
+              <ValuesPanel
+                open={false}
+                title={
+                  <h2 id="values-heading" className="text-foreground text-base tracking-normal">
+                    Values are hidden
+                  </h2>
+                }
+                action={
+                  allowed("reveal_secrets") ? (
+                    <button
+                      type="button"
+                      className={buttonStyles.primary}
+                      onClick={() => void open()}
+                      disabled={reveal.isPending}
+                    >
+                      <Eye size={17} strokeWidth={1.75} aria-hidden="true" />
+                      {reveal.isPending ? "Decrypting…" : "Reveal"}
+                    </button>
+                  ) : (
+                    <span className="pr-3 text-sm">Viewers can&apos;t open values</span>
+                  )
+                }
+              >
+                <HiddenValues
+                  key={state}
+                  vaultId={vault.id}
+                  secretId={secret.id}
+                  spec={spec}
+                  canOpen={allowed("reveal_secrets")}
+                  hideAfterMs={RESEAL_AFTER_MS}
+                />
+              </ValuesPanel>
             )}
           </section>
 
           {!trashed && allowed("share_secrets") && (
             <section aria-labelledby="share-heading">
-              <h2 id="share-heading" className={`${labelStyles} mb-3`}>
+              <h2 id="share-heading" className="mb-3">
                 Active share links
               </h2>
               <ShareLinkList
@@ -415,7 +393,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
 
           <VersionHistory vault={vault} secret={secret} />
         </div>
-        <aside aria-label="About this secret" className="min-w-0 space-y-6">
+        <aside aria-label="About this secret" className="min-w-0 space-y-10 sm:max-xl:max-w-xl">
           <SecretFacts secret={secret} overdue={overdue} />
           {allowed("manage_vault_access") && <WhoCanOpen vault={vault} />}
           {allowed("view_audit") && <SecretActivity secretId={secret.id} />}

@@ -1,7 +1,7 @@
 const TONES = {
   quiet: "bg-muted text-muted-foreground",
-  sage: "bg-sage-wash text-sage",
-  lav: "bg-lav-wash text-lav",
+  brand: "bg-brand-wash text-brand",
+  strong: "border-field text-foreground border",
   warning: "bg-warning-wash text-warning",
   error: "bg-error-wash text-error",
 };
@@ -22,7 +22,7 @@ export function Mark({
       title={label}
       role={label ? "img" : undefined}
       aria-label={label}
-      className={`inline-flex h-5 shrink-0 items-center rounded-md px-1.5 text-[12px] leading-none font-medium ${TONES[tone]}`}
+      className={`inline-flex h-6 shrink-0 items-center rounded-md px-2 text-xs leading-none font-medium ${TONES[tone]}`}
     >
       {children}
     </span>

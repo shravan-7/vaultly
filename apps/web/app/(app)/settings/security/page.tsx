@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Security" };
 
 export default function SecuritySettingsPage() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-14">
       <ChangePassword />
       <SignInMethods />
       <PasskeySettings />

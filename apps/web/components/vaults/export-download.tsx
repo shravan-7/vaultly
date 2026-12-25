@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { ArrowLeft, Download } from "lucide-react";
+import { Download } from "lucide-react";
 import { LoadError, PageHeader, buttonStyles, toast } from "@/components/app";
 import { getErrorMessage } from "@/lib/api-errors";
 import { downloadExport, useVaultExports } from "@/lib/exports/hooks";
@@ -54,16 +53,9 @@ export function ExportDownload({
   };
 
   return (
-    <div className="mx-auto max-w-2xl">
-      <Link
-        href={`/vaults/${vaultId}`}
-        className="text-muted-foreground hover:text-foreground mb-5 inline-flex items-center gap-1.5 text-[13px] transition-colors lg:hidden"
-      >
-        <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
-        Back to the vault
-      </Link>
+    <div className="max-w-2xl">
       <PageHeader title="Vault export" />
-      <div className="mt-6 text-[14px]">
+      <div className="mt-6 text-base">
         {notMember ? (
           <p className="text-muted-foreground">
             This export isn&apos;t available. Exports are deleted after 7 days, and only the person
@@ -93,7 +85,7 @@ export function ExportDownload({
                 ? "An encrypted ZIP of every secret. Its password is in a separate email."
                 : "A .env file of the API keys and environment files, in plain text."}
             </p>
-            <p className="text-muted-foreground font-mono text-[13px] tabular-nums">
+            <p className="text-muted-foreground text-sm tabular-nums">
               {item.secretCount} secrets · {item.fileName} · deleted{" "}
               {formatDateTime(item.expiresAt)}
             </p>
@@ -103,7 +95,7 @@ export function ExportDownload({
               onClick={onDownload}
               disabled={busy}
             >
-              <Download size={14} strokeWidth={1.75} aria-hidden="true" />
+              <Download size={17} strokeWidth={1.75} aria-hidden="true" />
               Download
             </button>
           </div>

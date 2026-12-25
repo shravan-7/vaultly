@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { buttonStyles } from "@/components/app/styles";
 
 /**
  * Error - uncaught error boundary for the public shell
@@ -25,30 +26,26 @@ export default function Error({
       className="bg-background text-foreground flex min-h-screen flex-col items-center justify-center px-4 antialiased"
     >
       <div className="w-full max-w-md text-center">
-        <p className="status-bad">failed</p>
+        <p className="text-error text-sm font-medium">Failed</p>
         <h1 className="mt-6 text-3xl font-semibold tracking-[-0.02em] text-balance">
           This page failed to load.
         </h1>
-        <p className="text-muted-foreground mx-auto mt-4 max-w-[44ch] text-[14px] leading-relaxed">
+        <p className="text-muted-foreground mx-auto mt-4 max-w-[44ch] text-base leading-relaxed">
           Something went wrong while rendering it. Nothing you have stored was touched.
           {error.digest && (
-            <span className="text-faint font-mono text-[13px] tabular-nums">
+            <span className="text-muted-foreground font-mono text-sm tabular-nums">
               {" "}
               Reference: {error.digest}
             </span>
           )}
         </p>
         <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
-          <button
-            type="button"
-            onClick={reset}
-            className="bg-sage-pill text-sage-pill-foreground hover:bg-sage-pill-hover inline-flex h-11 items-center justify-center rounded-lg px-6 text-[14px] font-medium transition-colors"
-          >
+          <button type="button" onClick={reset} className={buttonStyles.primary}>
             Try again
           </button>
           <Link
             href="/"
-            className="text-muted-foreground decoration-sage-line hover:text-foreground inline-flex h-11 items-center justify-center px-6 text-[14px] underline underline-offset-[6px] transition-colors"
+            className="text-muted-foreground decoration-brand-line hover:text-foreground inline-flex h-11 items-center justify-center px-6 text-base underline underline-offset-[6px] transition-colors"
           >
             Return home
           </Link>

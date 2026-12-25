@@ -8,6 +8,7 @@ import {
   LoadError,
   PageHeader,
   buttonStyles,
+  selectionBar,
   fieldStyles,
   toast,
 } from "@/components/app";
@@ -31,7 +32,7 @@ import { TrashList } from "./trash-list";
 export function TrashView() {
   const days = useTrashDays();
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <PageHeader
         title="Trash"
         description={`Deleted vaults and secrets can be restored for ${days} ${days === 1 ? "day" : "days"}. Then they're deleted for good.`}
@@ -111,7 +112,7 @@ function TrashContents() {
     },
   };
   return (
-    <div className="mt-6 space-y-8">
+    <div className="mt-7 space-y-12">
       <div className="space-y-3">
         <input
           type="search"
@@ -125,13 +126,13 @@ function TrashContents() {
         {chosen.length > 0 && <ChosenBar chosen={chosen} onClear={() => setTicked(new Set())} />}
       </div>
       {empty && (
-        <p className="text-muted-foreground text-[14px]" role="status">
+        <p className="text-muted-foreground text-base" role="status">
           Nothing in the trash matches.
         </p>
       )}
       {deletedVaults.length > 0 && (
         <section>
-          <h2 className="text-foreground mb-3 text-[16px] font-medium">Vaults</h2>
+          <h2 className="mb-3">Vaults</h2>
           <TrashList
             label="Deleted vaults"
             pick={pick}
@@ -148,7 +149,7 @@ function TrashContents() {
       )}
       {trashed.length > 0 && (
         <section>
-          <h2 className="text-foreground mb-3 text-[16px] font-medium">Secrets</h2>
+          <h2 className="mb-3">Secrets</h2>
           <TrashList
             label="Deleted secrets"
             pick={pick}
@@ -197,12 +198,8 @@ function ChosenBar({ chosen, onClear }: { chosen: Named[]; onClear: () => void }
     }
   };
   return (
-    <div
-      role="group"
-      aria-label="Selected"
-      className="border-border bg-background sticky top-16 z-20 flex flex-wrap items-center gap-2 rounded-lg border px-4 py-2.5 lg:top-[72px]"
-    >
-      <p role="status" className="text-foreground mr-auto text-[14px]">
+    <div role="group" aria-label="Selected" className={selectionBar}>
+      <p role="status" className="text-foreground mr-auto text-base">
         {chosen.length} selected
         {why && <span className="text-muted-foreground"> · {why}</span>}
       </p>
@@ -212,7 +209,7 @@ function ChosenBar({ chosen, onClear }: { chosen: Named[]; onClear: () => void }
         disabled={restore.isPending}
         onClick={() => void onRestore()}
       >
-        <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
+        <RotateCcw size={17} strokeWidth={1.75} aria-hidden="true" />
         Restore selected
       </button>
       <button

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { MonitorSmartphone } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ConfirmDialog, LoadError, buttonStyles, toast } from "@/components/app";
+import { ConfirmDialog, LoadError, buttonStyles, toast, Mark } from "@/components/app";
 import { ME_QUERY_KEY, SESSIONS_KEY, useActiveSessions, useMe } from "@/lib/account/hooks";
 import { getErrorMessage } from "@/lib/api-errors";
 import { formatDateTime } from "@/lib/format";
@@ -44,13 +44,11 @@ export function ActiveSessions() {
   };
 
   return (
-    <section aria-labelledby="sessions-heading" className="border-border bg-card rounded-xl border">
-      <header className="border-border flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
+    <section aria-labelledby="sessions-heading">
+      <header className="border-border flex flex-wrap items-center justify-between gap-3 border-b pb-4">
         <div>
-          <h2 id="sessions-heading" className="text-foreground text-[15px] font-semibold">
-            Active sessions
-          </h2>
-          <p className="text-muted-foreground mt-1 text-[13px]">
+          <h2 id="sessions-heading">Active sessions</h2>
+          <p className="text-muted-foreground mt-1 text-sm">
             Where your account is signed in. Signing a session out ends it at once.
           </p>
         </div>
@@ -65,9 +63,9 @@ export function ActiveSessions() {
         )}
       </header>
 
-      {isPending && <Loading className="bg-muted m-5 h-20 rounded-sm" />}
+      {isPending && <Loading className="bg-muted mt-5 h-20 rounded-sm" />}
       {isLoadingError && (
-        <div className="p-5">
+        <div className="pt-5">
           <LoadError what="your sessions" onRetry={() => void refetch()} />
         </div>
       )}
@@ -108,7 +106,7 @@ function SessionRow({
   onSignOut: () => void;
 }) {
   return (
-    <li className="flex flex-wrap items-center gap-4 px-5 py-4">
+    <li className="flex flex-wrap items-center gap-4 py-4">
       <MonitorSmartphone
         size={18}
         strokeWidth={1.75}
@@ -116,15 +114,11 @@ function SessionRow({
         aria-hidden="true"
       />
       <div className="min-w-0 flex-1">
-        <p className="text-foreground text-[14px] font-medium">
+        <p className="text-foreground flex flex-wrap items-center gap-2.5 text-base font-semibold">
           {session.browser}
-          {session.current && (
-            <span className="border-sage-line bg-sage-wash text-sage ml-2 rounded-sm border px-1.5 py-0.5 text-[12px] font-semibold">
-              This session
-            </span>
-          )}
+          {session.current && <Mark tone="brand">This session</Mark>}
         </p>
-        <p className="text-muted-foreground mt-0.5 font-mono text-[13px] tabular-nums">
+        <p className="text-muted-foreground mt-0.5 text-sm tabular-nums">
           {session.ipAddress || "Unknown address"} · signed in {formatDateTime(session.startedAt)} ·
           last used {formatDateTime(session.lastUsedAt)}
         </p>
@@ -155,17 +149,14 @@ function NewSignInEmails() {
   const on = me?.notifyNewSignIn ?? true;
 
   return (
-    <div className="border-border flex flex-wrap items-center justify-between gap-4 border-t px-5 py-4">
-      <label
-        htmlFor="notify-new-sign-in"
-        className="text-muted-foreground max-w-[56ch] text-[14px]"
-      >
+    <div className="border-border flex flex-wrap items-center justify-between gap-4 border-t py-4">
+      <label htmlFor="notify-new-sign-in" className="text-muted-foreground max-w-[56ch] text-base">
         Email me when my account signs in from a browser it hasn&apos;t used before
       </label>
       <input
         id="notify-new-sign-in"
         type="checkbox"
-        className="accent-sage size-4"
+        className="accent-brand size-4"
         checked={on}
         disabled={!me || toggle.isPending}
         onChange={(e) => toggle.mutate(e.target.checked)}

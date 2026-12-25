@@ -69,7 +69,7 @@ function SheetBody({ link, onRevoked }: { link: ShareLinkDetail; onRevoked: () =
 
   return (
     <div className="mt-5 space-y-6">
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-4 font-mono text-[13px] tabular-nums sm:grid-cols-3">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-4 text-sm tabular-nums sm:grid-cols-3">
         <Item label="Status" value={SHARE_STATE[link.state].label} />
         <Item label="Views" value={viewsText(link)} />
         <Item label="Version" value={`v${link.versionNumber}`} />
@@ -83,18 +83,18 @@ function SheetBody({ link, onRevoked }: { link: ShareLinkDetail; onRevoked: () =
           Opened
         </h3>
         {views.length === 0 ? (
-          <p className="text-muted-foreground border-border mt-2 rounded-sm border px-4 py-4 text-[13px]">
+          <p className="text-muted-foreground border-border mt-2 rounded-sm border px-4 py-4 text-sm">
             Nobody has opened this link yet.
           </p>
         ) : (
           <ul
             aria-label="View history"
-            className="border-border bg-card divide-border-subtle mt-2 divide-y rounded-xl border"
+            className="divide-border border-border mt-2 divide-y border-t"
           >
             {views.map((v) => (
               <li
                 key={v.id}
-                className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-2.5 font-mono text-[13px] tabular-nums"
+                className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-2.5 text-sm tabular-nums"
               >
                 <span className="text-foreground">{formatDateTime(v.viewedAt)}</span>
                 <span className="text-muted-foreground">{v.ip || "unknown address"}</span>

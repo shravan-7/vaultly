@@ -77,7 +77,7 @@ export default function ResetPasswordPage() {
   if (token === "" || linkDead) {
     return (
       <AuthSheet title="This link doesn't work">
-        <p className="text-muted-foreground text-[13px] leading-relaxed">
+        <p className="text-muted-foreground text-sm leading-relaxed">
           It was already used, it expired (reset links last an hour), a newer link replaced it, or
           it was copied incompletely.
         </p>

@@ -27,7 +27,7 @@ export function FavoriteButton({
       title={label && (favorite ? "Remove from favorites" : "Add to favorites")}
       className={
         label
-          ? "text-faint hover:text-foreground hover:bg-background flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors"
+          ? "text-muted-foreground hover:text-foreground hover:bg-background flex size-10 shrink-0 items-center justify-center rounded-lg transition-colors"
           : buttonStyles.ghost
       }
       onClick={() =>
@@ -37,10 +37,10 @@ export function FavoriteButton({
       }
     >
       <Star
-        size={14}
+        size={17}
         strokeWidth={1.75}
         aria-hidden="true"
-        className={favorite ? "text-sage fill-current" : ""}
+        className={favorite ? "text-brand fill-current" : ""}
       />
       {!label && "Favorite"}
     </button>

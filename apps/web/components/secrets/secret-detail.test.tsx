@@ -70,7 +70,6 @@ const vault: Vault = {
   workspaceId: "w1",
   name: "Production",
   description: "",
-  color: "#6366f1",
   secretCount: 1,
   access: "full",
   createdBy: "u1",
@@ -239,13 +238,13 @@ describe("a new version under an open page", () => {
     show(1);
     const page = render(<SecretDetail vaultId="v1" secretId="s1" />);
     fireEvent.click(screen.getByRole("button", { name: "Reveal" }));
-    expect(await screen.findByText(/Values · shown/)).toBeVisible();
+    expect(await screen.findByText(/^Open\./)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Share" }));
     const link = screen.getByTestId("link").textContent;
 
     show(2);
     page.rerender(<SecretDetail vaultId="v1" secretId="s1" />);
-    expect(screen.getByText(/Values · hidden/)).toBeVisible();
+    expect(screen.getByText(/^Values are hidden/)).toBeVisible();
     expect(screen.getByTestId("link")).toHaveTextContent(link ?? "none");
   });
 });

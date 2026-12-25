@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Controller,
@@ -11,7 +10,7 @@ import {
   type Control,
   type UseFormRegisterReturn,
 } from "react-hook-form";
-import { ArrowLeft, Eye, EyeOff, Plus, WandSparkles, X } from "lucide-react";
+import { Eye, EyeOff, Plus, WandSparkles, X } from "lucide-react";
 import {
   ConfirmDialog,
   PageHeader,
@@ -91,14 +90,7 @@ export function SecretForm({
   const guard = useLeaveGuard(dirty);
 
   return (
-    <div className="mx-auto max-w-3xl">
-      <Link
-        href={backHref}
-        className="text-muted-foreground hover:text-foreground mb-5 inline-flex items-center gap-1.5 text-[13px] transition-colors lg:hidden"
-      >
-        <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
-        {secret ? secret.label : vault.name}
-      </Link>
+    <div className="max-w-3xl">
       {type ? (
         <SecretFields
           vault={vault}
@@ -150,17 +142,17 @@ function TypePicker({
             <button
               type="button"
               onClick={() => onPick(type)}
-              className="border-border bg-card hover:border-border hover:bg-muted flex w-full items-start gap-4 rounded-xl border p-4 text-left transition-colors"
+              className="border-border bg-card hover:border-field hover:bg-muted flex w-full items-start gap-4 rounded-xl border p-4 text-left transition-colors"
             >
               <span
                 aria-hidden="true"
-                className="border-border text-muted-foreground flex size-9 shrink-0 items-center justify-center rounded-sm border"
+                className="bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-lg"
               >
-                <Icon size={16} strokeWidth={1.75} />
+                <Icon size={18} strokeWidth={1.75} />
               </span>
               <span>
-                <span className="text-foreground block text-[14px] font-semibold">{label}</span>
-                <span className="text-muted-foreground mt-1 block text-[13px] leading-relaxed">
+                <span className="text-foreground block text-base font-semibold">{label}</span>
+                <span className="text-muted-foreground mt-1 block text-sm leading-relaxed">
                   {description}
                 </span>
               </span>
@@ -267,14 +259,14 @@ function SecretFields({
         description={spec.description}
         actions={
           onChangeType && (
-            <button type="button" className={buttonStyles.ghost} onClick={onChangeType}>
+            <button type="button" className={buttonStyles.outline} onClick={onChangeType}>
               Change type
             </button>
           )
         }
       />
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="mt-8 space-y-8">
-        <fieldset className="border-border bg-card space-y-5 rounded-xl border p-5">
+        <fieldset className="space-y-5">
           <legend className={legendStyles}>About</legend>
           <div>
             <label htmlFor="secret-label" className={labelStyles}>
@@ -388,7 +380,7 @@ function SecretFields({
                 {errors.expiresOn.message}
               </p>
             ) : (
-              <p id="secret-expiry-hint" className="text-faint mt-1.5 text-[13px]">
+              <p id="secret-expiry-hint" className="text-muted-foreground mt-1.5 text-sm">
                 At the end of that day it&apos;s marked expired. It stays readable.
               </p>
             )}
@@ -411,14 +403,14 @@ function SecretFields({
                 </option>
               ))}
             </select>
-            <p id="secret-rotate-hint" className="text-faint mt-1.5 text-[13px]">
+            <p id="secret-rotate-hint" className="text-muted-foreground mt-1.5 text-sm">
               Counted from its last new value. When it&apos;s due, whoever looks after it is
               reminded. It keeps working.
             </p>
           </div>
         </fieldset>
 
-        <fieldset className="border-border bg-card space-y-5 rounded-xl border p-5">
+        <fieldset className="border-border space-y-5 border-t pt-8">
           <legend className={legendStyles}>Values, encrypted</legend>
           {spec.fields.map((field) => (
             <ValueField
@@ -442,7 +434,7 @@ function SecretFields({
               })}
             />
           ))}
-          <p className="text-faint text-[13px]">
+          <p className="text-muted-foreground text-sm">
             Values are encrypted with AES-256-GCM before they&apos;re stored and only decrypted when
             someone reveals them.
           </p>
@@ -459,7 +451,7 @@ function SecretFields({
 
         <div className="bg-background border-border sticky bottom-0 z-20 -mx-1 flex flex-wrap items-center justify-end gap-3 border-t px-1 py-4">
           {formError && (
-            <p role="alert" className="text-error min-w-0 flex-1 basis-60 text-[13px]">
+            <p role="alert" className="text-error min-w-0 flex-1 basis-60 text-sm">
               {formError}
             </p>
           )}
@@ -569,7 +561,7 @@ export function ValueField({
             aria-label={shown ? `Hide ${field.label}` : `Show ${field.label}`}
             className="text-faint hover:text-foreground absolute top-1 right-1 flex size-9 items-center justify-center transition-colors"
           >
-            {shown ? <EyeOff size={15} strokeWidth={1.75} /> : <Eye size={15} strokeWidth={1.75} />}
+            {shown ? <EyeOff size={17} strokeWidth={1.75} /> : <Eye size={17} strokeWidth={1.75} />}
           </button>
         </div>
       ) : field.multiline ? (
@@ -597,7 +589,7 @@ export function ValueField({
               aria-controls={generating ? `${id}-generator` : undefined}
               className="text-faint hover:text-foreground absolute top-1/2 right-10 flex size-9 -translate-y-1/2 items-center justify-center transition-colors"
             >
-              <WandSparkles size={15} strokeWidth={1.75} />
+              <WandSparkles size={17} strokeWidth={1.75} />
             </button>
           )}
           {field.sensitive && (
@@ -608,9 +600,9 @@ export function ValueField({
               className="text-faint hover:text-foreground absolute top-1/2 right-1 flex size-9 -translate-y-1/2 items-center justify-center transition-colors"
             >
               {shown ? (
-                <EyeOff size={15} strokeWidth={1.75} />
+                <EyeOff size={17} strokeWidth={1.75} />
               ) : (
-                <Eye size={15} strokeWidth={1.75} />
+                <Eye size={17} strokeWidth={1.75} />
               )}
             </button>
           )}
@@ -630,7 +622,7 @@ export function ValueField({
         </p>
       ) : (
         field.hint && (
-          <p id={`${id}-hint`} className="text-faint mt-1.5 text-[13px]">
+          <p id={`${id}-hint`} className="text-muted-foreground mt-1.5 text-sm">
             {field.hint}
           </p>
         )
@@ -669,10 +661,10 @@ function CustomFieldsEditor({
   const full = fields.length >= SECRET_MAX_CUSTOM_FIELDS;
 
   return (
-    <fieldset className="border-border bg-card space-y-4 rounded-xl border p-5">
+    <fieldset className="border-border space-y-4 border-t pt-8">
       <legend className={legendStyles}>Custom fields, encrypted</legend>
       {fields.length === 0 && (
-        <p className="text-faint text-[13px]">
+        <p className="text-muted-foreground text-sm">
           Anything this type doesn&apos;t have a place for: a PIN, a recovery code, an account
           number.
         </p>
@@ -710,7 +702,7 @@ function CustomFieldsEditor({
         disabled={disabled || full}
         onClick={() => append({ name: "", value: "", hidden: false })}
       >
-        <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
+        <Plus size={17} strokeWidth={1.75} aria-hidden="true" />
         {full ? `At most ${SECRET_MAX_CUSTOM_FIELDS} custom fields` : "Add custom field"}
       </button>
     </fieldset>
@@ -784,17 +776,17 @@ function CustomFieldRow({
             aria-label={shown ? `Hide custom field ${n}` : `Show custom field ${n}`}
             className="text-faint hover:text-foreground absolute top-1 right-1 flex size-9 items-center justify-center transition-colors"
           >
-            {shown ? <EyeOff size={15} strokeWidth={1.75} /> : <Eye size={15} strokeWidth={1.75} />}
+            {shown ? <EyeOff size={17} strokeWidth={1.75} /> : <Eye size={17} strokeWidth={1.75} />}
           </button>
         )}
       </div>
       <div className="flex items-center gap-1 sm:pt-1.5">
-        <label className="text-muted-foreground flex items-center gap-2 px-2 text-[13px]">
+        <label className="text-muted-foreground flex items-center gap-2 px-2 text-sm">
           <input
             type="checkbox"
             disabled={disabled}
             {...hiddenRegistration}
-            className="accent-foreground size-4"
+            className="accent-brand size-4"
           />
           Hidden
         </label>
@@ -805,7 +797,7 @@ function CustomFieldRow({
           aria-label={`Remove custom field ${n}`}
           className="text-faint hover:text-foreground hover:bg-muted flex size-9 items-center justify-center rounded-lg transition-colors"
         >
-          <X size={15} strokeWidth={1.75} />
+          <X size={17} strokeWidth={1.75} />
         </button>
       </div>
     </div>

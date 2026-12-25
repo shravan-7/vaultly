@@ -41,12 +41,9 @@ export function TrashList({
     }
   };
   return (
-    <ul
-      aria-label={label}
-      className="border-border bg-card divide-border-subtle divide-y rounded-xl border"
-    >
+    <ul aria-label={label} className="divide-border border-border divide-y border-t">
       {items.map((item) => (
-        <li key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+        <li key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5">
           {pick && (
             <input
               type="checkbox"
@@ -56,8 +53,8 @@ export function TrashList({
             />
           )}
           <div className="min-w-0 flex-1 basis-56">
-            <p className="text-foreground truncate text-[14px] font-medium">{item.name}</p>
-            <p className="text-muted-foreground mt-0.5 text-[13px]">
+            <p className="text-foreground truncate text-base font-semibold">{item.name}</p>
+            <p className="text-muted-foreground mt-0.5 text-sm">
               {item.detail}
               {item.deletedAt && <DeletedFor deletedAt={item.deletedAt} days={days} />}
             </p>
@@ -68,7 +65,7 @@ export function TrashList({
             onClick={() => void onRestore(item)}
             aria-label={`Restore ${item.name}`}
           >
-            <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
+            <RotateCcw size={17} strokeWidth={1.75} aria-hidden="true" />
             Restore
           </button>
         </li>

@@ -98,11 +98,11 @@ export function ExportDialog({
                     selected ? "border-foreground bg-muted" : "border-border hover:border-border"
                   }`}
                 >
-                  <span className="text-foreground flex items-center gap-2 text-[14px] font-medium">
-                    <Icon size={15} strokeWidth={1.75} aria-hidden="true" />
+                  <span className="text-foreground flex items-center gap-2 text-base font-medium">
+                    <Icon size={17} strokeWidth={1.75} aria-hidden="true" />
                     {label}
                   </span>
-                  <span className="text-muted-foreground mt-1 block text-[13px] leading-relaxed">
+                  <span className="text-muted-foreground mt-1 block text-sm leading-relaxed">
                     {detail}
                   </span>
                 </RadioOption>
@@ -149,7 +149,7 @@ function ExportRow({ vaultId, item }: { vaultId: string; item: VaultExport }) {
   };
   return (
     <li className="border-border flex items-center justify-between gap-3 rounded-sm border px-3 py-2">
-      <div className="min-w-0 text-[13px]">
+      <div className="min-w-0 text-sm">
         <p className="text-foreground truncate">
           {item.format === "zip" ? "Encrypted ZIP" : ".env file"}
           {item.status === "ready" && item.secretCount != null && (
@@ -159,7 +159,7 @@ function ExportRow({ vaultId, item }: { vaultId: string; item: VaultExport }) {
             </span>
           )}
         </p>
-        <p className="text-muted-foreground font-mono text-[13px] tabular-nums">
+        <p className="text-muted-foreground text-sm tabular-nums">
           {formatDateTime(item.createdAt)}
           {item.status === "pending" && " · preparing…"}
           {item.status === "failed" && " · failed"}
@@ -168,7 +168,7 @@ function ExportRow({ vaultId, item }: { vaultId: string; item: VaultExport }) {
       </div>
       {item.status === "ready" && (
         <button type="button" className={buttonStyles.outline} onClick={onDownload} disabled={busy}>
-          <Download size={14} strokeWidth={1.75} aria-hidden="true" />
+          <Download size={17} strokeWidth={1.75} aria-hidden="true" />
           Download
         </button>
       )}

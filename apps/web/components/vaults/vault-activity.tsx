@@ -5,7 +5,7 @@ import { EmptyState, LoadError } from "@/components/app";
 import { Loading } from "@/components/app/loading";
 import { ShowMore } from "@/components/app/show-more";
 import { ActivityRow } from "@/components/audit/activity-row";
-import { CardLink } from "@/components/dashboard/card";
+import { MoreLink } from "@/components/app/section";
 import { auditLogHref } from "@/lib/audit/filters";
 import { useAuditLog } from "@/lib/audit/hooks";
 
@@ -28,7 +28,7 @@ export function VaultActivity({ vaultId }: { vaultId: string }) {
   }
   return (
     <section aria-label="Activity">
-      <ul className="border-border bg-card divide-border-subtle divide-y rounded-xl border px-4 py-1 sm:px-5">
+      <ul className="divide-border border-border divide-y border-t">
         {entries.map((entry) => (
           <ActivityRow key={entry.id} entry={entry} />
         ))}
@@ -36,7 +36,7 @@ export function VaultActivity({ vaultId }: { vaultId: string }) {
       <div className="flex flex-wrap items-center gap-4">
         <ShowMore query={log} />
         <span className="mt-4">
-          <CardLink href={auditLogHref({ vaultId })}>Search it in the audit log</CardLink>
+          <MoreLink href={auditLogHref({ vaultId })}>Search it in the audit log</MoreLink>
         </span>
       </div>
     </section>

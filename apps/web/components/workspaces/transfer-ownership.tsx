@@ -33,14 +33,12 @@ export function TransferOwnership({ workspace }: { workspace: Workspace }) {
   const target = list.find((m) => m.userId === targetId) ?? list[0];
 
   return (
-    <section aria-labelledby="ws-transfer" className="border-border bg-card rounded-xl border">
-      <header className="border-border border-b px-5 py-4">
-        <h2 id="ws-transfer" className="text-foreground text-[15px] font-semibold">
-          Transfer ownership
-        </h2>
+    <section aria-labelledby="ws-transfer">
+      <header className="border-border border-b pb-4">
+        <h2 id="ws-transfer">Transfer ownership</h2>
       </header>
-      <div className="space-y-4 p-5">
-        <p className="text-muted-foreground max-w-[60ch] text-[14px] leading-relaxed">
+      <div className="space-y-4 pt-5">
+        <p className="text-muted-foreground max-w-[60ch] text-base leading-relaxed">
           Hand <span className="text-foreground font-medium">{workspace.name}</span> to one of its
           admins. They become the owner, with control of the workspace; you become an admin.
         </p>
@@ -49,11 +47,11 @@ export function TransferOwnership({ workspace }: { workspace: Workspace }) {
         ) : admins.isLoadingError ? (
           <LoadError what="the admins" onRetry={() => void admins.refetch()} />
         ) : list.length === 0 ? (
-          <p className="text-faint text-[13px]">
+          <p className="text-muted-foreground text-sm">
             Ownership can only go to an admin. Make someone an admin in{" "}
             <Link
               href="/settings/members"
-              className="text-sage inline-flex items-baseline gap-1 underline"
+              className="text-brand inline-flex items-baseline gap-1 underline"
             >
               Settings
               <ArrowRight

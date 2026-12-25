@@ -77,25 +77,20 @@ export function InstanceAuditLog() {
   return (
     <section aria-labelledby="instance-audit-heading" className="space-y-4">
       <div>
-        <h2 id="instance-audit-heading" className="text-foreground text-[15px] font-semibold">
-          Audit log
-        </h2>
-        <p className="text-muted-foreground mt-1 text-[13px]">
+        <h2 id="instance-audit-heading">Audit log</h2>
+        <p className="text-muted-foreground mt-1 text-sm">
           What admins and the operator did to accounts and to the audit log, newest first. Entries
           can&apos;t be changed or deleted.
         </p>
       </div>
-      <ol
-        className="border-border bg-card divide-border divide-y rounded-xl border"
-        aria-label="Instance audit log"
-      >
+      <ol className="divide-border border-border divide-y border-t" aria-label="Instance audit log">
         {entries.map((e) => (
           <li
             key={e.id}
-            className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-5 py-3 text-[13px]"
+            className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-3.5 text-sm"
           >
             <span className="text-foreground min-w-0">{describeInstanceEntry(e)}</span>
-            <time dateTime={e.createdAt} className="text-faint font-mono text-[13px] tabular-nums">
+            <time dateTime={e.createdAt} className="text-muted-foreground text-sm tabular-nums">
               {formatDateTime(e.createdAt)}
             </time>
           </li>

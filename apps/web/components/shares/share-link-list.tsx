@@ -57,35 +57,30 @@ export function ShareLinkList({
   if (isLoadingError) return <LoadError what="share links" onRetry={() => void refetch()} />;
   if (links.length === 0) {
     return (
-      <p className="text-muted-foreground border-border bg-card rounded-xl border px-5 py-5 text-[13.5px]">
-        {emptyText}
-      </p>
+      <p className="text-muted-foreground border-border border-t py-4 text-base">{emptyText}</p>
     );
   }
 
   return (
     <>
-      <ul
-        className="border-border bg-card divide-border-subtle divide-y rounded-xl border"
-        aria-label="Share links"
-      >
+      <ul className="divide-border border-border divide-y border-t" aria-label="Share links">
         {links.map((l) => (
-          <li key={l.id} className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3 sm:px-5">
+          <li key={l.id} className="flex flex-wrap items-center gap-x-5 gap-y-2 py-3.5">
             <div className="min-w-0 flex-1 basis-56">
               {showSecret && (
                 <Link
                   href={`/vaults/${l.vaultId}/secrets/${l.secretId}`}
-                  className="text-foreground block truncate text-[14px] font-medium"
+                  className="text-foreground block truncate text-base font-semibold"
                 >
                   {l.secretLabel}
                 </Link>
               )}
-              <p className="text-muted-foreground mt-0.5 text-[13px]">
+              <p className="text-muted-foreground mt-0.5 text-sm">
                 Version {l.versionNumber}
                 {l.creatorEmail && ` · by ${l.creatorName || l.creatorEmail}`} · made{" "}
                 {formatDateTime(l.createdAt)}
               </p>
-              <p className="text-muted-foreground mt-0.5 text-[13px]">
+              <p className="text-muted-foreground mt-0.5 text-sm">
                 {viewsLabel(l)}
                 {l.lastViewedAt && `, the last ${formatDateTime(l.lastViewedAt)}`} ·{" "}
                 {l.state === "active"

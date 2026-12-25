@@ -26,11 +26,11 @@ export function EmptyState({
   const Heading = headingLevel === 1 ? "h1" : "h2";
   return (
     <div className="border-border bg-card flex flex-col items-center rounded-xl border px-6 py-14 text-center">
-      <Heading className="text-foreground flex items-center gap-2.5 text-[17px] font-semibold tracking-[-0.01em]">
+      <Heading className="text-foreground flex items-center gap-2.5 text-lg font-semibold tracking-[-0.01em]">
         <Icon size={17} strokeWidth={1.75} aria-hidden="true" className="text-faint" />
         {title}
       </Heading>
-      <p className="text-muted-foreground mt-2 max-w-[44ch] text-[14px] leading-relaxed">
+      <p className="text-muted-foreground mt-2 max-w-[44ch] text-base leading-relaxed">
         {description}
       </p>
       {action && <div className="mt-6">{action}</div>}

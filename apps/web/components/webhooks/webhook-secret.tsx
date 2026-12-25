@@ -9,20 +9,20 @@ export function WebhookSecret({ secret, onDone }: { secret: string; onDone: () =
     <div className="space-y-5">
       <div className="border-border-subtle flex items-center gap-2 rounded-sm border px-3 py-2.5">
         <code
-          className="text-foreground min-w-0 flex-1 font-mono text-[13px] break-all"
+          className="text-foreground min-w-0 flex-1 font-mono text-sm break-all"
           aria-label="Signing secret"
         >
           {secret}
         </code>
         <CopyButton value={secret} what="signing secret" />
       </div>
-      <p className="text-muted-foreground text-[13px] leading-relaxed">
+      <p className="text-muted-foreground text-sm leading-relaxed">
         The receiver checks each request&apos;s <code>webhook-signature</code> with it. Any{" "}
         <a
           href="https://www.standardwebhooks.com"
           target="_blank"
           rel="noreferrer"
-          className="text-sage underline"
+          className="text-brand underline"
         >
           Standard Webhooks
         </a>{" "}
