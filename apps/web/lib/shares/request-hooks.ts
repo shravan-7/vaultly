@@ -1,5 +1,3 @@
-"use client";
-
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";
 import { nextPage } from "@/lib/every-page";

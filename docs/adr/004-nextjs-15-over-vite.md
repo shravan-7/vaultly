@@ -1,6 +1,6 @@
 # ADR 004 — Frontend Framework: Next.js 15 over Vite + React SPA
 
-**Status:** Accepted
+**Status:** Superseded by [ADR-104](104-the-web-app-as-files.md)
 **Date:** 2026-05-16
 **Context:** Web Service
 

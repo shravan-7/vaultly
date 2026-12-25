@@ -1,5 +1,3 @@
-"use client";
-
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { SecretFilters } from "@/lib/secrets/filters";
 import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";

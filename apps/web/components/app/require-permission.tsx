@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { can, type Permission } from "@/lib/workspace/permissions";
 import { useCurrentWorkspace } from "@/lib/workspace/hooks";

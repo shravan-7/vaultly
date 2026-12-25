@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { getErrorMessage } from "@/lib/api-errors";
 import { Modal } from "./modal";

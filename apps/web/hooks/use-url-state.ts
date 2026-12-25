@@ -1,7 +1,5 @@
-"use client";
-
 import { useMemo, useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "@/lib/navigation";
 
 /**
  * State kept in the URL's query string, so it survives a reload and can be

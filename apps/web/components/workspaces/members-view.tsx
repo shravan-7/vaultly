@@ -1,9 +1,7 @@
-"use client";
-
 import { useState } from "react";
 import { Building2, MailPlus, Users } from "lucide-react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Link } from "@/components/link";
+import { useRouter } from "@/lib/navigation";
 import {
   ConfirmDialog,
   EmptyState,

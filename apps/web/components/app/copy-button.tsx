@@ -1,5 +1,3 @@
-"use client";
-
 import { Check, Copy } from "lucide-react";
 import { useCopied } from "@/hooks/use-copied";
 import { copySecret, forgetCopiedSecret } from "@/lib/clipboard";

@@ -1,5 +1,3 @@
-"use client";
-
 import { Toast } from "@base-ui/react/toast";
 import { Check, CircleAlert, Info, X } from "lucide-react";
 

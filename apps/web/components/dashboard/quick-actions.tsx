@@ -1,5 +1,3 @@
-"use client";
-
 import { NewSecret } from "@/components/secrets/new-secret";
 import { AskSecretButton } from "@/components/shares/ask-secret-dialog";
 import { useSidebarVaults } from "@/lib/vaults/hooks";

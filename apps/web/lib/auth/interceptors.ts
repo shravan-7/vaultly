@@ -27,8 +27,6 @@ function isAuthPath(url: string | undefined): boolean {
 
 /** Attach a fresh access token before each non-auth request, refreshing proactively if due. */
 async function onRequest(config: InternalAxiosRequestConfig): Promise<InternalAxiosRequestConfig> {
-  // SSR guard: the session is a client concern; apiClient is not used server-side today.
-  if (typeof window === "undefined") return config;
   // Never token-refresh or attach for the auth endpoints themselves.
   if (isAuthPath(config.url)) return config;
 
@@ -90,7 +88,6 @@ function redirectUnlessSwappedIn(): void {
  * would drop what's typed and the ?next= to go back to.
  */
 function clearSessionAndRedirect(): void {
-  if (typeof window === "undefined") return;
   authStore.getState().clearSession();
   if (!isProtectedRoute(window.location.pathname)) {
     // What pages of the session left behind; this page's own is in use.

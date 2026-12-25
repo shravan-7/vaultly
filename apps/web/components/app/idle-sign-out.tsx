@@ -1,7 +1,5 @@
-"use client";
-
 import { useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname } from "@/lib/navigation";
 import { ACTIVITY } from "@/hooks/use-idle";
 import { lastActive, markActive } from "@/lib/auth/activity";
 import { signOutIdle } from "@/lib/auth/session";

@@ -1,6 +1,4 @@
-"use client";
-
-import Link from "next/link";
+import { Link } from "@/components/link";
 import { Search } from "lucide-react";
 import { LoadError } from "@/components/app";
 import { modKey, openCommandPalette } from "@/components/app/command-palette";

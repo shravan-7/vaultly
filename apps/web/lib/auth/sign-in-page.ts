@@ -12,7 +12,6 @@ export function endSessionAt(to: string): void {
 
 /** Load the sign-in page afresh, dropping everything this tab holds. */
 export function goToSignIn(): void {
-  if (typeof window === "undefined") return;
   // A full page load on purpose. This runs outside React, so there's no
   // router to push with.
   window.location.assign(destination);

@@ -1,5 +1,3 @@
-"use client";
-
 import { useDeferredValue, useState } from "react";
 import { RotateCcw, Trash2 } from "lucide-react";
 import {

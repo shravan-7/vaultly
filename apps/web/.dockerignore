@@ -10,4 +10,5 @@ cache/
 test-results/
 playwright-report/
 tsconfig.tsbuildinfo
-AGENTS.md
+dist/
+dist-e2e/

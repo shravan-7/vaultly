@@ -1,5 +1,3 @@
-"use client";
-
 import { useId } from "react";
 import { RadioOption } from "@/components/app/radio-option";
 import { THEME_OPTIONS } from "@/components/app/theme-choice";

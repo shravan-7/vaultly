@@ -1,8 +1,6 @@
-"use client";
-
 import { useDeferredValue, useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Link } from "@/components/link";
+import { useRouter } from "@/lib/navigation";
 import { FolderLock, Lock, Pin, Plus, Search } from "lucide-react";
 import {
   EmptyState,

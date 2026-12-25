@@ -1,8 +1,6 @@
-"use client";
-
 import { useId, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Link } from "@/components/link";
+import { useRouter } from "@/lib/navigation";
 import { ArrowLeft, UsersRound } from "lucide-react";
 import {
   ConfirmDialog,

@@ -1,12 +1,12 @@
-import { getSourceUrl } from "@/lib/site-server";
 import { LICENSE_SPDX, LICENSE_URL } from "@/lib/site";
+import { useSourceUrl } from "@/lib/source-url";
 
 /**
  * SourceFooter - this instance's source and license, on every page that opens
  * without signing in (AGPL §13, ADR-056). Signed in, the user menu has it.
  */
-export async function SourceFooter() {
-  const sourceUrl = await getSourceUrl();
+export function SourceFooter() {
+  const sourceUrl = useSourceUrl();
   const link = "hover:text-foreground underline-offset-4 hover:underline transition-colors";
   return (
     <footer className="text-muted-foreground flex items-center justify-center gap-5 px-4 py-6 text-sm">

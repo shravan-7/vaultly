@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery } from "@tanstack/react-query";
 import { usePendingRequestsCount } from "@/hooks/use-pending-requests-count";
 import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";

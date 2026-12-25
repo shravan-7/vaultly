@@ -1,7 +1,5 @@
-"use client";
-
-import Link from "next/link";
-import { useParams, usePathname } from "next/navigation";
+import { Link } from "@/components/link";
+import { useParams, usePathname } from "@/lib/navigation";
 import { ChevronRight } from "lucide-react";
 import { useNavCounts } from "@/hooks/use-nav-counts";
 import { useSecret } from "@/lib/secrets/hooks";

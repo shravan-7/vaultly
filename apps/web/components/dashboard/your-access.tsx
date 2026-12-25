@@ -1,6 +1,4 @@
-"use client";
-
-import Link from "next/link";
+import { Link } from "@/components/link";
 import { LoadError, buttonStyles, toast } from "@/components/app";
 import { Loading } from "@/components/app/loading";
 import { accessEndsLabel, useNow } from "@/lib/access/expiry";

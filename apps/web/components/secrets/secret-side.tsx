@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { LoadError, Person } from "@/components/app";
 import { When } from "@/components/app/when";

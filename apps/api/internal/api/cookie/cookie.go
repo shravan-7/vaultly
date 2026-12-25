@@ -12,10 +12,9 @@ import (
 
 const (
 	// RefreshCookieName is the wire-level name of the HttpOnly refresh-token
-	// cookie. It is shared by contract with the Next.js web app, which knows it
-	// as REFRESH_COOKIE (apps/web/lib/auth/constants.ts). Exported so tests
-	// reference this single source of truth instead of re-inlining the literal
-	// (ADR-015); the exact value is pinned in cookie_test.go.
+	// cookie. Exported so tests reference this single source of truth instead of
+	// re-inlining the literal (ADR-015); the exact value is pinned in
+	// cookie_test.go.
 	RefreshCookieName = "vaultly_refresh"
 
 	// envDevelopment is the APP_ENV value for which the Secure flag is relaxed

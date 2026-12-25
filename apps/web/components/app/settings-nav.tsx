@@ -1,8 +1,6 @@
-"use client";
-
 import { useEffect, useRef } from "react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { Link } from "@/components/link";
+import { usePathname } from "@/lib/navigation";
 import { Bell, Bot, Building2, ShieldCheck, User, Users, UsersRound, Webhook } from "lucide-react";
 import { rowIcon, rowTone } from "./nav-row";
 import { PageHeader } from "./page-header";

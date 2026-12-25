@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery } from "@tanstack/react-query";
 import { useSession } from "@/lib/auth";
 import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";

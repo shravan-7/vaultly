@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
@@ -377,8 +375,6 @@ function QRImage({ uri }: { uri: string }) {
   return (
     <div className="flex justify-center">
       {src ? (
-        // A data: URL; next/image adds nothing here.
-        // eslint-disable-next-line @next/next/no-img-element
         <img
           src={src}
           alt="QR code for your authenticator app"

@@ -1,5 +1,3 @@
-"use client";
-
 import { Copy, Download, SquareTerminal, type LucideIcon } from "lucide-react";
 import { toast } from "@/components/app/toast";
 import { copySecret, forgetCopiedSecret } from "@/lib/clipboard";

@@ -1,5 +1,3 @@
-"use client";
-
 import { PageHeader } from "@/components/app";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { can } from "@/lib/workspace/permissions";

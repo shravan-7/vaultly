@@ -28,11 +28,7 @@ export class PasskeyCancelled extends PasskeyError {
 
 /** Whether this browser can use passkeys (never on a page without HTTPS). */
 export function passkeysSupported(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.PublicKeyCredential === "function" &&
-    Boolean(navigator.credentials)
-  );
+  return typeof window.PublicKeyCredential === "function" && Boolean(navigator.credentials);
 }
 
 export function toBytes(base64url: string): Uint8Array<ArrayBuffer> {

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" class="h-full">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Vaultly</title>
+    <meta name="description" content="Your team's secrets, on your own server." />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f1115" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" href="/icon.png" />
+    <link rel="apple-touch-icon" href="/apple-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <script src="/theme.js"></script>
+  </head>
+  <body class="flex min-h-full flex-col">
+    <a
+      href="#main"
+      class="bg-primary text-primary-foreground skip-link rounded-lg px-4 py-2.5 text-sm font-medium"
+    >
+      Skip to content
+    </a>
+    <div id="root" class="contents">
+      <!-- Until the page is ready, which replaces it. -->
+      <div class="flex min-h-dvh items-center justify-center">
+        <img src="/logo.svg" alt="Vaultly is loading" width="44" height="44" />
+      </div>
+    </div>
+    <script type="module" src="/app/main.tsx"></script>
+  </body>
+</html>

@@ -1,5 +1,3 @@
-"use client";
-
 import { ScrollText } from "lucide-react";
 import { EmptyState, LoadError } from "@/components/app";
 import { Loading } from "@/components/app/loading";

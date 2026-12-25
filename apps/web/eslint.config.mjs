@@ -1,11 +1,27 @@
 import { defineConfig, globalIgnores } from "eslint/config";
-import nextVitals from "eslint-config-next/core-web-vitals";
-import nextTs from "eslint-config-next/typescript";
+import jsxA11y from "eslint-plugin-jsx-a11y";
+import reactHooks from "eslint-plugin-react-hooks";
+import tseslint from "typescript-eslint";
 import prettier from "eslint-config-prettier/flat";
 
 const eslintConfig = defineConfig([
-  ...nextVitals,
-  ...nextTs,
+  ...tseslint.configs.recommended,
+  reactHooks.configs.flat["recommended-latest"],
+  jsxA11y.flatConfigs.recommended,
+  {
+    rules: {
+      // A dialog opens on its first field, and a list that scrolls sideways
+      // takes focus so the arrow keys reach it.
+      "jsx-a11y/no-autofocus": "off",
+      "jsx-a11y/no-noninteractive-tabindex": "off",
+      // A table laid out as a grid loses its roles, so they're spelled out.
+      "jsx-a11y/no-redundant-roles": "off",
+      "jsx-a11y/no-interactive-element-to-noninteractive-role": "off",
+      "jsx-a11y/label-has-associated-control": ["error", { depth: 3 }],
+      // Menus render their item as a link whose content comes from the item.
+      "jsx-a11y/anchor-has-content": "off",
+    },
+  },
 
   {
     files: ["**/*.ts", "**/*.tsx"],
@@ -69,13 +85,12 @@ const eslintConfig = defineConfig([
   prettier,
 
   globalIgnores([
-    ".next/**",
-    ".next-e2e/**",
     "test-results/**",
     "playwright-report/**",
-    "out/**",
-    "build/**",
-    "next-env.d.ts",
+    "dist/**",
+    "dist-e2e/**",
+    // Left from when this was a Next.js app (ADR-104).
+    ".next*/**",
     // Local audit tooling and throwaway scripts (gitignored).
     "scratch/**",
     "node_modules/**",

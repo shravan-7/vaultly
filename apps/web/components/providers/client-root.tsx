@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { SessionProvider } from "@/lib/auth";

@@ -12,14 +12,13 @@
 /coverage
 /test-results/
 /playwright-report/
-/.next-e2e/
-
-# next.js
-/.next/
-/out/
 
 # production
-/build
+/dist/
+/dist-e2e/
+
+# left from when this was a Next.js app (ADR-104)
+/.next*/
 
 # misc
 .DS_Store
@@ -40,4 +39,3 @@ yarn-error.log*
 
 # typescript
 *.tsbuildinfo
-next-env.d.ts

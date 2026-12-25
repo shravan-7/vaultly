@@ -1,7 +1,5 @@
-"use client";
-
 import { useEffect } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "@/lib/navigation";
 import { toast } from "@/components/app/toast";
 import { useWorkspaces } from "@/lib/workspace/hooks";
 import { useWorkspaceStore } from "@/lib/workspace/store";

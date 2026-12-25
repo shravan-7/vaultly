@@ -1,5 +1,3 @@
-"use client";
-
 import { useId, useState } from "react";
 import { Download, FileArchive, FileText } from "lucide-react";
 import { Modal, buttonStyles, labelStyles, toast } from "@/components/app";

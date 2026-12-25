@@ -1,5 +1,3 @@
-"use client";
-
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { nextPage } from "@/lib/every-page";
 import { useServiceAccounts } from "@/lib/service-accounts/hooks";

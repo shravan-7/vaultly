@@ -1,5 +1,3 @@
-"use client";
-
 import { useState, type ReactNode } from "react";
 import { LoadError, buttonStyles } from "@/components/app";
 import { Loading } from "@/components/app/loading";

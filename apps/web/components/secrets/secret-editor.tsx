@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect } from "react";
 import { LoadError } from "@/components/app";
 import { RequirePermission } from "@/components/app/require-permission";

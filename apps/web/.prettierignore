@@ -5,9 +5,10 @@ coverage
 # Dependencies
 node_modules
 
-# Next.js build output
-.next
-out
+# Build output
+dist
+dist-e2e
+.next*
 
 # Generated files
 *.lock

@@ -2,7 +2,7 @@
  * Vaultly is AGPL-3.0-only (ADR-056): the app links to its source so anyone
  * using an instance can get it (AGPL §13). An operator running a changed
  * Vaultly points SOURCE_URL at their own source; it's read when the server
- * runs (lib/site-server.ts), so one published image works for any fork.
+ * runs (lib/source-url.ts), so one published image works for any fork.
  */
 
 /** This project's source, when SOURCE_URL isn't set. */

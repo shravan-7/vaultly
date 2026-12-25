@@ -1,8 +1,6 @@
-"use client";
-
 import { useRef, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Link } from "@/components/link";
+import { useRouter } from "@/lib/navigation";
 import { Popover } from "@base-ui/react/popover";
 import { Bell, Check } from "lucide-react";
 import { confirmLeave } from "@/lib/leave-guard";

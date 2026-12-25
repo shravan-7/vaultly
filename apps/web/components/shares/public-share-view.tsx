@@ -1,7 +1,5 @@
-"use client";
-
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { Link } from "@/components/link";
 import { Eye, LockKeyhole } from "lucide-react";
 import { authPrimaryClass } from "@/components/auth/auth-sheet";
 import { Logo } from "@/components/logo";

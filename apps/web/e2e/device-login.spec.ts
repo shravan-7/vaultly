@@ -42,8 +42,8 @@ test("a person approves the CLI's sign-in from the link it opens", async ({
   await page.goto(`/device?code=${userCode}`);
   await expect(page.getByLabel("Code from your terminal")).toHaveValue("");
   const request_ = page.getByRole("region", { name: /reports itself as Vaultly CLI on Linux/ });
-  // Typed before React hydrates, the code is lost: the form submits
-  // natively and reloads the page. Type it again until the request shows.
+  // The button may be pressed before the last letter is in: again, until the
+  // request shows.
   await expect(async () => {
     await page.getByLabel("Code from your terminal").fill(userCode.toLowerCase().replace("-", ""));
     await page.getByRole("button", { name: "Continue" }).click();

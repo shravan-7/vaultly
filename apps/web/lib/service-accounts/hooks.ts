@@ -1,5 +1,3 @@
-"use client";
-
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { everyMember, useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";
 import { can } from "@/lib/workspace/permissions";

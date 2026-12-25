@@ -1,0 +1,8 @@
+/* The app's two typefaces, served with it: no request leaves the instance. */
+@import "@fontsource-variable/instrument-sans/wght.css";
+@import "@fontsource-variable/jetbrains-mono/wght.css";
+
+:root {
+  --font-instrument-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-jetbrains-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+}

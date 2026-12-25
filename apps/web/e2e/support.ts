@@ -580,7 +580,7 @@ export function totpCode(secret: string, at = Date.now()): string {
  * binary is built by the webServer command in playwright.config.ts.
  */
 export function execE2eSql(sql: string): void {
-  const api = resolve(__dirname, "../../api");
+  const api = resolve(import.meta.dirname, "../../api");
   execFileSync(resolve(api, "bin/e2edb"), ["-exec", sql], { cwd: api, stdio: "pipe" });
 }
 

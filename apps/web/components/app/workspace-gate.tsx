@@ -1,6 +1,4 @@
-"use client";
-
-import Link from "next/link";
+import { Link } from "@/components/link";
 import { Building2 } from "lucide-react";
 import { useCurrentWorkspace } from "@/lib/workspace/hooks";
 import type { Workspace } from "@/types";

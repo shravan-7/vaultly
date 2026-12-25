@@ -1,5 +1,3 @@
-"use client";
-
 import { MailWarning } from "lucide-react";
 import { buttonStyles } from "@/components/app/styles";
 import { useMe } from "@/lib/account/hooks";

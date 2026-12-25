@@ -1,0 +1,38 @@
+import { Link } from "@/components/link";
+import { buttonStyles } from "@/components/app/styles";
+
+/**
+ * Error - a page outside the shell that failed
+ *
+ * What failed is said plainly, with the two ways onward. Nothing of the
+ * shell's is used here: it may be what failed.
+ */
+export default function PublicError({ reset }: { reset: () => void }) {
+  return (
+    <main
+      id="main"
+      className="bg-background text-foreground flex min-h-screen flex-col items-center justify-center px-4 antialiased"
+    >
+      <div className="w-full max-w-md text-center">
+        <p className="text-error text-sm font-medium">Failed</p>
+        <h1 className="mt-6 text-3xl font-semibold tracking-[-0.02em] text-balance">
+          This page failed to load.
+        </h1>
+        <p className="text-muted-foreground mx-auto mt-4 max-w-[44ch] text-base leading-relaxed">
+          Something went wrong while rendering it. Nothing you have stored was touched.
+        </p>
+        <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
+          <button type="button" onClick={reset} className={buttonStyles.primary}>
+            Try again
+          </button>
+          <Link
+            href="/"
+            className="text-muted-foreground decoration-brand-line hover:text-foreground inline-flex h-11 items-center justify-center px-6 text-base underline underline-offset-[6px] transition-colors"
+          >
+            Return home
+          </Link>
+        </div>
+      </div>
+    </main>
+  );
+}

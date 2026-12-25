@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { Modal, buttonStyles } from "@/components/app";
 import type { AuditFilterState } from "@/lib/audit/filters";

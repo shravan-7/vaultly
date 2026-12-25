@@ -1,7 +1,5 @@
-"use client";
-
 import { forwardRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
-import Link from "next/link";
+import { Link } from "@/components/link";
 import { Eye, EyeOff } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { buttonStyles, fieldStyles, labelStyles } from "@/components/app/styles";

@@ -1,8 +1,6 @@
-"use client";
-
 import { useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Link } from "@/components/link";
+import { useRouter } from "@/lib/navigation";
 import { ArrowLeft, Webhook as WebhookIcon } from "lucide-react";
 import { ConfirmDialog, EmptyState, LoadError, Modal, buttonStyles, toast } from "@/components/app";
 import { RequirePermission } from "@/components/app/require-permission";

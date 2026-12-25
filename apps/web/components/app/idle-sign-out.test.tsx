@@ -3,7 +3,7 @@ import { act, render, screen } from "@testing-library/react";
 
 const signOutIdle = vi.fn(async () => {});
 vi.mock("@/lib/auth/session", () => ({ signOutIdle: () => signOutIdle() }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/vaults" }));
+vi.mock("@/lib/navigation", () => ({ usePathname: () => "/vaults" }));
 let minutes = 10;
 vi.mock("@/lib/instance", () => ({
   useInstance: () => ({ data: { idleSignOutMinutes: minutes } }),

@@ -1,7 +1,5 @@
-"use client";
-
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { Link } from "@/components/link";
 import { useForm } from "react-hook-form";
 import { buttonStyles, fieldErrorStyles } from "@/components/app";
 import { Loading } from "@/components/app/loading";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Link } from "@/components/link";
 import type { VaultGrant } from "@/types";
 
 /** Where a grant came from and is changed, when a group gave it (ADR-090). */

@@ -1,6 +1,4 @@
-"use client";
-
-import Link from "next/link";
+import { Link } from "@/components/link";
 import { Plus } from "lucide-react";
 import { LoadError, buttonStyles } from "@/components/app";
 import { Loading } from "@/components/app/loading";

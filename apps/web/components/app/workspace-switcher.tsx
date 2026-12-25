@@ -1,7 +1,5 @@
-"use client";
-
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Link } from "@/components/link";
+import { useRouter } from "@/lib/navigation";
 import { Menu } from "@base-ui/react/menu";
 import { Check, ChevronsUpDown, LayoutList, Plus } from "lucide-react";
 import { useSession } from "@/lib/auth";

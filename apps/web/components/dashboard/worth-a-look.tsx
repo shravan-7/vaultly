@@ -1,7 +1,5 @@
-"use client";
-
 import { useState, type ReactNode } from "react";
-import Link from "next/link";
+import { Link } from "@/components/link";
 import { LoadError, Modal } from "@/components/app";
 import { Loading } from "@/components/app/loading";
 import { useDashboardInsights } from "@/lib/dashboard/hooks";

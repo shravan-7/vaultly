@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useEffectEvent } from "react";
 import type { UseFormRegisterReturn } from "react-hook-form";
 import { fieldErrorStyles, fieldStyles, labelStyles } from "@/components/app";

@@ -1,5 +1,3 @@
-"use client";
-
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/app/toast";
 import { getErrorMessage } from "@/lib/api-errors";
