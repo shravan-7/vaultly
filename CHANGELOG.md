@@ -55,6 +55,13 @@ refuses a tag without one.
 
 - The app no longer shows or asks for a vault's color. The API still keeps it.
 
+### Fixed
+
+- Messages such as "Couldn't reveal the secret" can be read again. They were invisible, and for five seconds
+  they covered the page, so clicks did nothing.
+- **New secret** in a vault keeps that vault when it's clicked before the page has finished loading. With one
+  vault to choose from, it's chosen already.
+
 ## [0.7.0] - 2026-12-25
 
 In short: a new dashboard, passkeys, IP allowlists, master keys kept in a KMS, groups, asking someone outside for

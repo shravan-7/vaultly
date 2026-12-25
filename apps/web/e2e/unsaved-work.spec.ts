@@ -1,6 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { API_BASE } from "./env";
-import { apiToken, registerUser, seedVault, seedWorkspace, signInForFeatureTest } from "./support";
+import {
+  apiToken,
+  messages,
+  registerUser,
+  seedVault,
+  seedWorkspace,
+  signInForFeatureTest,
+} from "./support";
 
 /**
  * What a person typed, or is shown once, isn't lost to a stray click; and
@@ -133,7 +140,7 @@ test("without a connection, Reveal says why nothing happens", async ({
   await context.setOffline(true);
   await expect(page.getByText("You're offline.", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "Reveal" }).click();
-  await expect(page.getByText(/Couldn't reach the server/)).toBeVisible();
+  await expect(messages(page)).toContainText("Couldn't reach the server");
   await context.setOffline(false);
   await expect(page.getByText("You're offline.", { exact: false })).toBeHidden();
 });

@@ -15,7 +15,8 @@ export function SidebarNewSecret({ compact = false }: { compact?: boolean }) {
 }
 
 function InVault({ id, compact }: { id: string; compact: boolean }) {
-  const { data: vault } = useVault(id);
-  const open = vault && vault.access !== "none" ? vault : undefined;
-  return <NewSecret vault={open} compact={compact} wide />;
+  const { data: vault, isError } = useVault(id);
+  // In this vault from the first moment, unless it turns out they can't open it.
+  const closed = isError || vault?.access === "none";
+  return <NewSecret vault={closed ? undefined : { id }} compact={compact} wide />;
 }

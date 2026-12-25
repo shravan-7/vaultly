@@ -121,6 +121,32 @@ test("all five secret types: store, list without values, reveal", async ({ page,
   await expect(rows).toHaveCount(1);
 });
 
+test("a message can be read, and doesn't cover the page", async ({ page, request }) => {
+  const email = await registerUser(request);
+  const ws = await seedWorkspace(request, email, "Acme");
+  const vaultId = await seedVault(request, email, ws, "Production");
+  await signInForFeatureTest(page, email);
+  await createSecret(page, `/vaults/${vaultId}`, {
+    typeLabel: "Password",
+    label: "Router",
+    fields: { Password: "e2e_plain_6" },
+  });
+
+  await page.route(/\/secrets\/[0-9a-f-]{36}\?reveal=true/, (route) => route.abort());
+  await page.getByRole("button", { name: "Reveal" }).click();
+  // The first is the one on screen; screen readers get a copy.
+  const message = page.getByText("Couldn't reveal the secret").first();
+  await expect(message).toBeAttached();
+  // Playwright's own "visible" counts something at opacity 0.
+  await expect
+    .poll(() => message.evaluate((el) => el.checkVisibility({ opacityProperty: true })))
+    .toBe(true);
+
+  // The page behind it still takes clicks while the message is there.
+  await page.getByRole("link", { name: "Edit", exact: true }).click({ timeout: 2_000 });
+  await expect(page).toHaveURL(/\/edit$/);
+});
+
 test("editing values creates a new version; delete moves to trash", async ({ page, request }) => {
   const email = await registerUser(request);
   const ws = await seedWorkspace(request, email, "Acme");

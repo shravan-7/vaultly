@@ -49,6 +49,7 @@ export function AskSecretDialog({
   const [path, setPath] = useState<string | null>(null);
   const {
     register,
+    setValue,
     handleSubmit,
     setError,
     formState: { errors, isSubmitting },
@@ -137,6 +138,7 @@ export function AskSecretDialog({
               id="ask-vault"
               error={errors.vaultId?.message}
               registration={register("vaultId", { required: "Choose a vault" })}
+              choose={(id) => setValue("vaultId", id)}
             />
           )}
           <div className="grid gap-5 sm:grid-cols-2">

@@ -3,6 +3,7 @@ import { API_BASE } from "./env";
 import {
   apiToken,
   joinWorkspace,
+  messages,
   registerUser,
   seedVault,
   seedWorkspace,
@@ -61,7 +62,7 @@ test("someone removed is told at once, on a page they left alone", async ({ page
     { headers: await asOwner(request, owner) },
   );
   expect(removed.status(), await removed.text()).toBe(200);
-  await expect(page.getByText("You no longer have access to Leaving Co")).toBeVisible(SOON);
+  await expect(messages(page)).toContainText("You no longer have access to Leaving Co", SOON);
 });
 
 test("without the stream the app works, and catches up when it's back", async ({
