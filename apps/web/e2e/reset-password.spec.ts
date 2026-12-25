@@ -17,8 +17,13 @@ test("forgot password, reset by email, sign in with the new password", async ({
   const email = await registerUser(request, { twoFactor: false });
 
   await page.goto("/signin");
-  await page.getByRole("link", { name: "Forgot password?" }).click();
-  await page.waitForURL("**/forgot-password");
+  // A click while the page is still starting up can be lost.
+  await expect(async () => {
+    if (new URL(page.url()).pathname === "/signin") {
+      await page.getByRole("link", { name: "Forgot password?" }).click({ timeout: 1_000 });
+    }
+    await page.waitForURL("**/forgot-password", { timeout: 3_000 });
+  }).toPass();
   await page.locator("#email").fill(email);
   await page.getByRole("button", { name: "Send reset link" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
