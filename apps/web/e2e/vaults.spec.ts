@@ -9,6 +9,7 @@ test("vault lifecycle inside a workspace", async ({ page, request }) => {
   const email = await registerUser(request);
   const acmeId = await seedWorkspace(request, email, "Acme");
   await signInForFeatureTest(page, email);
+  const main = page.getByRole("main");
 
   await page.goto("/vaults");
   await expect(page.getByRole("heading", { name: "No vaults yet" })).toBeVisible();
@@ -45,16 +46,16 @@ test("vault lifecycle inside a workspace", async ({ page, request }) => {
   // The list shows it with its secret count; a second vault, then search.
   await page.getByRole("link", { name: "Vaults" }).first().click();
   await page.waitForURL(/\/vaults$/);
-  await expect(page.getByRole("listitem").filter({ hasText: "Prod" })).toContainText("0 secrets");
+  await expect(main.getByRole("listitem").filter({ hasText: "Prod" })).toContainText("0 secrets");
   await page.getByRole("button", { name: "New vault" }).click();
   await page.getByRole("dialog", { name: "New vault" }).getByLabel("Name").fill("Staging");
   await page.getByRole("button", { name: "Create vault" }).click();
   await page.waitForURL(/\/vaults\/[0-9a-f-]{36}$/);
   await page.goto("/vaults");
-  await expect(page.getByRole("listitem")).toHaveCount(2);
+  await expect(main.getByRole("listitem")).toHaveCount(2);
   await page.getByRole("searchbox", { name: "Search vaults" }).fill("stag");
-  await expect(page.getByRole("listitem")).toHaveCount(1);
-  await expect(page.getByRole("listitem")).toContainText("Staging");
+  await expect(main.getByRole("listitem")).toHaveCount(1);
+  await expect(main.getByRole("listitem")).toContainText("Staging");
   await page.getByRole("searchbox", { name: "Search vaults" }).fill("");
 
   // Another workspace sees none of them.
@@ -74,13 +75,13 @@ test("vault lifecycle inside a workspace", async ({ page, request }) => {
   await page.goto("/workspaces");
   await page.getByRole("button", { name: "Switch to Acme" }).click();
   await page.goto("/vaults");
-  await page.getByRole("link", { name: /Prod/ }).click();
+  await main.getByRole("link", { name: /Prod/ }).click();
   await page.getByRole("button", { name: "More" }).click();
   await page.getByRole("menuitem", { name: "Delete vault" }).click();
   const confirm = page.getByRole("dialog", { name: "Delete Prod?" });
   await confirm.getByRole("textbox").fill("Prod");
   await confirm.getByRole("button", { name: "Delete vault" }).click();
   await page.waitForURL(/\/vaults$/);
-  await expect(page.getByRole("listitem")).toHaveCount(1);
-  await expect(page.getByRole("listitem")).toContainText("Staging");
+  await expect(main.getByRole("listitem")).toHaveCount(1);
+  await expect(main.getByRole("listitem")).toContainText("Staging");
 });

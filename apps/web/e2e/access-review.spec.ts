@@ -70,7 +70,7 @@ test("an admin finds a member's grant in the overview by filtering, and revokes 
   await expect(grants.getByRole("listitem")).toHaveCount(2);
 
   // Narrow to Production.
-  await page.getByLabel("Vault").selectOption({ label: "Production" });
+  await page.getByLabel("Vault", { exact: true }).selectOption({ label: "Production" });
   await expect(grants.getByRole("listitem")).toHaveCount(1);
   await expect(people).toContainText(member);
 
