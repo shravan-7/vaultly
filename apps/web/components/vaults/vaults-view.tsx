@@ -3,7 +3,7 @@
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Lock, Pin, Plus, Search, Vault as VaultIcon } from "lucide-react";
+import { FolderLock, Lock, Pin, Plus, Search } from "lucide-react";
 import {
   EmptyState,
   Kbd,
@@ -24,7 +24,6 @@ import { usePinVault, useVaultsPages } from "@/lib/vaults/hooks";
 import type { VaultSort } from "@/services/vaults";
 import type { Vault, Workspace } from "@/types";
 import { VaultFormDialog } from "./vault-form-dialog";
-import { VaultSwatch } from "./vault-swatch";
 import { Loading } from "@/components/app/loading";
 
 /**
@@ -67,7 +66,7 @@ export function VaultsView() {
                     className={buttonStyles.primary}
                     onClick={() => setCreating(true)}
                   >
-                    <Plus size={15} strokeWidth={2} aria-hidden="true" />
+                    <Plus size={17} strokeWidth={2} aria-hidden="true" />
                     New vault
                   </button>
                 ) : undefined
@@ -141,7 +140,7 @@ function VaultList({
     return (
       <div className="mt-8">
         <EmptyState
-          icon={VaultIcon}
+          icon={FolderLock}
           title="No vaults yet"
           description={
             onCreate
@@ -151,7 +150,7 @@ function VaultList({
           action={
             onCreate && (
               <button type="button" className={buttonStyles.primary} onClick={onCreate}>
-                <Plus size={15} strokeWidth={2} aria-hidden="true" />
+                <Plus size={17} strokeWidth={2} aria-hidden="true" />
                 New vault
               </button>
             )
@@ -166,10 +165,10 @@ function VaultList({
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative w-full max-w-sm">
           <Search
-            size={14}
+            size={17}
             strokeWidth={1.75}
             aria-hidden="true"
-            className="text-faint pointer-events-none absolute top-1/2 left-3 -translate-y-1/2"
+            className="text-muted-foreground pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2"
           />
           <input
             ref={searchRef}
@@ -178,7 +177,7 @@ function VaultList({
             placeholder="Search vaults"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            className={`${fieldStyles} pr-14 pl-9`}
+            className={`${fieldStyles} pr-14 pl-10.5`}
           />
           {/* The "/" shortcut, visible as a key cap (it also rides the aria-label above). */}
           <Kbd className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2">/</Kbd>
@@ -213,16 +212,31 @@ function VaultList({
           </button>
         </div>
       ) : (
-        <ul
-          aria-live="polite"
-          className={`border-border bg-card divide-border-subtle divide-y overflow-hidden rounded-xl border transition-opacity ${
+        <div
+          className={`border-border bg-card overflow-hidden rounded-xl border transition-opacity lg:grid lg:grid-cols-[minmax(0,1fr)_repeat(3,auto)] ${
             isFetching && !isPending ? "opacity-60" : ""
           }`}
         >
-          {vaults.map((vault) => (
-            <VaultRow key={vault.id} vault={vault} />
-          ))}
-        </ul>
+          <div
+            aria-hidden="true"
+            className="bg-muted text-muted-foreground border-border hidden border-b text-sm font-medium lg:col-span-full lg:grid lg:grid-cols-subgrid"
+          >
+            <span className="py-3 pl-5">Vault</span>
+            <span className="px-5 py-3">Secrets</span>
+            <span className="px-5 py-3">
+              {can(workspace.role, "manage_vault_access") && "Who can open it"}
+            </span>
+            <span className="py-3 pr-5 pl-5">Last changed</span>
+          </div>
+          <ul
+            aria-live="polite"
+            className="divide-border divide-y lg:col-span-full lg:grid lg:grid-cols-subgrid"
+          >
+            {vaults.map((vault) => (
+              <VaultRow key={vault.id} vault={vault} />
+            ))}
+          </ul>
+        </div>
       )}
       {total > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -268,71 +282,77 @@ function VaultRow({ vault }: { vault: Vault }) {
   const locked = vault.access === "none";
   const now = useNow();
   const expiring = vault.expiringCount ?? 0;
+  const ends = vault.access === "granted" ? vault.accessExpiresAt : undefined;
   return (
-    <li className="hover:bg-muted relative flex items-center gap-4 px-4 py-4 transition-colors sm:px-5">
-      <VaultSwatch color={vault.color} size="lg" />
-      <div className="min-w-0 flex-1">
-        <Link
-          href={`/vaults/${vault.id}`}
-          className="text-foreground block truncate text-base font-medium after:absolute after:inset-0"
+    <li className="hover:bg-muted relative flex items-center gap-3 px-4 py-3.5 transition-colors lg:col-span-full lg:grid lg:grid-cols-subgrid lg:gap-0 lg:px-0">
+      <div className="flex min-w-0 flex-1 items-center gap-3.5 lg:pl-5">
+        <span
+          aria-hidden="true"
+          className="bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-lg"
         >
-          {vault.name}
-        </Link>
-        {vault.description && (
-          <p className="text-muted-foreground mt-0.5 truncate text-sm">{vault.description}</p>
-        )}
-        {vault.access === "granted" && vault.accessExpiresAt && (
-          <p
-            className={`mt-0.5 text-sm ${
-              accessTone(vault.accessExpiresAt, now) === "warning"
-                ? "text-warning"
-                : accessTone(vault.accessExpiresAt, now) === "error"
-                  ? "text-error"
-                  : "text-faint"
-            }`}
-          >
-            {accessEndsLabelPhrase(vault.accessExpiresAt, now)}
-          </p>
-        )}
-        {/* On a phone the columns don't fit beside the name. */}
-        {!locked && (
-          <p className="text-faint mt-1 text-sm sm:hidden">
-            {count(vault.secretCount ?? 0, "secret")}
-            {vault.peopleCount !== undefined &&
-              ` · ${count(vault.peopleCount, "person", "people")}`}
-            {expiring > 0 && <span className="text-warning"> · {expiring} expiring</span>}
-          </p>
-        )}
+          {locked ? (
+            <Lock size={18} strokeWidth={1.75} />
+          ) : (
+            <FolderLock size={18} strokeWidth={1.75} />
+          )}
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+            <Link
+              href={`/vaults/${vault.id}`}
+              className="text-foreground truncate text-base font-semibold after:absolute after:inset-0"
+            >
+              {vault.name}
+            </Link>
+            {expiring > 0 && <Mark tone="warning">{`${expiring} expiring`}</Mark>}
+          </div>
+          {vault.description && (
+            <p className="text-muted-foreground truncate text-sm">{vault.description}</p>
+          )}
+          {ends && (
+            <p className={`text-sm ${ACCESS_TONE[accessTone(ends, now)]}`}>
+              {accessEndsLabelPhrase(ends, now)}
+            </p>
+          )}
+          {/* On a small screen the columns don't fit beside the name. */}
+          {!locked && (
+            <p className="text-muted-foreground text-sm lg:hidden">
+              {count(vault.secretCount ?? 0, "secret")}
+              {vault.peopleCount !== undefined &&
+                ` · ${count(vault.peopleCount, "person", "people")}`}
+            </p>
+          )}
+        </div>
       </div>
       {locked ? (
-        <span className="text-faint inline-flex shrink-0 items-center gap-1.5 text-sm">
-          <Lock size={13} strokeWidth={1.75} aria-hidden="true" />
+        <span className="text-muted-foreground shrink-0 text-sm lg:col-span-3 lg:px-5">
           No access · request
         </span>
       ) : (
         <>
-          {expiring > 0 && (
-            <span className="max-sm:hidden">
-              <Mark tone="warning">{`${expiring} expiring`}</Mark>
-            </span>
-          )}
-          <span className="text-foreground w-20 shrink-0 text-right text-sm tabular-nums max-sm:hidden">
-            {count(vault.secretCount ?? 0, "secret")}
+          <span className="px-5 text-base tabular-nums max-lg:hidden">
+            {vault.secretCount ?? 0}
           </span>
-          {vault.peopleCount !== undefined && (
-            <span className="text-muted-foreground w-20 shrink-0 text-right text-sm tabular-nums max-sm:hidden">
-              {count(vault.peopleCount, "person", "people")}
-            </span>
-          )}
-          <span className="text-faint w-36 shrink-0 text-right text-sm max-lg:hidden">
-            {vault.changedAt ? `changed ${relativeDays(vault.changedAt)}` : ""}
+          <span className="text-muted-foreground px-5 text-base max-lg:hidden">
+            {vault.peopleCount !== undefined && count(vault.peopleCount, "person", "people")}
           </span>
-          <PinButton vault={vault} />
+          <span className="flex items-center justify-between gap-6 lg:pr-3 lg:pl-5">
+            <span className="text-muted-foreground text-base whitespace-nowrap max-lg:hidden">
+              {vault.changedAt ? relativeDays(vault.changedAt) : "–"}
+            </span>
+            <PinButton vault={vault} />
+          </span>
         </>
       )}
     </li>
   );
 }
+
+const ACCESS_TONE = {
+  warning: "text-warning",
+  error: "text-error",
+  quiet: "text-muted-foreground",
+};
 
 /** Keeps a vault at the top of your own list. Above the row's link. */
 function PinButton({ vault }: { vault: Vault }) {
@@ -351,10 +371,10 @@ function PinButton({ vault }: { vault: Vault }) {
           { onError: (err) => toast.error("Couldn't change your pins", getErrorMessage(err)) },
         )
       }
-      className="text-faint hover:text-foreground hover:bg-background relative z-10 -mr-2 flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors"
+      className="text-faint hover:text-foreground hover:bg-background relative z-10 flex size-10 shrink-0 items-center justify-center rounded-lg transition-colors"
     >
       <Pin
-        size={14}
+        size={17}
         strokeWidth={1.75}
         aria-hidden="true"
         className={pinned ? "text-brand fill-current" : ""}

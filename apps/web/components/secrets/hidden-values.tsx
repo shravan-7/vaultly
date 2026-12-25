@@ -9,6 +9,7 @@ import { useRevealField } from "@/lib/secrets/hooks";
 import type { SecretTypeSpec } from "@/lib/secrets/types";
 import { CopyCode, OneTimeCode } from "./one-time-code";
 import { ONE_TIME_CODE } from "./opened-sheet";
+import { valueName, valueRow } from "./values-panel";
 
 /** Why one field couldn't be had, in words. */
 export function fieldError(err: unknown): string {
@@ -54,26 +55,20 @@ export function HiddenValues({
   };
 
   return (
-    <dl className="border-border bg-card divide-border-subtle divide-y rounded-xl border">
+    <dl className="divide-border divide-y">
       {spec.fields.map((field) => {
         const open = shown?.field === field.name;
         const label = field.oneTime ? ONE_TIME_CODE : field.label;
         const value = open ? shown.value : () => revealField(field.name);
         return (
-          <div
-            key={field.name}
-            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-2 sm:grid-cols-[160px_minmax(0,1fr)_auto]"
-          >
-            <dt className="microcap col-span-2 sm:col-span-1">{label}</dt>
+          <div key={field.name} className={valueRow}>
+            <dt className={valueName}>{label}</dt>
             {open ? (
-              <dd className="text-foreground font-mono text-sm break-all whitespace-pre-wrap">
+              <dd className="text-foreground font-mono text-base break-all whitespace-pre-wrap">
                 {field.oneTime && shown.value ? <OneTimeCode value={shown.value} /> : shown.value}
               </dd>
             ) : (
-              <dd
-                className="text-faint font-mono text-sm tracking-[0.2em] tabular-nums"
-                aria-label="hidden"
-              >
+              <dd className="text-faint font-mono text-base tracking-[0.2em]" aria-label="hidden">
                 ••••••••••••
               </dd>
             )}
@@ -84,12 +79,12 @@ export function HiddenValues({
                   aria-label={`${open ? "Hide" : "Show"} ${label}`}
                   disabled={isPending}
                   onClick={() => (open ? setShown(null) : void show(field.name))}
-                  className="text-muted-foreground hover:text-foreground hover:bg-muted flex size-8 items-center justify-center rounded-lg transition-colors"
+                  className="text-muted-foreground hover:text-foreground hover:bg-muted flex size-10 items-center justify-center rounded-lg transition-colors"
                 >
                   {open ? (
-                    <EyeOff size={14} strokeWidth={1.75} />
+                    <EyeOff size={17} strokeWidth={1.75} />
                   ) : (
-                    <Eye size={14} strokeWidth={1.75} />
+                    <Eye size={17} strokeWidth={1.75} />
                   )}
                 </button>
                 {field.oneTime ? (

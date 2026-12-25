@@ -126,7 +126,7 @@ function AccountPage({ account }: { account: ServiceAccountDetail }) {
           href="/settings/service-accounts"
           className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-sm"
         >
-          <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
+          <ArrowLeft size={17} strokeWidth={1.75} aria-hidden="true" />
           Service accounts
         </Link>
         <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
@@ -154,9 +154,7 @@ function AccountPage({ account }: { account: ServiceAccountDetail }) {
         aria-labelledby="sa-access"
         className="border-border bg-card space-y-4 rounded-xl border p-5"
       >
-        <h3 id="sa-access" className="text-foreground text-base font-semibold">
-          Role
-        </h3>
+        <h3 id="sa-access">Role</h3>
         <div className="flex flex-wrap items-end gap-4">
           <div>
             <label htmlFor="sa-role-change" className={labelStyles}>
@@ -181,9 +179,7 @@ function AccountPage({ account }: { account: ServiceAccountDetail }) {
 
       <section aria-labelledby="sa-tokens" className="border-border bg-card rounded-xl border">
         <header className="border-border flex flex-wrap items-center justify-between gap-2 border-b px-5 py-4">
-          <h3 id="sa-tokens" className="text-foreground text-base font-semibold">
-            Tokens
-          </h3>
+          <h3 id="sa-tokens">Tokens</h3>
           <button type="button" className={buttonStyles.primary} onClick={() => setMinting(true)}>
             New token
           </button>
@@ -228,9 +224,7 @@ function AccountVaults({ account }: { account: ServiceAccountDetail }) {
   return (
     <section aria-labelledby="sa-vaults" className="border-border bg-card rounded-xl border">
       <header className="border-border flex flex-wrap items-center justify-between gap-2 border-b px-5 py-4">
-        <h3 id="sa-vaults" className="text-foreground text-base font-semibold">
-          Vaults
-        </h3>
+        <h3 id="sa-vaults">Vaults</h3>
         <button type="button" className={buttonStyles.outline} onClick={() => setGranting(true)}>
           Grant access
         </button>

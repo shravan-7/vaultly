@@ -128,9 +128,9 @@ function Request({ code, onOther }: { code: string; onOther: () => void }) {
       <div role="status" className="border-border bg-card space-y-3 rounded-xl border p-5">
         <p className="text-foreground flex items-center gap-2 text-base font-semibold">
           {outcome === "approved" ? (
-            <Check size={16} strokeWidth={2} aria-hidden="true" />
+            <Check size={18} strokeWidth={2} aria-hidden="true" />
           ) : (
-            <X size={16} strokeWidth={2} aria-hidden="true" />
+            <X size={18} strokeWidth={2} aria-hidden="true" />
           )}
           {outcome === "approved" ? "The CLI is signed in" : "Sign-in denied"}
         </p>
@@ -178,7 +178,7 @@ function Request({ code, onOther }: { code: string; onOther: () => void }) {
     <section aria-labelledby="device-request" className="border-border bg-card rounded-xl border">
       <header className="border-border flex items-center gap-3 border-b px-5 py-4">
         <TerminalSquare size={18} strokeWidth={1.75} aria-hidden="true" />
-        <h2 id="device-request" className="text-foreground text-base font-semibold">
+        <h2 id="device-request">
           <span className="sr-only">Sign-in request from a client that reports itself as </span>
           {r.client}
         </h2>
@@ -200,7 +200,7 @@ function Request({ code, onOther }: { code: string; onOther: () => void }) {
         {!r.sameIp && (
           <p role="note" className="text-foreground flex items-start gap-2 text-sm leading-relaxed">
             <TriangleAlert
-              size={15}
+              size={17}
               strokeWidth={1.75}
               aria-hidden="true"
               className="mt-0.5 shrink-0"

@@ -44,9 +44,7 @@ export function PasskeySettings() {
     <section aria-labelledby="passkeys" className="border-border bg-card rounded-xl border">
       <header className="border-border flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
         <div className="min-w-0 flex-1">
-          <h2 id="passkeys" className="text-foreground text-base font-semibold">
-            Passkeys
-          </h2>
+          <h2 id="passkeys">Passkeys</h2>
           <p className="text-muted-foreground mt-0.5 text-sm">
             Sign in with your fingerprint, face or device PIN, with no password to type. They count
             as two-factor authentication.

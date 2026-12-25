@@ -227,7 +227,7 @@ export function GeneratorPanel({
 
       <div className="flex justify-end gap-2">
         <button type="button" className={buttonStyles.ghost} onClick={() => void make(options)}>
-          <RefreshCw size={14} strokeWidth={1.75} aria-hidden="true" />
+          <RefreshCw size={17} strokeWidth={1.75} aria-hidden="true" />
           Another
         </button>
         <button type="button" className={buttonStyles.outline} onClick={onClose}>

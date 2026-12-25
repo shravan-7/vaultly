@@ -21,7 +21,7 @@ export function AskSecretButton({ vault }: { vault: Vault }) {
   return (
     <>
       <button type="button" className={buttonStyles.outline} onClick={() => setOpen(true)}>
-        <Inbox size={15} strokeWidth={1.75} aria-hidden="true" />
+        <Inbox size={17} strokeWidth={1.75} aria-hidden="true" />
         Ask for one
       </button>
       {open && <AskSecretDialog vault={vault} onClose={() => setOpen(false)} />}

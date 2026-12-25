@@ -16,7 +16,12 @@ import {
   type SecretFilters,
   type SecretSort,
 } from "@/lib/secrets/filters";
-import { useRevealField, useSecrets, useWorkspaceTags } from "@/lib/secrets/hooks";
+import {
+  useRevealField,
+  useSecrets,
+  useWorkspaceTags,
+  type ListedSecret,
+} from "@/lib/secrets/hooks";
 import { SECRET_TYPES, mainField, secretTypeSpec } from "@/lib/secrets/types";
 import { useAllVaults } from "@/lib/vaults/hooks";
 import { useCan } from "@/lib/workspace/permissions";
@@ -204,7 +209,7 @@ export function SecretList({ vault }: { vault?: Vault }) {
               {newButton}
               {vault && (
                 <Link href={`/vaults/${vault.id}/import`} className={buttonStyles.outline}>
-                  <FileUp size={15} strokeWidth={1.75} aria-hidden="true" />
+                  <FileUp size={17} strokeWidth={1.75} aria-hidden="true" />
                   Import
                 </Link>
               )}
@@ -221,32 +226,32 @@ export function SecretList({ vault }: { vault?: Vault }) {
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative min-w-56 flex-1">
           <Search
-            size={14}
+            size={17}
             strokeWidth={1.75}
             aria-hidden="true"
-            className="text-faint pointer-events-none absolute top-1/2 left-3 -translate-y-1/2"
+            className="text-muted-foreground pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2"
           />
           <input
             ref={searchRef}
             type="search"
             aria-label="Search secrets"
             aria-keyshortcuts="/"
-            placeholder="Search label, description, tags"
+            placeholder={vault ? `Search in ${vault.name}` : "Search every vault you can open"}
             value={typed}
             onChange={(event) => setTyped(event.target.value)}
-            className={`${fieldStyles} pr-14 pl-9`}
+            className={`${fieldStyles} pr-14 pl-10.5`}
           />
           {/* The "/" shortcut, visible as a key cap (it also rides aria-keyshortcuts above). */}
           <Kbd className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2">/</Kbd>
         </div>
         <button
           type="button"
-          className={panelOpen ? buttonStyles.outline : buttonStyles.ghost}
+          className={buttonStyles.outline}
           aria-expanded={panelOpen}
           aria-controls="secret-filters"
           onClick={() => setPanelOpen(!panelOpen)}
         >
-          <SlidersHorizontal size={14} strokeWidth={1.75} aria-hidden="true" />
+          <SlidersHorizontal size={17} strokeWidth={1.75} aria-hidden="true" />
           Filters
           {activeFilters.length > 0 && (
             <span className="text-sm tabular-nums">({activeFilters.length})</span>
@@ -282,11 +287,11 @@ export function SecretList({ vault }: { vault?: Vault }) {
             <button
               type="button"
               aria-pressed={state.favorites}
-              className={state.favorites ? buttonStyles.outline : buttonStyles.ghost}
+              className={buttonStyles.outline}
               onClick={() => setState({ ...state, favorites: !state.favorites })}
             >
               <Star
-                size={14}
+                size={17}
                 strokeWidth={1.75}
                 aria-hidden="true"
                 className={state.favorites ? "text-brand fill-current" : ""}
@@ -307,16 +312,16 @@ export function SecretList({ vault }: { vault?: Vault }) {
               key={f.key}
               type="button"
               onClick={f.clear}
-              className="border-border text-foreground inline-flex h-6 items-center gap-1 rounded-md border px-2 text-sm tabular-nums"
+              className="border-border text-foreground inline-flex h-8 items-center gap-1.5 rounded-sm border px-2.5 text-sm"
               aria-label={`Remove filter ${f.label}`}
             >
               {f.label}
-              <X size={11} strokeWidth={2} aria-hidden="true" />
+              <X size={13} strokeWidth={2} aria-hidden="true" />
             </button>
           ))}
           <button
             type="button"
-            className={`${buttonStyles.ghost} h-6 px-2 text-sm`}
+            className={`${buttonStyles.ghost} h-8 px-2.5 text-sm`}
             onClick={clearFilters}
           >
             Clear all
@@ -338,105 +343,63 @@ export function SecretList({ vault }: { vault?: Vault }) {
         </div>
       ) : (
         <>
-          {canSelect && (
-            <label className="text-muted-foreground flex w-fit items-center gap-3 px-4 text-sm sm:px-5">
-              <input
-                type="checkbox"
-                checked={selected.length === secrets.length}
-                ref={(el) => {
-                  if (el)
-                    el.indeterminate = selected.length > 0 && selected.length < secrets.length;
-                }}
-                onChange={(event) =>
-                  tick(
-                    secrets.map((s) => s.id),
-                    event.target.checked,
-                  )
-                }
-              />
-              Select all shown
-            </label>
-          )}
           {vault && selected.length > 0 && (
             <BulkBar vault={vault} selected={selected} onClear={() => setTicked(new Set())} />
           )}
-          <ul className="border-border bg-card divide-border-subtle divide-y rounded-xl border">
-            {secrets.map((secret) => {
-              const spec = secretTypeSpec(secret.type);
-              const Icon = spec.icon;
-              return (
-                <li key={secret.id} className="hover:bg-muted relative transition-colors">
-                  <div className="flex items-center gap-4 px-4 py-3.5 sm:px-5">
-                    {canSelect && (
-                      // Above the row link, with room around it to hit.
-                      <label className="relative z-10 -m-2 flex p-2">
-                        <input
-                          type="checkbox"
-                          aria-label={`Select ${secret.label}`}
-                          checked={ticked.has(secret.id)}
-                          onChange={(event) => tick([secret.id], event.target.checked)}
-                        />
-                      </label>
-                    )}
-                    <span
-                      aria-hidden="true"
-                      className="border-border text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-lg border"
-                    >
-                      <Icon size={15} strokeWidth={1.75} />
+          <div className="border-border bg-card overflow-hidden rounded-xl border xl:grid xl:grid-cols-[minmax(0,2.3fr)_minmax(0,1.6fr)_minmax(0,1.1fr)_auto_auto]">
+            <div
+              className={`bg-muted text-muted-foreground border-border border-b text-sm font-medium xl:col-span-full xl:grid xl:grid-cols-subgrid ${canSelect ? "" : "max-xl:hidden"}`}
+            >
+              <div className="py-3 pr-3 pl-4 sm:pl-5">
+                {canSelect ? (
+                  <label className="flex w-fit items-center gap-3.5">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all shown"
+                      checked={selected.length === secrets.length}
+                      ref={(el) => {
+                        if (el)
+                          el.indeterminate =
+                            selected.length > 0 && selected.length < secrets.length;
+                      }}
+                      onChange={(event) =>
+                        tick(
+                          secrets.map((s) => s.id),
+                          event.target.checked,
+                        )
+                      }
+                    />
+                    <span aria-hidden="true" className="xl:hidden">
+                      Select all shown
                     </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Link
-                          href={`/vaults/${secret.vaultId}/secrets/${secret.id}`}
-                          className="text-foreground truncate text-base font-medium after:absolute after:inset-0"
-                        >
-                          {secret.label}
-                        </Link>
-                        <EnvBadge env={secret.environmentTag} />
-                        <StatusBadge status={secret.status} />
-                        {secret.expiringSoon && secret.expiresAt && (
-                          <span className="text-warning inline-flex h-5 items-center text-sm tabular-nums">
-                            expires {relativeDays(secret.expiresAt)}
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                        <span className="text-muted-foreground text-sm">
-                          {spec.label}
-                          {secret.vaultName && ` in ${secret.vaultName}`}
-                        </span>
-                        {secret.tags.map((tag) => (
-                          // Above the row link, so a chip filters instead of opening.
-                          <span key={tag} className="relative z-10 inline-flex">
-                            <TagChip tag={tag} onClick={() => addTag(tag)} />
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                    <span className="text-faint hidden shrink-0 text-right text-sm tabular-nums sm:block">
-                      {/* Expiring soon is said beside the name. */}
-                      {secret.expiresAt && !secret.expiringSoon && secret.status !== "trashed" && (
-                        <span
-                          className={`block ${secret.status === "expired" ? "text-warning" : ""}`}
-                        >
-                          {secret.status === "expired" ? "expired" : "expires"}{" "}
-                          {relativeDays(secret.expiresAt)}
-                        </span>
-                      )}
-                      v{secret.currentVersionNumber} · {formatDate(secret.updatedAt)}
+                    <span aria-hidden="true" className="max-xl:hidden">
+                      Name
                     </span>
-                    {secret.status !== "trashed" && (
-                      // Above the row link, like the checkbox.
-                      <span className="relative z-10 -mr-2 flex">
-                        <RowActions secret={secret} />
-                        <FavoriteButton secretId={secret.id} label={secret.label} />
-                      </span>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+                  </label>
+                ) : (
+                  <span aria-hidden="true">Name</span>
+                )}
+              </div>
+              {["Tags", "Expiry", "Changed"].map((name) => (
+                <span key={name} aria-hidden="true" className="px-3 py-3 max-xl:hidden">
+                  {name}
+                </span>
+              ))}
+            </div>
+            <ul className="divide-border divide-y xl:col-span-full xl:grid xl:grid-cols-subgrid">
+              {secrets.map((secret) => (
+                <SecretRow
+                  key={secret.id}
+                  secret={secret}
+                  onTag={addTag}
+                  {...(canSelect && {
+                    ticked: ticked.has(secret.id),
+                    onTick: (on: boolean) => tick([secret.id], on),
+                  })}
+                />
+              ))}
+            </ul>
+          </div>
         </>
       )}
       {hasNextPage && (
@@ -452,6 +415,96 @@ export function SecretList({ vault }: { vault?: Vault }) {
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * One secret: columns where they fit, and under its name where they don't.
+ * The name's link covers the row; what else can be pressed lies above it.
+ */
+function SecretRow({
+  secret,
+  ticked = false,
+  onTick,
+  onTag,
+}: {
+  secret: ListedSecret;
+  ticked?: boolean;
+  /** Absent where secrets can't be selected. */
+  onTick?: (on: boolean) => void;
+  onTag: (tag: string) => void;
+}) {
+  const spec = secretTypeSpec(secret.type);
+  const Icon = spec.icon;
+  const expires = secret.expiresAt && secret.status !== "trashed" ? secret.expiresAt : null;
+  const warn = secret.expiringSoon || secret.status === "expired";
+  return (
+    <li className="hover:bg-muted relative grid grid-cols-[minmax(0,1fr)_auto] items-center py-3 transition-colors xl:col-span-full xl:grid-cols-subgrid">
+      <div className="flex min-w-0 items-center gap-3.5 pr-3 pl-4 sm:pl-5">
+        {onTick && (
+          <label className="relative z-10 -m-2.5 flex p-2.5">
+            <input
+              type="checkbox"
+              aria-label={`Select ${secret.label}`}
+              checked={ticked}
+              onChange={(event) => onTick(event.target.checked)}
+            />
+          </label>
+        )}
+        <span
+          aria-hidden="true"
+          className="bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-lg"
+        >
+          <Icon size={18} strokeWidth={1.75} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <Link
+              href={`/vaults/${secret.vaultId}/secrets/${secret.id}`}
+              className="text-foreground truncate text-base font-semibold after:absolute after:inset-0"
+            >
+              {secret.label}
+            </Link>
+            <StatusBadge status={secret.status} />
+          </div>
+          <p className="text-muted-foreground truncate text-sm">
+            {spec.label}
+            {secret.vaultName && ` in ${secret.vaultName}`}
+          </p>
+        </div>
+      </div>
+      <div
+        className={`order-1 col-span-full flex flex-wrap items-center gap-x-3 gap-y-1.5 pr-4 empty:hidden xl:order-none xl:contents ${
+          onTick ? "pl-[100px] sm:pl-[104px]" : "pl-[70px] sm:pl-[74px]"
+        }`}
+      >
+        <span className="flex flex-wrap items-center gap-1.5 empty:hidden max-xl:mt-1.5 xl:px-3 xl:empty:flex">
+          <EnvBadge env={secret.environmentTag} />
+          {secret.tags.map((tag) => (
+            <span key={tag} className="relative z-10 inline-flex">
+              <TagChip tag={tag} onClick={() => onTag(tag)} />
+            </span>
+          ))}
+        </span>
+        <span
+          className={`text-sm empty:hidden max-xl:mt-1.5 xl:px-3 xl:empty:block ${warn ? "text-warning" : "text-muted-foreground"}`}
+        >
+          {expires &&
+            `${secret.status === "expired" ? "expired" : "expires"} ${relativeDays(expires)}`}
+        </span>
+        <span className="text-muted-foreground text-sm whitespace-nowrap max-xl:hidden xl:px-3">
+          {formatDate(secret.updatedAt)}
+        </span>
+      </div>
+      <div className="relative z-10 flex justify-end pr-2 sm:pr-3">
+        {secret.status !== "trashed" && (
+          <>
+            <RowActions secret={secret} />
+            <FavoriteButton secretId={secret.id} label={secret.label} />
+          </>
+        )}
+      </div>
+    </li>
   );
 }
 
@@ -479,9 +532,9 @@ function RowActions({ secret }: { secret: Secret }) {
           aria-label={`Share ${secret.label}`}
           title="Share"
           onClick={() => setSharing(true)}
-          className="text-muted-foreground hover:text-foreground hover:bg-background flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors max-sm:hidden"
+          className="text-muted-foreground hover:text-foreground hover:bg-background flex size-10 shrink-0 items-center justify-center rounded-lg transition-colors max-sm:hidden"
         >
-          <Share2 size={14} strokeWidth={1.75} aria-hidden="true" />
+          <Share2 size={17} strokeWidth={1.75} aria-hidden="true" />
         </button>
       )}
       {sharing && (
@@ -564,9 +617,9 @@ function FilterPanel({
                 type="button"
                 aria-pressed={filters.tags.includes(tag)}
                 onClick={() => onChange({ ...filters, tags: toggle(filters.tags, tag) })}
-                className={`inline-flex h-6 items-center rounded-md border px-2 text-sm tabular-nums ${
+                className={`inline-flex h-8 items-center rounded-sm border px-2.5 text-sm transition-colors ${
                   filters.tags.includes(tag)
-                    ? "border-foreground text-foreground bg-muted"
+                    ? "border-brand-line bg-brand-wash text-brand"
                     : "border-border text-muted-foreground"
                 }`}
               >
@@ -607,9 +660,9 @@ function CheckGroup<T extends string>({
   return (
     <fieldset>
       <legend className="microcap">{legend}</legend>
-      <div className="mt-2 space-y-1.5">
+      <div className="mt-2.5 space-y-2">
         {options.map((o) => (
-          <label key={o.value} className="text-muted-foreground flex items-center gap-2 text-sm">
+          <label key={o.value} className="text-foreground flex items-center gap-2.5 text-base">
             <input
               type="checkbox"
               checked={selected.includes(o.value)}

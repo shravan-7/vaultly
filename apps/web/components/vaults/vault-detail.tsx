@@ -22,7 +22,7 @@ import { VaultAccessPanel } from "./vault-access";
 import { VaultActivity } from "./vault-activity";
 import { VaultFormDialog } from "./vault-form-dialog";
 import { VaultLoader } from "./vault-loader";
-import { VaultSwatch } from "./vault-swatch";
+import { VaultPeople } from "./vault-people";
 
 /**
  * VaultDetail - one vault
@@ -98,6 +98,7 @@ function VaultBody({ vault }: { vault: Vault }) {
         description={vault.description || undefined}
         actions={
           <>
+            {allowed("manage_vault_access") && <VaultPeople vault={vault} />}
             <MoreMenu items={more} />
             {/* In the sidebar on a wide screen; an empty vault offers it in the list's place. */}
             {allowed("edit_secrets") && secretCount > 0 && (
@@ -107,12 +108,6 @@ function VaultBody({ vault }: { vault: Vault }) {
         }
       />
       <dl className="text-muted-foreground mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
-        <div className="flex items-center gap-2">
-          <dt className="sr-only">Color</dt>
-          <dd>
-            <VaultSwatch color={vault.color} size="lg" />
-          </dd>
-        </div>
         <div>
           <dt className="sr-only">Secrets</dt>
           <dd>{count(secretCount, "secret")}</dd>
@@ -132,7 +127,7 @@ function VaultBody({ vault }: { vault: Vault }) {
       </dl>
 
       {tabs.length > 1 && (
-        <nav aria-label="Vault" className={`${tabBar} mt-6`}>
+        <nav aria-label="Vault" className={`${tabBar} mt-7`}>
           {tabs.map((t) => (
             <Link
               key={t.value}

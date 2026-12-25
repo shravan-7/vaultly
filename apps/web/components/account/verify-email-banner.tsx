@@ -24,7 +24,7 @@ export function VerifyEmailBanner() {
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <MailWarning
-          size={16}
+          size={18}
           strokeWidth={1.75}
           className="text-brand shrink-0"
           aria-hidden="true"

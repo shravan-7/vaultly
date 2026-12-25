@@ -25,7 +25,7 @@ export function OfflineNotice() {
       role="alert"
       className="bg-warning-wash text-foreground border-border mb-5 flex items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm"
     >
-      <WifiOff size={14} strokeWidth={1.75} aria-hidden="true" className="text-warning" />
+      <WifiOff size={17} strokeWidth={1.75} aria-hidden="true" className="text-warning" />
       You&apos;re offline. Nothing loads or saves until the connection is back.
     </p>
   );

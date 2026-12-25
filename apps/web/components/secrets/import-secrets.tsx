@@ -232,7 +232,7 @@ function ImportForm({ vault }: { vault: Vault }) {
       />
 
       <div className="mt-8 space-y-8">
-        <fieldset className="border-border bg-card space-y-5 rounded-xl border p-5">
+        <fieldset className="space-y-5">
           <legend className={legendStyles}>File</legend>
           <div className="grid gap-2 sm:grid-cols-4" role="radiogroup" aria-label="Format">
             {FORMATS.map((f) => (
@@ -241,10 +241,10 @@ function ImportForm({ vault }: { vault: Vault }) {
                 name={group}
                 checked={format === f.value}
                 onSelect={() => pickFormat(f.value)}
-                className={`rounded-lg border px-3 py-2.5 text-left text-sm transition-colors ${
+                className={`rounded-lg border px-4 py-3 text-left text-base font-medium transition-colors ${
                   format === f.value
-                    ? "border-brand text-foreground bg-muted"
-                    : "border-border text-muted-foreground hover:text-foreground"
+                    ? "border-brand bg-brand-wash text-brand"
+                    : "border-field text-foreground hover:bg-muted"
                 }`}
               >
                 {f.label}
@@ -252,7 +252,7 @@ function ImportForm({ vault }: { vault: Vault }) {
             ))}
           </div>
           <div
-            className={`rounded-lg border border-dashed p-4 transition-colors ${dragging ? "border-brand bg-brand-wash" : "border-border"}`}
+            className={`rounded-lg border border-dashed p-5 transition-colors ${dragging ? "border-brand bg-brand-wash" : "border-border"}`}
           >
             <label htmlFor="import-file" className={labelStyles}>
               {spec.label} file
@@ -339,7 +339,7 @@ function ImportForm({ vault }: { vault: Vault }) {
 
         {content !== null && (
           <section aria-labelledby="preview-heading" className="space-y-4">
-            <h2 id="preview-heading" className={labelStyles}>
+            <h2 id="preview-heading">
               Preview{" "}
               {fileName && <span className="tracking-normal normal-case">· {fileName}</span>}
             </h2>
@@ -369,7 +369,7 @@ function ImportForm({ vault }: { vault: Vault }) {
             disabled={!plan || needsMapping || count === 0 || run.isPending || preview.isPending}
             onClick={() => void onImport()}
           >
-            <FileUp size={14} strokeWidth={1.75} aria-hidden="true" />
+            <FileUp size={17} strokeWidth={1.75} aria-hidden="true" />
             {run.isPending
               ? "Importing…"
               : count === 0
@@ -420,9 +420,7 @@ function PlanView({ plan }: { plan: ImportPlan }) {
       )}
       {plan.problems.length > 0 && (
         <div className="border-border bg-card rounded-xl border p-4">
-          <h3 className="text-foreground text-sm font-medium">
-            {plan.problems.length} won&apos;t be imported
-          </h3>
+          <h3>{plan.problems.length} won&apos;t be imported</h3>
           <ul aria-label="Rows that won't be imported" className="mt-2 space-y-1.5 text-sm">
             {plan.problems.map((p) => (
               <li key={`${p.row}:${p.label}`} className="flex gap-3">
@@ -502,7 +500,7 @@ function ColumnMapping({
   );
 
   return (
-    <fieldset className="border-border bg-card space-y-5 rounded-xl border p-5">
+    <fieldset className="border-border space-y-5 border-t pt-8">
       <legend className={legendStyles}>Columns</legend>
       <div className="grid gap-5 sm:grid-cols-2">
         <div>

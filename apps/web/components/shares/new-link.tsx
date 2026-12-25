@@ -17,7 +17,7 @@ export function NewLink() {
   return (
     <>
       <button type="button" className={buttonStyles.primary} onClick={() => setAsking(true)}>
-        <Plus size={15} strokeWidth={2} aria-hidden="true" />
+        <Plus size={17} strokeWidth={2} aria-hidden="true" />
         New link
       </button>
       {/* Mounted while open, so each starts empty. */}

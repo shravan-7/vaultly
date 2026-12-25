@@ -44,7 +44,7 @@ export function WorkspaceSwitcher({ compact = false }: { compact?: boolean }) {
         aria-label={compact ? "Create workspace" : undefined}
         className="text-muted-foreground hover:text-foreground hover:bg-muted flex h-11 min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 transition-colors"
       >
-        <Plus size={14} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
+        <Plus size={17} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
         {!compact && (
           <span className="min-w-0 flex-1 truncate text-base leading-tight font-medium">
             Create workspace
@@ -68,7 +68,7 @@ export function WorkspaceSwitcher({ compact = false }: { compact?: boolean }) {
           Workspace
         </span>
         <ChevronsUpDown
-          size={14}
+          size={17}
           strokeWidth={1.75}
           aria-hidden="true"
           className="shrink-0 opacity-70"
@@ -97,7 +97,7 @@ export function WorkspaceSwitcher({ compact = false }: { compact?: boolean }) {
               {current.name}
             </span>
             <ChevronsUpDown
-              size={14}
+              size={17}
               strokeWidth={1.75}
               aria-hidden="true"
               className="text-faint shrink-0"
@@ -123,7 +123,7 @@ export function WorkspaceSwitcher({ compact = false }: { compact?: boolean }) {
                     <span className="flex w-4 shrink-0 justify-center">
                       {active && (
                         <Check
-                          size={15}
+                          size={17}
                           strokeWidth={1.75}
                           aria-hidden="true"
                           className="text-foreground"
@@ -147,14 +147,14 @@ export function WorkspaceSwitcher({ compact = false }: { compact?: boolean }) {
               onClick={() => confirmLeave(() => router.push("/workspaces"))}
               className="text-muted-foreground hover:bg-muted hover:text-foreground data-[highlighted]:bg-muted data-[highlighted]:text-foreground flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors outline-none"
             >
-              <LayoutList size={15} strokeWidth={1.75} aria-hidden="true" className="text-faint" />
+              <LayoutList size={17} strokeWidth={1.75} aria-hidden="true" className="text-faint" />
               All workspaces
             </Menu.Item>
             <Menu.Item
               onClick={() => confirmLeave(() => router.push("/workspaces?new=1"))}
               className="text-muted-foreground hover:bg-muted hover:text-foreground data-[highlighted]:bg-muted data-[highlighted]:text-foreground flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors outline-none"
             >
-              <Plus size={15} strokeWidth={1.75} aria-hidden="true" className="text-faint" />
+              <Plus size={17} strokeWidth={1.75} aria-hidden="true" className="text-faint" />
               New workspace
             </Menu.Item>
           </Menu.Popup>

@@ -99,7 +99,7 @@ export function ExportDialog({
                   }`}
                 >
                   <span className="text-foreground flex items-center gap-2 text-base font-medium">
-                    <Icon size={15} strokeWidth={1.75} aria-hidden="true" />
+                    <Icon size={17} strokeWidth={1.75} aria-hidden="true" />
                     {label}
                   </span>
                   <span className="text-muted-foreground mt-1 block text-sm leading-relaxed">
@@ -168,7 +168,7 @@ function ExportRow({ vaultId, item }: { vaultId: string; item: VaultExport }) {
       </div>
       {item.status === "ready" && (
         <button type="button" className={buttonStyles.outline} onClick={onDownload} disabled={busy}>
-          <Download size={14} strokeWidth={1.75} aria-hidden="true" />
+          <Download size={17} strokeWidth={1.75} aria-hidden="true" />
           Download
         </button>
       )}

@@ -84,7 +84,7 @@ function GroupPage({ group }: { group: GroupDetail }) {
           href="/settings/groups"
           className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-sm"
         >
-          <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
+          <ArrowLeft size={17} strokeWidth={1.75} aria-hidden="true" />
           Groups
         </Link>
         <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
@@ -210,9 +210,7 @@ function ItemsSection({
   return (
     <section aria-labelledby={`${id}-title`} className="border-border bg-card rounded-xl border">
       <header className="border-border flex items-baseline justify-between gap-2 border-b px-5 py-4">
-        <h3 id={`${id}-title`} className="text-foreground text-base font-semibold">
-          {title}
-        </h3>
+        <h3 id={`${id}-title`}>{title}</h3>
         <span className="text-faint text-sm tabular-nums">{items.length}</span>
       </header>
       <form

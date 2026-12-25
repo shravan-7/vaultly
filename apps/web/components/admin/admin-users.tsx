@@ -105,9 +105,7 @@ export function AdminUsers() {
     <section aria-labelledby="admin-users-heading" className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 id="admin-users-heading" className="text-foreground text-base font-semibold">
-            Users
-          </h2>
+          <h2 id="admin-users-heading">Users</h2>
           <p className="text-muted-foreground mt-1 text-sm">
             {data ? `${data.total} ${data.total === 1 ? "account" : "accounts"}` : "Accounts"} on
             this instance. Service accounts belong to their workspaces and aren&apos;t listed.
@@ -136,7 +134,7 @@ export function AdminUsers() {
           }}
         >
           <Search
-            size={14}
+            size={17}
             aria-hidden="true"
             className="text-faint pointer-events-none absolute top-1/2 left-3 -translate-y-1/2"
           />
@@ -264,7 +262,7 @@ function UserRow({
             {user.lastSeenAt ? `seen ${relativeDays(user.lastSeenAt)}` : "never seen"}
           </span>
           <ChevronRight
-            size={15}
+            size={17}
             strokeWidth={1.75}
             aria-hidden="true"
             className="text-faint shrink-0 transition-transform group-open:rotate-90"
@@ -293,7 +291,7 @@ function UserRow({
         {actions.length > 0 && (
           <Menu.Root>
             <Menu.Trigger className={buttonStyles.ghost} aria-label={`Manage ${user.email}`}>
-              <MoreHorizontal size={16} aria-hidden="true" />
+              <MoreHorizontal size={18} aria-hidden="true" />
             </Menu.Trigger>
             <Menu.Portal>
               <Menu.Positioner align="end" sideOffset={6} className="z-50">

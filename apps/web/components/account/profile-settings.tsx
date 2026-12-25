@@ -62,9 +62,7 @@ export function ProfileSettings() {
         className="border-border bg-card rounded-xl border"
       >
         <header className="border-border border-b px-5 py-4">
-          <h2 id="profile-identity" className="text-foreground text-base font-semibold">
-            Identity
-          </h2>
+          <h2 id="profile-identity">Identity</h2>
         </header>
         <NameForm me={me} />
         <EmailSection me={me} />

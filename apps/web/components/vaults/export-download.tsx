@@ -95,7 +95,7 @@ export function ExportDownload({
               onClick={onDownload}
               disabled={busy}
             >
-              <Download size={14} strokeWidth={1.75} aria-hidden="true" />
+              <Download size={17} strokeWidth={1.75} aria-hidden="true" />
               Download
             </button>
           </div>

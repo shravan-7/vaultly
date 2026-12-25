@@ -87,7 +87,7 @@ function WebhookPage({ webhook }: { webhook: WebhookDetail }) {
           href="/settings/webhooks"
           className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-sm"
         >
-          <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
+          <ArrowLeft size={17} strokeWidth={1.75} aria-hidden="true" />
           Webhooks
         </Link>
         <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
@@ -116,9 +116,7 @@ function WebhookPage({ webhook }: { webhook: WebhookDetail }) {
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 id="webhook-state" className="text-foreground text-base font-semibold">
-              State
-            </h3>
+            <h3 id="webhook-state">State</h3>
             <p className="mt-1">
               <WebhookState webhook={webhook} />
             </p>
@@ -297,9 +295,7 @@ function Deliveries({ webhook }: { webhook: WebhookDetail }) {
       className="border-border bg-card rounded-xl border"
     >
       <header className="border-border border-b px-5 py-4">
-        <h3 id="webhook-deliveries" className="text-foreground text-base font-semibold">
-          Deliveries
-        </h3>
+        <h3 id="webhook-deliveries">Deliveries</h3>
         <p className="text-muted-foreground mt-1 text-sm">
           The latest 50, kept for 30 days. A failed one is tried 8 times over about 11 hours.
         </p>

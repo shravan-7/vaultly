@@ -52,33 +52,31 @@ export function VaultAccessPanel({ vault }: { vault: Vault }) {
   };
 
   return (
-    <section aria-labelledby="vault-access" className="border-border bg-card rounded-xl border">
-      <header className="border-border flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
+    <section aria-labelledby="vault-access">
+      <header className="border-border flex flex-wrap items-center justify-between gap-3 border-b pb-4">
         <div>
-          <h2 id="vault-access" className="text-foreground text-base font-semibold">
-            Access
-          </h2>
+          <h2 id="vault-access">Access</h2>
           <p className="text-muted-foreground mt-0.5 text-sm">
             Owners and admins open every vault. Members and viewers need a grant, or a group that
             has one.
           </p>
         </div>
         <button type="button" className={buttonStyles.outline} onClick={() => setGranting(true)}>
-          <UserPlus size={14} strokeWidth={1.75} aria-hidden="true" />
+          <UserPlus size={17} strokeWidth={1.75} aria-hidden="true" />
           Grant access
         </button>
       </header>
       {access.isPending ? (
-        <Loading className="bg-muted m-5 h-16 rounded-sm" />
+        <Loading className="bg-muted mt-5 h-16 rounded-sm" />
       ) : access.isLoadingError ? (
-        <div className="p-5">
+        <div className="pt-5">
           <LoadError what="who has access" onRetry={() => void access.refetch()} />
         </div>
       ) : (
-        <ul className="divide-border-subtle divide-y" aria-label="People with access">
+        <ul className="divide-border divide-y" aria-label="People with access">
           {access.data.fullAccess.map((m) => (
             <AccessRow key={m.userId} name={personName(m)} email={m.email} role={m.role}>
-              <span className="text-faint text-sm">Full access</span>
+              <span className="text-muted-foreground text-sm">Full access</span>
             </AccessRow>
           ))}
           {access.data.grants.map((g) => (
@@ -116,7 +114,7 @@ export function VaultAccessPanel({ vault }: { vault: Vault }) {
             </AccessRow>
           ))}
           {access.data.grants.length === 0 && (
-            <li className="text-faint px-5 py-4 text-sm">
+            <li className="text-faint py-4 text-sm">
               No members or viewers have been granted this vault.
             </li>
           )}
@@ -154,7 +152,7 @@ function AccessRow({
   children: React.ReactNode;
 }) {
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3">
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3.5">
       <div className="min-w-0 flex-1 basis-56">
         <Person name={name} email={email}>
           {email} · {role}

@@ -20,12 +20,12 @@ export function Person({
 }) {
   return (
     <div className="flex min-w-0 items-center gap-3">
-      <span aria-hidden="true" className="avatar size-8 shrink-0 text-xs uppercase">
+      <span aria-hidden="true" className="avatar size-9 shrink-0 text-xs uppercase">
         {initialsFor(name, email)}
       </span>
       <div className="min-w-0">
         <p className="flex min-w-0 items-center gap-2 leading-snug">
-          <span className="text-foreground truncate text-base font-medium">{name || email}</span>
+          <span className="text-foreground truncate text-base font-semibold">{name || email}</span>
           {marks}
         </p>
         {children && (

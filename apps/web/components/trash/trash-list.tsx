@@ -68,7 +68,7 @@ export function TrashList({
             onClick={() => void onRestore(item)}
             aria-label={`Restore ${item.name}`}
           >
-            <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
+            <RotateCcw size={17} strokeWidth={1.75} aria-hidden="true" />
             Restore
           </button>
         </li>

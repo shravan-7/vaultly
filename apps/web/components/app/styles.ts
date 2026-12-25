@@ -36,6 +36,6 @@ export const labelStyles = "text-foreground block text-base leading-snug font-se
 /** Field-level validation text: a correction, not the irreversible mark. */
 export const fieldErrorStyles = "text-error mt-1.5 text-sm";
 
-/** A fieldset's title inside its card: floated, since a browser draws a legend on the border. */
+/** The title of a part of a form: floated, since a browser draws a legend on the border. */
 export const legendStyles =
-  "text-foreground float-left w-full text-lg font-semibold [&+*]:clear-both";
+  "text-foreground float-left mb-5 w-full text-xl font-semibold tracking-[-0.01em] [&+*]:clear-both";

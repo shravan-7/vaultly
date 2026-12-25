@@ -35,9 +35,7 @@ export function TransferOwnership({ workspace }: { workspace: Workspace }) {
   return (
     <section aria-labelledby="ws-transfer" className="border-border bg-card rounded-xl border">
       <header className="border-border border-b px-5 py-4">
-        <h2 id="ws-transfer" className="text-foreground text-base font-semibold">
-          Transfer ownership
-        </h2>
+        <h2 id="ws-transfer">Transfer ownership</h2>
       </header>
       <div className="space-y-4 p-5">
         <p className="text-muted-foreground max-w-[60ch] text-base leading-relaxed">

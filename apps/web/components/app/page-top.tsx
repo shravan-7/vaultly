@@ -126,7 +126,7 @@ function Trail({ steps }: { steps: Step[] }) {
             <li key={i} className="flex min-w-0 items-center gap-2">
               {i > 0 && (
                 <ChevronRight
-                  size={14}
+                  size={17}
                   strokeWidth={1.75}
                   aria-hidden="true"
                   className="text-faint shrink-0"

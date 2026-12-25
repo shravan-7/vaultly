@@ -48,9 +48,7 @@ function Panel({
   return (
     <section aria-labelledby={id} className="border-border bg-card rounded-xl border">
       <header className="border-border border-b px-5 py-4">
-        <h2 id={id} className="text-foreground text-base font-semibold">
-          {title}
-        </h2>
+        <h2 id={id}>{title}</h2>
         <p className="text-muted-foreground mt-1 text-sm">{note}</p>
       </header>
       {children}

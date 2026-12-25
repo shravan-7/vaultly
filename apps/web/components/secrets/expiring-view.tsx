@@ -121,7 +121,7 @@ function ExpiringList({ tab }: { tab: Tab }) {
             className={buttonStyles.primary}
             onClick={() => setExtending("ticked")}
           >
-            <CalendarClock size={14} strokeWidth={1.75} aria-hidden="true" />
+            <CalendarClock size={17} strokeWidth={1.75} aria-hidden="true" />
             Extend
           </button>
           <button type="button" className={buttonStyles.ghost} onClick={() => setTicked(new Set())}>

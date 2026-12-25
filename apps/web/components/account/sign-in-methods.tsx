@@ -105,9 +105,7 @@ export function SignInMethods() {
   return (
     <section aria-labelledby="sign-in-methods" className="border-border bg-card rounded-xl border">
       <header className="border-border border-b px-5 py-4">
-        <h2 id="sign-in-methods" className="text-foreground text-base font-semibold">
-          Sign-in methods
-        </h2>
+        <h2 id="sign-in-methods">Sign-in methods</h2>
         <p className="text-muted-foreground mt-0.5 text-sm">
           Your password, and the accounts you can sign in with.
         </p>

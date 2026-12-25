@@ -78,7 +78,7 @@ function ToastList() {
               <Toast.Root toast={t} swipeDirection={["right", "down"]}>
                 <Toast.Content className="bg-panel border-border shadow-card flex w-80 items-start gap-3 rounded-xl border p-4">
                   <Icon
-                    size={16}
+                    size={18}
                     strokeWidth={1.75}
                     aria-hidden="true"
                     className="text-muted-foreground mt-0.5 shrink-0"
@@ -100,7 +100,7 @@ function ToastList() {
                     aria-label="Dismiss"
                     className="text-faint hover:bg-muted hover:text-foreground -m-1.5 flex size-7 shrink-0 items-center justify-center rounded-sm transition-colors"
                   >
-                    <X size={14} strokeWidth={1.75} aria-hidden="true" />
+                    <X size={17} strokeWidth={1.75} aria-hidden="true" />
                   </Toast.Close>
                 </Toast.Content>
               </Toast.Root>

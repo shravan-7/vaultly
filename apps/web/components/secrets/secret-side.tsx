@@ -20,7 +20,7 @@ const SHOWN = 5;
 export function SecretFacts({ secret, overdue }: { secret: Secret; overdue: boolean }) {
   return (
     <Section title="Details">
-      <dl className="divide-border-subtle divide-y text-sm">
+      <dl className="divide-border border-border divide-y border-t text-base">
         <Fact name="Type">{secretTypeSpec(secret.type).label}</Fact>
         {secret.environmentTag !== "other" && (
           <Fact name="Environment">
@@ -59,7 +59,7 @@ export function SecretFacts({ secret, overdue }: { secret: Secret; overdue: bool
 
 function Fact({ name, children }: { name: string; children: ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-4 py-2">
+    <div className="flex items-baseline justify-between gap-4 py-3">
       <dt className="text-muted-foreground shrink-0">{name}</dt>
       <dd className="text-foreground min-w-0 text-right break-words">{children}</dd>
     </div>
@@ -91,11 +91,11 @@ export function WhoCanOpen({ vault }: { vault: Vault }) {
         <LoadError what="who can open it" onRetry={() => void refetch()} />
       ) : (
         <>
-          <ul className="space-y-3 py-1">
+          <ul className="space-y-4">
             {people.slice(0, SHOWN).map((p) => (
               <li key={p.id}>
                 <Person name={p.name} email={shownEmail(p.email)}>
-                  {p.role}
+                  <span className="capitalize">{p.role}</span>
                 </Person>
               </li>
             ))}
@@ -130,20 +130,23 @@ export function SecretActivity({ secretId }: { secretId: string }) {
       ) : (
         <ul className={rowList}>
           {recent.map((e) => (
-            <li key={e.id} className="py-2 text-sm">
+            <li key={e.id} className="py-3 text-base">
               <p className="break-words">
-                <span className="text-foreground font-medium">
+                <span className="text-foreground font-semibold">
                   {nameOf(e.actorId, e.actorEmail)}
                 </span>{" "}
                 <span className="text-muted-foreground">
                   {sentence(e).before} it{sentence(e).after}
                 </span>
               </p>
-              <time dateTime={e.createdAt} className="text-faint">
+              <time dateTime={e.createdAt} className="text-muted-foreground text-sm">
                 {formatDateTime(e.createdAt)}
               </time>
               {e.actorId && (
-                <span className="text-faint break-words"> · {shownEmail(e.actorEmail)}</span>
+                <span className="text-muted-foreground text-sm break-words">
+                  {" "}
+                  · {shownEmail(e.actorEmail)}
+                </span>
               )}
             </li>
           ))}

@@ -143,9 +143,7 @@ function MembersTable({
   return (
     <section aria-labelledby="members-heading" className="border-border bg-card rounded-xl border">
       <header className="border-border flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-4">
-        <h2 id="members-heading" className="text-foreground text-base font-semibold">
-          Members of {workspace.name}
-        </h2>
+        <h2 id="members-heading">Members of {workspace.name}</h2>
         <span className="text-faint text-sm tabular-nums">
           {members.length} {members.length === 1 ? "member" : "members"}
         </span>
@@ -155,7 +153,7 @@ function MembersTable({
             className={`${buttonStyles.primary} ml-auto`}
             onClick={() => setInviting(true)}
           >
-            <MailPlus size={15} strokeWidth={1.75} aria-hidden="true" />
+            <MailPlus size={17} strokeWidth={1.75} aria-hidden="true" />
             Invite
           </button>
         )}

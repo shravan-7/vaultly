@@ -55,9 +55,7 @@ function RequestQueue({ workspace }: { workspace: Workspace }) {
   const queue = useAccessRequests({ status: "pending" });
   return (
     <section aria-labelledby="request-queue" className="mt-8">
-      <h2 id="request-queue" className="text-foreground text-base font-semibold">
-        Waiting for a decision
-      </h2>
+      <h2 id="request-queue">Waiting for a decision</h2>
       <div className="mt-3">
         {queue.isPending ? (
           <Loading className="border-border bg-card h-24 rounded-xl border" />
@@ -146,9 +144,7 @@ function Decisions() {
   if (decided.isPending || (decided.data && decided.data.length === 0)) return null;
   return (
     <section aria-labelledby="decisions" className="mt-10">
-      <h2 id="decisions" className="text-foreground text-base font-semibold">
-        Decisions
-      </h2>
+      <h2 id="decisions">Decisions</h2>
       <div className="mt-3">
         {decided.isLoadingError ? (
           <LoadError what="the decisions" onRetry={() => void decided.refetch()} />
@@ -213,9 +209,7 @@ function MyRequests() {
   const withdraw = useWithdrawRequest();
   return (
     <section aria-labelledby="my-requests" className="mt-10">
-      <h2 id="my-requests" className="text-foreground text-base font-semibold">
-        My requests
-      </h2>
+      <h2 id="my-requests">My requests</h2>
       <div className="mt-3">
         {mine.isPending ? (
           <Loading className="border-border bg-card h-24 rounded-xl border" />

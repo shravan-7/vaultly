@@ -131,7 +131,7 @@ function TrashContents() {
       )}
       {deletedVaults.length > 0 && (
         <section>
-          <h2 className="text-foreground mb-3 text-lg font-medium">Vaults</h2>
+          <h2 className="mb-3">Vaults</h2>
           <TrashList
             label="Deleted vaults"
             pick={pick}
@@ -148,7 +148,7 @@ function TrashContents() {
       )}
       {trashed.length > 0 && (
         <section>
-          <h2 className="text-foreground mb-3 text-lg font-medium">Secrets</h2>
+          <h2 className="mb-3">Secrets</h2>
           <TrashList
             label="Deleted secrets"
             pick={pick}
@@ -212,7 +212,7 @@ function ChosenBar({ chosen, onClear }: { chosen: Named[]; onClear: () => void }
         disabled={restore.isPending}
         onClick={() => void onRestore()}
       >
-        <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
+        <RotateCcw size={17} strokeWidth={1.75} aria-hidden="true" />
         Restore selected
       </button>
       <button

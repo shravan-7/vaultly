@@ -151,7 +151,7 @@ function Log() {
               onClick={() => void exportCsv()}
               disabled={exporting}
             >
-              <Download size={14} strokeWidth={1.75} aria-hidden="true" />
+              <Download size={17} strokeWidth={1.75} aria-hidden="true" />
               {exporting ? "Exporting…" : "Export CSV"}
             </button>
           </>
@@ -186,7 +186,7 @@ function Log() {
           <button type="button" className={chip(true)} onClick={() => set("itemId")("")}>
             Only{" "}
             {entries.find((e) => e.resourceId === filters.itemId)?.resourceLabel || "one thing"}
-            <X size={13} strokeWidth={2} aria-label="Stop" />
+            <X size={15} strokeWidth={2} aria-label="Stop" />
           </button>
         )}
         {filters.subjectId && (
@@ -196,7 +196,7 @@ function Log() {
               filters.subjectId,
               entries.find((e) => e.resourceId === filters.subjectId)?.resourceLabel ?? "someone",
             )}
-            <X size={13} strokeWidth={2} aria-label="Stop" />
+            <X size={15} strokeWidth={2} aria-label="Stop" />
           </button>
         )}
         {filtered && (
@@ -205,7 +205,7 @@ function Log() {
             className={buttonStyles.ghost}
             onClick={() => setFilters(NO_AUDIT_FILTERS)}
           >
-            <X size={14} strokeWidth={1.75} aria-hidden="true" />
+            <X size={17} strokeWidth={1.75} aria-hidden="true" />
             Clear
           </button>
         )}
@@ -321,7 +321,7 @@ function Log() {
           <div role="region" aria-label="Audit log entries" className="space-y-6">
             {byDay(entries).map(({ day, entries: those }) => (
               <section key={day} aria-label={day}>
-                <h2 className="text-foreground mb-2 text-base font-semibold">{day}</h2>
+                <h2 className="mb-2">{day}</h2>
                 <ul className="border-border bg-card divide-border-subtle divide-y rounded-xl border">
                   {those.map((e) => (
                     <Row key={e.id} entry={e} onOpen={() => setOpened(e)} />

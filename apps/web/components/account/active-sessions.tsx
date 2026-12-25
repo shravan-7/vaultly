@@ -47,9 +47,7 @@ export function ActiveSessions() {
     <section aria-labelledby="sessions-heading" className="border-border bg-card rounded-xl border">
       <header className="border-border flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
         <div>
-          <h2 id="sessions-heading" className="text-foreground text-base font-semibold">
-            Active sessions
-          </h2>
+          <h2 id="sessions-heading">Active sessions</h2>
           <p className="text-muted-foreground mt-1 text-sm">
             Where your account is signed in. Signing a session out ends it at once.
           </p>

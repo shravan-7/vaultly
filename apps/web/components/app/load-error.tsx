@@ -11,14 +11,14 @@ export function LoadError({ what, onRetry }: { what: string; onRetry: () => void
     >
       <p className="text-muted-foreground flex items-center gap-2.5 text-base">
         {offline && (
-          <WifiOff size={15} strokeWidth={1.75} aria-hidden="true" className="text-faint" />
+          <WifiOff size={17} strokeWidth={1.75} aria-hidden="true" className="text-faint" />
         )}
         {offline
           ? `You appear to be offline — ${what} will load once the connection returns.`
           : `Couldn't load ${what}.`}
       </p>
       <button type="button" className={buttonStyles.outline} onClick={onRetry}>
-        <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
+        <RotateCcw size={17} strokeWidth={1.75} aria-hidden="true" />
         Try again
       </button>
     </div>

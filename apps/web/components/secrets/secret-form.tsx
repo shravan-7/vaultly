@@ -142,13 +142,13 @@ function TypePicker({
             <button
               type="button"
               onClick={() => onPick(type)}
-              className="border-border bg-card hover:border-border hover:bg-muted flex w-full items-start gap-4 rounded-xl border p-4 text-left transition-colors"
+              className="border-border bg-card hover:border-field hover:bg-muted flex w-full items-start gap-4 rounded-xl border p-4 text-left transition-colors"
             >
               <span
                 aria-hidden="true"
-                className="border-border text-muted-foreground flex size-9 shrink-0 items-center justify-center rounded-sm border"
+                className="bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-lg"
               >
-                <Icon size={16} strokeWidth={1.75} />
+                <Icon size={18} strokeWidth={1.75} />
               </span>
               <span>
                 <span className="text-foreground block text-base font-semibold">{label}</span>
@@ -259,14 +259,14 @@ function SecretFields({
         description={spec.description}
         actions={
           onChangeType && (
-            <button type="button" className={buttonStyles.ghost} onClick={onChangeType}>
+            <button type="button" className={buttonStyles.outline} onClick={onChangeType}>
               Change type
             </button>
           )
         }
       />
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="mt-8 space-y-8">
-        <fieldset className="border-border bg-card space-y-5 rounded-xl border p-5">
+        <fieldset className="space-y-5">
           <legend className={legendStyles}>About</legend>
           <div>
             <label htmlFor="secret-label" className={labelStyles}>
@@ -410,7 +410,7 @@ function SecretFields({
           </div>
         </fieldset>
 
-        <fieldset className="border-border bg-card space-y-5 rounded-xl border p-5">
+        <fieldset className="border-border space-y-5 border-t pt-8">
           <legend className={legendStyles}>Values, encrypted</legend>
           {spec.fields.map((field) => (
             <ValueField
@@ -561,7 +561,7 @@ export function ValueField({
             aria-label={shown ? `Hide ${field.label}` : `Show ${field.label}`}
             className="text-faint hover:text-foreground absolute top-1 right-1 flex size-9 items-center justify-center transition-colors"
           >
-            {shown ? <EyeOff size={15} strokeWidth={1.75} /> : <Eye size={15} strokeWidth={1.75} />}
+            {shown ? <EyeOff size={17} strokeWidth={1.75} /> : <Eye size={17} strokeWidth={1.75} />}
           </button>
         </div>
       ) : field.multiline ? (
@@ -589,7 +589,7 @@ export function ValueField({
               aria-controls={generating ? `${id}-generator` : undefined}
               className="text-faint hover:text-foreground absolute top-1/2 right-10 flex size-9 -translate-y-1/2 items-center justify-center transition-colors"
             >
-              <WandSparkles size={15} strokeWidth={1.75} />
+              <WandSparkles size={17} strokeWidth={1.75} />
             </button>
           )}
           {field.sensitive && (
@@ -600,9 +600,9 @@ export function ValueField({
               className="text-faint hover:text-foreground absolute top-1/2 right-1 flex size-9 -translate-y-1/2 items-center justify-center transition-colors"
             >
               {shown ? (
-                <EyeOff size={15} strokeWidth={1.75} />
+                <EyeOff size={17} strokeWidth={1.75} />
               ) : (
-                <Eye size={15} strokeWidth={1.75} />
+                <Eye size={17} strokeWidth={1.75} />
               )}
             </button>
           )}
@@ -661,7 +661,7 @@ function CustomFieldsEditor({
   const full = fields.length >= SECRET_MAX_CUSTOM_FIELDS;
 
   return (
-    <fieldset className="border-border bg-card space-y-4 rounded-xl border p-5">
+    <fieldset className="border-border space-y-4 border-t pt-8">
       <legend className={legendStyles}>Custom fields, encrypted</legend>
       {fields.length === 0 && (
         <p className="text-faint text-sm">
@@ -702,7 +702,7 @@ function CustomFieldsEditor({
         disabled={disabled || full}
         onClick={() => append({ name: "", value: "", hidden: false })}
       >
-        <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
+        <Plus size={17} strokeWidth={1.75} aria-hidden="true" />
         {full ? `At most ${SECRET_MAX_CUSTOM_FIELDS} custom fields` : "Add custom field"}
       </button>
     </fieldset>
@@ -776,7 +776,7 @@ function CustomFieldRow({
             aria-label={shown ? `Hide custom field ${n}` : `Show custom field ${n}`}
             className="text-faint hover:text-foreground absolute top-1 right-1 flex size-9 items-center justify-center transition-colors"
           >
-            {shown ? <EyeOff size={15} strokeWidth={1.75} /> : <Eye size={15} strokeWidth={1.75} />}
+            {shown ? <EyeOff size={17} strokeWidth={1.75} /> : <Eye size={17} strokeWidth={1.75} />}
           </button>
         )}
       </div>
@@ -797,7 +797,7 @@ function CustomFieldRow({
           aria-label={`Remove custom field ${n}`}
           className="text-faint hover:text-foreground hover:bg-muted flex size-9 items-center justify-center rounded-lg transition-colors"
         >
-          <X size={15} strokeWidth={1.75} />
+          <X size={17} strokeWidth={1.75} />
         </button>
       </div>
     </div>

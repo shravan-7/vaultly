@@ -132,7 +132,7 @@ export function SettingsNav() {
                 }`}
               >
                 <Icon
-                  size={15}
+                  size={17}
                   strokeWidth={1.75}
                   aria-hidden="true"
                   className={`shrink-0 transition-colors ${

@@ -60,7 +60,7 @@ export function RequestAccess({ vaultId, vaultName }: { vaultId: string; vaultNa
   return (
     <>
       <button type="button" className={buttonStyles.primary} onClick={() => setOpen(true)}>
-        <Send size={14} strokeWidth={1.75} aria-hidden="true" />
+        <Send size={17} strokeWidth={1.75} aria-hidden="true" />
         {askedBefore ? "Request again" : "Request access"}
       </button>
       <RequestDialog open={open} onOpenChange={setOpen} vaultId={vaultId} vaultName={vaultName} />

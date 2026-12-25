@@ -77,9 +77,7 @@ export function InstanceAuditLog() {
   return (
     <section aria-labelledby="instance-audit-heading" className="space-y-4">
       <div>
-        <h2 id="instance-audit-heading" className="text-foreground text-base font-semibold">
-          Audit log
-        </h2>
+        <h2 id="instance-audit-heading">Audit log</h2>
         <p className="text-muted-foreground mt-1 text-sm">
           What admins and the operator did to accounts and to the audit log, newest first. Entries
           can&apos;t be changed or deleted.

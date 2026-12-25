@@ -50,7 +50,7 @@ export default function AppError({
               onClick={reset}
               className="text-foreground border-border hover:bg-muted mt-5 inline-flex h-10 items-center gap-2 rounded-sm border px-4 text-sm font-medium transition-colors"
             >
-              <RotateCcw size={15} strokeWidth={1.75} aria-hidden="true" />
+              <RotateCcw size={17} strokeWidth={1.75} aria-hidden="true" />
               Try again
             </button>
           </div>

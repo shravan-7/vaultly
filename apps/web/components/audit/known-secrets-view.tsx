@@ -127,7 +127,7 @@ function Secrets({ person }: { person: string }) {
     <section aria-label="Secrets they know" className="mt-8">
       <p role="status" className="text-foreground flex items-center gap-2 text-base">
         {meta.toChange === 0 && (
-          <ShieldCheck size={16} strokeWidth={1.75} className="text-brand" aria-hidden="true" />
+          <ShieldCheck size={18} strokeWidth={1.75} className="text-brand" aria-hidden="true" />
         )}
         {meta.toChange === 0
           ? "Nothing left to change."

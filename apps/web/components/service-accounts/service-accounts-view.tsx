@@ -93,9 +93,7 @@ function AccountsTable({ accounts }: { accounts: ServiceAccount[] }) {
   return (
     <section aria-labelledby="sa-heading" className="border-border bg-card rounded-xl border">
       <header className="border-border flex items-baseline justify-between gap-2 border-b px-5 py-4">
-        <h2 id="sa-heading" className="text-foreground text-base font-semibold">
-          Service accounts
-        </h2>
+        <h2 id="sa-heading">Service accounts</h2>
         <span className="text-faint text-sm tabular-nums">{accounts.length}</span>
       </header>
       <div

@@ -12,9 +12,7 @@ export function Appearance() {
   return (
     <section aria-labelledby="appearance" className="border-border bg-card rounded-xl border">
       <header className="border-border border-b px-5 py-4">
-        <h2 id="appearance" className="text-foreground text-base font-semibold">
-          Appearance
-        </h2>
+        <h2 id="appearance">Appearance</h2>
         <p className="text-muted-foreground mt-0.5 text-sm">
           For this browser only. System follows your device.
         </p>
@@ -32,7 +30,7 @@ export function Appearance() {
                 : "border-field text-foreground hover:bg-muted"
             }`}
           >
-            <Icon size={15} strokeWidth={1.75} aria-hidden="true" />
+            <Icon size={17} strokeWidth={1.75} aria-hidden="true" />
             {label}
           </RadioOption>
         ))}

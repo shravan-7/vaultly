@@ -208,9 +208,9 @@ function NotificationRow({
           }}
           aria-label={`Mark read: ${title}`}
           title="Mark read"
-          className="text-faint hover:text-foreground mt-2 flex size-8 shrink-0 items-center justify-center rounded-sm transition-colors"
+          className="text-faint hover:text-foreground mt-2 flex size-10 shrink-0 items-center justify-center rounded-sm transition-colors"
         >
-          <Check size={14} strokeWidth={1.75} aria-hidden="true" />
+          <Check size={17} strokeWidth={1.75} aria-hidden="true" />
         </button>
       )}
     </li>

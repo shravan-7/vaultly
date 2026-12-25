@@ -80,9 +80,7 @@ function GroupList({ groups }: { groups: Group[] }) {
   return (
     <section aria-labelledby="groups-heading" className="border-border bg-card rounded-xl border">
       <header className="border-border flex items-baseline justify-between gap-2 border-b px-5 py-4">
-        <h2 id="groups-heading" className="text-foreground text-base font-semibold">
-          Groups
-        </h2>
+        <h2 id="groups-heading">Groups</h2>
         <span className="text-faint text-sm tabular-nums">{groups.length}</span>
       </header>
       <ul className="divide-border-subtle divide-y" aria-label="Groups">

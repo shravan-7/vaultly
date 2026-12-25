@@ -28,7 +28,7 @@ export function VaultActivity({ vaultId }: { vaultId: string }) {
   }
   return (
     <section aria-label="Activity">
-      <ul className="border-border bg-card divide-border-subtle divide-y rounded-xl border px-4 py-1 sm:px-5">
+      <ul className="divide-border border-border divide-y border-t">
         {entries.map((entry) => (
           <ActivityRow key={entry.id} entry={entry} />
         ))}

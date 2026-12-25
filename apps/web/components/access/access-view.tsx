@@ -203,11 +203,11 @@ function Grants({ workspace, by }: { workspace: Workspace; by: GrantSort }) {
           disabled={exporting}
           onClick={() => void exportCsv()}
         >
-          <Download size={14} strokeWidth={1.75} aria-hidden="true" />
+          <Download size={17} strokeWidth={1.75} aria-hidden="true" />
           {exporting ? "Exporting…" : "Export CSV"}
         </button>
         <button type="button" className={buttonStyles.primary} onClick={() => setGranting(true)}>
-          <UserPlus size={14} strokeWidth={1.75} aria-hidden="true" />
+          <UserPlus size={17} strokeWidth={1.75} aria-hidden="true" />
           Grant access
         </button>
       </div>
@@ -221,7 +221,7 @@ function Grants({ workspace, by }: { workspace: Workspace; by: GrantSort }) {
           <div className="space-y-6">
             {full.length > 0 && (
               <div>
-                <h2 className="text-foreground text-base font-semibold">Open every vault</h2>
+                <h2>Open every vault</h2>
                 <ul
                   aria-label="Open every vault"
                   className="border-border bg-card divide-border-subtle mt-2 divide-y rounded-xl border"
@@ -249,9 +249,7 @@ function Grants({ workspace, by }: { workspace: Workspace; by: GrantSort }) {
             ) : (
               <div>
                 {full.length > 0 && (
-                  <h2 className="text-foreground text-base font-semibold">
-                    {by === "person" ? "Open what they're granted" : "Vaults with grants"}
-                  </h2>
+                  <h2>{by === "person" ? "Open what they're granted" : "Vaults with grants"}</h2>
                 )}
                 <ul
                   aria-label={by === "person" ? "People" : "Vaults"}
@@ -298,7 +296,7 @@ function Group({ group, by, open }: { group: GrantGroup; by: GrantSort; open: bo
       <details open={open} className="group">
         <summary className="hover:bg-muted flex cursor-pointer list-none items-center gap-4 px-5 py-3.5 transition-colors [&::-webkit-details-marker]:hidden">
           <ChevronRight
-            size={15}
+            size={17}
             strokeWidth={1.75}
             aria-hidden="true"
             className="text-faint shrink-0 transition-transform group-open:rotate-90"
@@ -430,9 +428,7 @@ function MyAccessList() {
   const now = useNow();
   return (
     <section aria-labelledby="my-access" className="mt-6">
-      <h2 id="my-access" className="text-foreground text-base font-semibold">
-        My access
-      </h2>
+      <h2 id="my-access">My access</h2>
       <div className="mt-3">
         {mine.isPending ? (
           <Loading className="border-border bg-card h-24 rounded-xl border" />

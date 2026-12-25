@@ -67,7 +67,7 @@ export function BulkBar({
     <div
       role="group"
       aria-label="Selected secrets"
-      className="border-border bg-background sticky top-16 z-20 flex flex-wrap items-center gap-2 rounded-lg border px-4 py-2.5 lg:top-[72px]"
+      className="border-border bg-background shadow-card sticky top-16 z-20 flex flex-wrap items-center gap-2 rounded-xl border py-2.5 pr-3 pl-5 lg:top-4"
     >
       <p role="status" className="text-foreground mr-auto text-base">
         {selected.length} selected
@@ -83,7 +83,7 @@ export function BulkBar({
                 className={buttonStyles.outline}
                 onClick={() => setOpen("place")}
               >
-                <FolderInput size={14} strokeWidth={1.75} aria-hidden="true" />
+                <FolderInput size={17} strokeWidth={1.75} aria-hidden="true" />
                 {allowed("trash_secrets") ? "Move or copy" : "Copy"}
               </button>
               <button
@@ -91,7 +91,7 @@ export function BulkBar({
                 className={buttonStyles.outline}
                 onClick={() => setOpen("tags")}
               >
-                <Tags size={14} strokeWidth={1.75} aria-hidden="true" />
+                <Tags size={17} strokeWidth={1.75} aria-hidden="true" />
                 Tags
               </button>
               <button
@@ -99,14 +99,14 @@ export function BulkBar({
                 className={buttonStyles.outline}
                 onClick={() => setOpen("extend")}
               >
-                <CalendarClock size={14} strokeWidth={1.75} aria-hidden="true" />
+                <CalendarClock size={17} strokeWidth={1.75} aria-hidden="true" />
                 Extend
               </button>
             </>
           )}
           {allowed("trash_secrets") && (
             <button type="button" className={buttonStyles.ghost} onClick={() => setOpen("trash")}>
-              <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
+              <Trash2 size={17} strokeWidth={1.75} aria-hidden="true" />
               Delete
             </button>
           )}
@@ -119,7 +119,7 @@ export function BulkBar({
           disabled={bulk.isPending}
           onClick={() => void restore()}
         >
-          <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
+          <RotateCcw size={17} strokeWidth={1.75} aria-hidden="true" />
           Restore
         </button>
       )}

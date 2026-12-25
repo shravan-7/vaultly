@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useId } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { useEffect } from "react";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "@/lib/zod";
-import { Check } from "lucide-react";
 import {
   Modal,
   buttonStyles,
@@ -15,8 +14,7 @@ import {
 } from "@/components/app";
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 import { useCreateVault, useUpdateVault } from "@/lib/vaults/hooks";
-import { VAULT_COLORS, VAULT_DESCRIPTION_MAX, VAULT_NAME_MAX, type Vault } from "@/types";
-import { RadioOption } from "@/components/app/radio-option";
+import { VAULT_DESCRIPTION_MAX, VAULT_NAME_MAX, type Vault } from "@/types";
 
 const schema = z.object({
   name: z
@@ -28,17 +26,16 @@ const schema = z.object({
     .string()
     .trim()
     .max(VAULT_DESCRIPTION_MAX, `Description must be at most ${VAULT_DESCRIPTION_MAX} characters`),
-  color: z.string().regex(/^#[0-9a-f]{6}$/i, "Pick a color"),
 });
 
 type FormValues = z.infer<typeof schema>;
 
-const DEFAULTS: FormValues = { name: "", description: "", color: VAULT_COLORS[0].value };
+const DEFAULTS: FormValues = { name: "", description: "" };
 
 /**
  * VaultFormDialog - create a vault, or edit one when `vault` is given
  *
- * Name, an optional description, and a badge color from a fixed palette.
+ * Its name, and an optional description.
  */
 export function VaultFormDialog({
   open,
@@ -51,7 +48,6 @@ export function VaultFormDialog({
   vault?: Vault;
   onCreated?: (vault: Vault) => void;
 }) {
-  const group = useId();
   const create = useCreateVault();
   const update = useUpdateVault();
   const pending = create.isPending || update.isPending;
@@ -59,7 +55,6 @@ export function VaultFormDialog({
 
   const {
     register,
-    control,
     handleSubmit,
     reset,
     setError,
@@ -69,9 +64,7 @@ export function VaultFormDialog({
   // Load the vault's values each time the dialog opens.
   useEffect(() => {
     if (open) {
-      reset(
-        vault ? { name: vault.name, description: vault.description, color: vault.color } : DEFAULTS,
-      );
+      reset(vault ? { name: vault.name, description: vault.description } : DEFAULTS);
     }
   }, [open, vault, reset]);
 
@@ -154,46 +147,6 @@ export function VaultFormDialog({
             </p>
           )}
         </div>
-
-        <fieldset>
-          <legend className={labelStyles}>Color</legend>
-          <Controller
-            control={control}
-            name="color"
-            render={({ field }) => (
-              <div
-                role="radiogroup"
-                aria-label="Vault color"
-                className="mt-2.5 flex flex-wrap gap-2"
-              >
-                {VAULT_COLORS.map(({ value, label }) => {
-                  const selected = field.value.toLowerCase() === value;
-                  return (
-                    <RadioOption
-                      key={value}
-                      name={group}
-                      checked={selected}
-                      label={label}
-                      disabled={pending}
-                      onSelect={() => field.onChange(value)}
-                      className={`flex size-8 items-center justify-center rounded-sm border transition-colors ${
-                        selected ? "border-foreground" : "border-border hover:border-border"
-                      }`}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="flex size-5 items-center justify-center rounded-[1px]"
-                        style={{ backgroundColor: value }}
-                      >
-                        {selected && <Check size={13} strokeWidth={2.5} className="text-white" />}
-                      </span>
-                    </RadioOption>
-                  );
-                })}
-              </div>
-            )}
-          />
-        </fieldset>
 
         <div className="flex justify-end gap-3 pt-2">
           <button

@@ -256,7 +256,7 @@ export function InviteDialog({
             className={buttonStyles.primary}
             disabled={!verified || isSubmitting}
           >
-            <MailPlus size={15} strokeWidth={1.75} aria-hidden="true" />
+            <MailPlus size={17} strokeWidth={1.75} aria-hidden="true" />
             {isSubmitting ? "Sending…" : "Send invite"}
           </button>
         </div>
@@ -292,9 +292,7 @@ export function OpenInvites({ workspace }: { workspace: Workspace }) {
   return (
     <section aria-labelledby="open-invites" className="border-border bg-card rounded-xl border">
       <header className="border-border flex items-baseline justify-between gap-2 border-b px-5 py-4">
-        <h2 id="open-invites" className="text-foreground text-base font-semibold">
-          Open invites
-        </h2>
+        <h2 id="open-invites">Open invites</h2>
         <span className="text-faint text-sm tabular-nums">{invites.length}</span>
       </header>
       <ul aria-label="Open invites" className="divide-border-subtle divide-y">

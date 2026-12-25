@@ -56,9 +56,7 @@ export function TwoFactorSettings() {
     <section aria-labelledby="two-factor" className="border-border bg-card rounded-xl border">
       <header className="border-border flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
         <div>
-          <h2 id="two-factor" className="text-foreground text-base font-semibold">
-            Two-factor authentication
-          </h2>
+          <h2 id="two-factor">Two-factor authentication</h2>
           <p className="text-muted-foreground mt-0.5 text-sm">
             A second step after your password: a passkey, or a code from an app or by email.
           </p>
@@ -154,9 +152,9 @@ function StatusBadge({ on }: { on: boolean }) {
       }`}
     >
       {on ? (
-        <ShieldCheck size={13} strokeWidth={1.75} aria-hidden="true" />
+        <ShieldCheck size={15} strokeWidth={1.75} aria-hidden="true" />
       ) : (
-        <ShieldOff size={13} strokeWidth={1.75} aria-hidden="true" />
+        <ShieldOff size={15} strokeWidth={1.75} aria-hidden="true" />
       )}
       {on ? "On" : "Off"}
     </span>
@@ -430,7 +428,7 @@ export function BackupCodes({ codes, onDone }: { codes: string[]; onDone: () => 
               .catch(() => toast.error("Couldn't copy", "Select the codes and copy them instead."))
           }
         >
-          <Copy size={14} strokeWidth={1.75} aria-hidden="true" />
+          <Copy size={17} strokeWidth={1.75} aria-hidden="true" />
           Copy
         </button>
         <button
@@ -445,7 +443,7 @@ export function BackupCodes({ codes, onDone }: { codes: string[]; onDone: () => 
             URL.revokeObjectURL(url);
           }}
         >
-          <Download size={14} strokeWidth={1.75} aria-hidden="true" />
+          <Download size={17} strokeWidth={1.75} aria-hidden="true" />
           Download
         </button>
       </div>

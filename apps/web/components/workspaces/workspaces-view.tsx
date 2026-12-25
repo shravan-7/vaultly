@@ -35,7 +35,7 @@ export function WorkspacesView() {
 
   const newButton = (
     <button type="button" className={buttonStyles.primary} onClick={() => setCreating(true)}>
-      <Plus size={15} strokeWidth={2} aria-hidden="true" />
+      <Plus size={17} strokeWidth={2} aria-hidden="true" />
       New workspace
     </button>
   );
@@ -132,7 +132,7 @@ function WorkspaceCard({
           className={buttonStyles.ghost}
           aria-label={`Settings for ${ws.name}`}
         >
-          <Settings2 size={14} strokeWidth={1.75} aria-hidden="true" />
+          <Settings2 size={17} strokeWidth={1.75} aria-hidden="true" />
           Settings
         </Link>
       </div>
@@ -147,7 +147,7 @@ function DeletedWorkspaces() {
   if (!deleted.data?.length) return null;
   return (
     <section className="mt-10">
-      <h2 className="text-foreground mb-3 text-lg font-medium">Deleted workspaces</h2>
+      <h2 className="mb-3">Deleted workspaces</h2>
       <TrashList
         label="Deleted workspaces"
         items={deleted.data.map((ws) => ({

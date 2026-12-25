@@ -238,7 +238,7 @@ function ShareBody({
               disabled={busy || (share.passwordProtected && password === "")}
               className="bg-primary text-primary-foreground hover:bg-primary-hover mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm px-6 text-sm font-semibold tracking-wide tabular-nums transition-colors disabled:pointer-events-none disabled:opacity-50"
             >
-              <Eye size={15} strokeWidth={1.75} aria-hidden="true" />
+              <Eye size={17} strokeWidth={1.75} aria-hidden="true" />
               {busy ? "Opening…" : "Open the secret"}
             </button>
           </form>

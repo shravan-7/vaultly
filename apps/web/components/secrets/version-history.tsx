@@ -1,7 +1,7 @@
 "use client";
 
 import { useDeferredValue, useEffect, useRef, useState } from "react";
-import { Eye, GitCompare, History, RotateCcw } from "lucide-react";
+import { Eye, GitCompare, RotateCcw } from "lucide-react";
 import {
   ConfirmDialog,
   LoadError,
@@ -35,6 +35,7 @@ import {
 } from "@/types";
 import { OpenedSheet, type OpenedValues } from "./opened-sheet";
 import { Loading } from "@/components/app/loading";
+import { rowList } from "@/components/app/section";
 
 /** Fewer versions than this fit on the screen, and need no search. */
 const SEARCH_FROM = 5;
@@ -108,84 +109,79 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
 
   return (
     <section aria-labelledby="history-heading">
-      <h2 id="history-heading" className={`${labelStyles} mb-3 flex items-center gap-2`}>
-        <History size={13} strokeWidth={1.75} aria-hidden="true" />
-        Version history
-      </h2>
+      <div className="mb-3 flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 id="history-heading">Version history</h2>
+        {comparable && (
+          <button
+            type="button"
+            className={buttonStyles.outline}
+            disabled={picked.length !== 2}
+            onClick={() => {
+              const [a, b] = [...picked].sort((x, y) => x.versionNumber - y.versionNumber);
+              if (a && b) setComparing([a, b]);
+            }}
+          >
+            <GitCompare size={17} strokeWidth={1.75} aria-hidden="true" />
+            {picked.length === 2
+              ? `Compare v${Math.min(...picked.map((p) => p.versionNumber))} and v${Math.max(...picked.map((p) => p.versionNumber))}`
+              : "Compare (pick two)"}
+          </button>
+        )}
+      </div>
 
-      {(searchable || comparable) && (
-        <div className="mb-3 flex flex-wrap items-end justify-end gap-3">
-          {searchable && (
-            <div
-              role="search"
-              aria-label="Find versions"
-              className="flex min-w-0 flex-1 flex-wrap items-end gap-3"
-            >
-              <div className="min-w-44 flex-1">
-                <label htmlFor="version-q" className={labelStyles}>
-                  Label
-                </label>
-                <input
-                  id="version-q"
-                  type="search"
-                  autoComplete="off"
-                  placeholder="pre-rotation"
-                  value={filter.q}
-                  onChange={(e) => setFilter({ ...filter, q: e.target.value })}
-                  className={`${fieldStyles} mt-1.5`}
-                />
-              </div>
-              <div>
-                <label htmlFor="version-from" className={labelStyles}>
-                  From
-                </label>
-                <input
-                  id="version-from"
-                  type="date"
-                  value={filter.from}
-                  max={filter.to || undefined}
-                  onChange={(e) => setFilter({ ...filter, from: e.target.value })}
-                  className={`${fieldStyles} mt-1.5`}
-                />
-              </div>
-              <div>
-                <label htmlFor="version-to" className={labelStyles}>
-                  To
-                </label>
-                <input
-                  id="version-to"
-                  type="date"
-                  value={filter.to}
-                  min={filter.from || undefined}
-                  onChange={(e) => setFilter({ ...filter, to: e.target.value })}
-                  className={`${fieldStyles} mt-1.5`}
-                />
-              </div>
-              {filtered && (
-                <button
-                  type="button"
-                  className={buttonStyles.ghost}
-                  onClick={() => setFilter(NO_VERSION_FILTER)}
-                >
-                  Clear
-                </button>
-              )}
-            </div>
-          )}
-          {comparable && (
+      {searchable && (
+        <div
+          role="search"
+          aria-label="Find versions"
+          className="mb-4 flex flex-wrap items-end gap-3"
+        >
+          <div className="min-w-44 flex-1">
+            <label htmlFor="version-q" className={labelStyles}>
+              Label
+            </label>
+            <input
+              id="version-q"
+              type="search"
+              autoComplete="off"
+              placeholder="pre-rotation"
+              value={filter.q}
+              onChange={(e) => setFilter({ ...filter, q: e.target.value })}
+              className={`${fieldStyles} mt-1.5`}
+            />
+          </div>
+          <div>
+            <label htmlFor="version-from" className={labelStyles}>
+              From
+            </label>
+            <input
+              id="version-from"
+              type="date"
+              value={filter.from}
+              max={filter.to || undefined}
+              onChange={(e) => setFilter({ ...filter, from: e.target.value })}
+              className={`${fieldStyles} mt-1.5`}
+            />
+          </div>
+          <div>
+            <label htmlFor="version-to" className={labelStyles}>
+              To
+            </label>
+            <input
+              id="version-to"
+              type="date"
+              value={filter.to}
+              min={filter.from || undefined}
+              onChange={(e) => setFilter({ ...filter, to: e.target.value })}
+              className={`${fieldStyles} mt-1.5`}
+            />
+          </div>
+          {filtered && (
             <button
               type="button"
-              className={buttonStyles.outline}
-              disabled={picked.length !== 2}
-              onClick={() => {
-                const [a, b] = [...picked].sort((x, y) => x.versionNumber - y.versionNumber);
-                if (a && b) setComparing([a, b]);
-              }}
+              className={buttonStyles.ghost}
+              onClick={() => setFilter(NO_VERSION_FILTER)}
             >
-              <GitCompare size={14} strokeWidth={1.75} aria-hidden="true" />
-              {picked.length === 2
-                ? `Compare v${Math.min(...picked.map((p) => p.versionNumber))} and v${Math.max(...picked.map((p) => p.versionNumber))}`
-                : "Compare (pick two)"}
+              Clear
             </button>
           )}
         </div>
@@ -196,17 +192,17 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
       ) : isLoadingError ? (
         <LoadError what="the version history" onRetry={() => void refetch()} />
       ) : versions.length === 0 ? (
-        <p className="text-muted-foreground border-border bg-card rounded-xl border px-5 py-4 text-sm">
+        <p className="text-muted-foreground border-border border-t py-4 text-base">
           No versions match.
         </p>
       ) : (
-        <ol className="border-border bg-card divide-border-subtle divide-y rounded-xl border">
+        <ol className={rowList}>
           {versions.map((v) => (
             <li
               key={v.id}
               aria-label={`Version ${v.versionNumber}`}
               aria-current={v.isCurrent ? "true" : undefined}
-              className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-5"
+              className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
             >
               {comparable && (
                 <input
@@ -216,12 +212,8 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
                   onChange={() => toggleSelected(v.id)}
                 />
               )}
-              <span
-                aria-hidden="true"
-                className={`size-2 shrink-0 rounded-full ${v.isCurrent ? "bg-brand" : "bg-faint"}`}
-              />
-              <span className="text-foreground w-10 shrink-0 text-sm font-semibold tabular-nums">
-                v{v.versionNumber}
+              <span className="text-foreground w-21 shrink-0 text-base font-semibold tabular-nums">
+                Version {v.versionNumber}
               </span>
               <div className="min-w-0 flex-1 basis-48">
                 <div className="flex flex-wrap items-center gap-2">
@@ -231,10 +223,10 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
                     version={v}
                     canEdit={allowed("edit_secrets")}
                   />
-                  {v.isCurrent && <Mark tone="brand">current</Mark>}
+                  {v.isCurrent && <Mark tone="brand">Current</Mark>}
                   {v.restoredFromVersionNumber !== null && (
                     <span className="text-muted-foreground text-sm tabular-nums">
-                      restored from v{v.restoredFromVersionNumber}
+                      restored from version {v.restoredFromVersionNumber}
                     </span>
                   )}
                 </div>
@@ -251,7 +243,7 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
                     onClick={() => setViewing(v)}
                     aria-label={`View version ${v.versionNumber}`}
                   >
-                    <Eye size={14} strokeWidth={1.75} aria-hidden="true" />
+                    <Eye size={17} strokeWidth={1.75} aria-hidden="true" />
                     View
                   </button>
                 )}
@@ -262,7 +254,7 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
                     onClick={() => setRestoring(v)}
                     aria-label={`Restore version ${v.versionNumber}`}
                   >
-                    <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
+                    <RotateCcw size={17} strokeWidth={1.75} aria-hidden="true" />
                     Restore
                   </button>
                 )}
@@ -506,7 +498,7 @@ function CompareDialog({
               {result.fields.map((f) => (
                 <tr
                   key={`${f.custom ? "custom" : "field"}:${f.name}`}
-                  className={f.status === "unchanged" ? "" : "bg-amber-500/5"}
+                  className={f.status === "unchanged" ? "" : "bg-warning-wash"}
                 >
                   <td className="py-2 pr-3 align-top break-words">
                     {fieldLabel(secret, f.name, f.custom)}
@@ -538,7 +530,7 @@ function CompareDialog({
                 onClick={() => void reveal()}
                 disabled={compare.isPending}
               >
-                <Eye size={14} strokeWidth={1.75} aria-hidden="true" />
+                <Eye size={17} strokeWidth={1.75} aria-hidden="true" />
                 Reveal values
               </button>
             </div>
@@ -568,7 +560,7 @@ function Cell({
   present: boolean;
 }) {
   return (
-    <td className="py-2 pr-3 align-top font-mono break-all tabular-nums">
+    <td className="py-2 pr-3 align-top font-mono break-all">
       {!present ? (
         <span className="text-faint">—</span>
       ) : revealed ? (
@@ -630,7 +622,7 @@ function ViewVersionDialog({
             onClick={() => void open()}
             disabled={reveal.isPending}
           >
-            <Eye size={14} strokeWidth={1.75} aria-hidden="true" />
+            <Eye size={17} strokeWidth={1.75} aria-hidden="true" />
             {reveal.isPending ? "Decrypting…" : "Reveal this version"}
           </button>
         </div>

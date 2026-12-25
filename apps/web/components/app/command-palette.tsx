@@ -320,7 +320,7 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
   return (
     <>
       <div className="border-border-subtle flex items-center gap-3 border-b px-4">
-        <Search size={16} strokeWidth={1.75} aria-hidden="true" className="text-faint shrink-0" />
+        <Search size={18} strokeWidth={1.75} aria-hidden="true" className="text-faint shrink-0" />
         <input
           value={query}
           onChange={(event) => {
@@ -370,7 +370,7 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
                   }`}
                 >
                   <ItemIcon
-                    size={16}
+                    size={18}
                     strokeWidth={1.75}
                     aria-hidden="true"
                     className="text-faint shrink-0"

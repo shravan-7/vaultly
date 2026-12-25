@@ -28,9 +28,7 @@ export function SecretRequestList() {
   if (requests.length === 0 && !ending) return null;
   return (
     <section aria-labelledby="asked-for" className="mt-10">
-      <h2 id="asked-for" className="text-foreground text-lg font-semibold">
-        Asked for
-      </h2>
+      <h2 id="asked-for">Asked for</h2>
       <p className="text-muted-foreground mt-1 text-sm">
         Links that let someone send a secret. Each works once.
       </p>

@@ -4,7 +4,6 @@ import type { ApiResponse, PageMeta, Vault, VaultAccessList, VaultGrant } from "
 export interface VaultInput {
   name: string;
   description?: string;
-  color?: string;
 }
 
 /** With any of them, the caller's pinned vaults come first. */

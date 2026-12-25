@@ -67,9 +67,7 @@ export function NotificationSettings() {
       className="border-border bg-card rounded-xl border"
     >
       <header className="border-border border-b px-5 py-4">
-        <h2 id="notifications-heading" className="text-foreground text-base font-semibold">
-          Email notifications
-        </h2>
+        <h2 id="notifications-heading">Email notifications</h2>
         <p className="text-muted-foreground mt-1 text-sm">
           Everything here always shows under the bell. Choose what also comes by email.
         </p>

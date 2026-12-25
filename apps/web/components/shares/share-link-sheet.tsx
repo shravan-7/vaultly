@@ -89,7 +89,7 @@ function SheetBody({ link, onRevoked }: { link: ShareLinkDetail; onRevoked: () =
         ) : (
           <ul
             aria-label="View history"
-            className="border-border bg-card divide-border-subtle mt-2 divide-y rounded-xl border"
+            className="divide-border border-border mt-2 divide-y border-t"
           >
             {views.map((v) => (
               <li

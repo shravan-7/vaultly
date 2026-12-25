@@ -17,7 +17,6 @@ export interface Vault {
   workspaceId: string;
   name: string;
   description: string;
-  color: string;
   secretCount?: number;
   access: VaultAccessLevel;
   accessExpiresAt?: string;
@@ -67,18 +66,3 @@ export interface PageMeta {
 /** Vault field rules, mirrored from the API. */
 export const VAULT_NAME_MAX = 64;
 export const VAULT_DESCRIPTION_MAX = 500;
-
-/**
- * The badge colors offered when creating a vault: six muted, mid-luminance
- * tones authored for the charcoal-pastel ground. None is green (sage owns
- * green), amber (warning owns it), or red (error owns it) — a vault badge
- * never reads as a state.
- */
-export const VAULT_COLORS = [
-  { value: "#7d8fb5", label: "Indigo" },
-  { value: "#a9a3d6", label: "Lavender" },
-  { value: "#c9a2ad", label: "Rose" },
-  { value: "#6d8fa3", label: "Steel" },
-  { value: "#b08968", label: "Umber" },
-  { value: "#8a93a3", label: "Slate" },
-] as const;

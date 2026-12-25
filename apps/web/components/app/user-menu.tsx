@@ -81,7 +81,7 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
               {name}
             </span>
             <Ellipsis
-              size={16}
+              size={18}
               strokeWidth={1.75}
               aria-hidden="true"
               className="text-faint shrink-0"
@@ -115,7 +115,7 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
                     aria-label={label}
                     className="text-muted-foreground data-[highlighted]:bg-muted data-[highlighted]:text-foreground data-[checked]:bg-brand-wash data-[checked]:text-brand flex h-7 flex-1 cursor-pointer items-center justify-center rounded-md transition-colors outline-none"
                   >
-                    <Icon size={14} strokeWidth={1.75} aria-hidden="true" />
+                    <Icon size={17} strokeWidth={1.75} aria-hidden="true" />
                   </Menu.RadioItem>
                 ))}
               </Menu.RadioGroup>
@@ -125,7 +125,7 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
                 disabled={signingOut !== null}
                 className="text-muted-foreground hover:bg-muted hover:text-foreground data-[highlighted]:bg-muted data-[highlighted]:text-foreground flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors outline-none data-[disabled]:cursor-default data-[disabled]:opacity-60"
               >
-                <LogOut size={16} strokeWidth={1.75} aria-hidden="true" className="text-faint" />
+                <LogOut size={18} strokeWidth={1.75} aria-hidden="true" className="text-faint" />
                 {signingOut === "here" ? "Signing out" : "Sign out"}
               </Menu.Item>
               <Menu.Item
@@ -134,7 +134,7 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
                 className="text-muted-foreground hover:bg-muted hover:text-foreground data-[highlighted]:bg-muted data-[highlighted]:text-foreground flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors outline-none data-[disabled]:cursor-default data-[disabled]:opacity-60"
               >
                 <MonitorSmartphone
-                  size={16}
+                  size={18}
                   strokeWidth={1.75}
                   aria-hidden="true"
                   className="text-faint"
@@ -146,7 +146,7 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
                 render={<a href={sourceUrl} target="_blank" rel="noreferrer" />}
                 className="text-muted-foreground hover:bg-muted hover:text-foreground data-[highlighted]:bg-muted data-[highlighted]:text-foreground flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors outline-none"
               >
-                <Code2 size={16} strokeWidth={1.75} aria-hidden="true" className="text-faint" />
+                <Code2 size={18} strokeWidth={1.75} aria-hidden="true" className="text-faint" />
                 Source code
               </Menu.Item>
             </Menu.Group>
