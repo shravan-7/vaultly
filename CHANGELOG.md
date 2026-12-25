@@ -13,6 +13,22 @@ refuses a tag without one.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-25
+
+In short: a new look and layout, much more to do from search, from lists and on a secret's page, and two fixes
+everyone should have: messages nobody could see, and sign-outs nobody asked for.
+
+### Before you upgrade
+
+Back up first (docs/SELF_HOSTING.md, "Backups"). You can come from any earlier release.
+
+**Breaking configuration changes:** none.
+
+**The migration** is 000072. It adds a column to the share links and is instant.
+
+**Usernames, hosts, ports and websites show without a reveal** to whoever may open the secret, and
+without an audit log entry. If someone put a secret in one of those fields, move it to one that hides its value.
+
 ### Added
 
 - A secret's page shows what isn't secret before you open it: the username, the
@@ -715,7 +731,8 @@ before this release):
   ADR-059).
 - Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
 
-[Unreleased]: https://github.com/shravan-7/vaultly/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/shravan-7/vaultly/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/shravan-7/vaultly/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/shravan-7/vaultly/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/shravan-7/vaultly/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/shravan-7/vaultly/compare/v0.5.0...v0.6.0
