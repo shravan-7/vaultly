@@ -99,7 +99,7 @@ function WorkspaceCard({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-foreground truncate text-base font-semibold">{ws.name}</h2>
-          <p className="text-faint mt-0.5 truncate font-mono text-sm">{ws.slug}</p>
+          <p className="text-muted-foreground mt-0.5 truncate font-mono text-sm">{ws.slug}</p>
         </div>
         <div className="flex shrink-0 gap-1.5">
           {current && <Mark tone="brand">Current</Mark>}

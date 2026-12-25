@@ -192,7 +192,7 @@ function NotificationRow({
           {detail && (
             <span className="text-muted-foreground mt-0.5 block text-sm break-words">{detail}</span>
           )}
-          <span className="text-faint mt-1 block truncate text-sm tabular-nums">
+          <span className="text-muted-foreground mt-1 block truncate text-sm tabular-nums">
             {n.workspace ? `${n.workspace.name} · ` : ""}
             {formatDateTime(n.createdAt)}
           </span>

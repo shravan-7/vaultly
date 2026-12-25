@@ -106,7 +106,7 @@ export function AskSecretDialog({ vault, onClose }: { vault: Vault; onClose: () 
                 {errors.label.message}
               </p>
             ) : (
-              <p id="ask-label-hint" className="text-faint mt-1.5 text-sm">
+              <p id="ask-label-hint" className="text-muted-foreground mt-1.5 text-sm">
                 They see this, and the secret gets it as its label.
               </p>
             )}

@@ -119,7 +119,7 @@ export function GeneratorPanel({
             </RadioOption>
           ))}
         </div>
-        <span className="text-faint text-sm tabular-nums" aria-live="polite">
+        <span className="text-muted-foreground text-sm tabular-nums" aria-live="polite">
           ≈ {entropyBits(options)} bits
         </span>
       </div>
@@ -210,7 +210,7 @@ export function GeneratorPanel({
               Capitalize words
             </label>
           </div>
-          <p className="text-faint text-sm">
+          <p className="text-muted-foreground text-sm">
             Words from the{" "}
             <a
               href="https://www.eff.org/dice"

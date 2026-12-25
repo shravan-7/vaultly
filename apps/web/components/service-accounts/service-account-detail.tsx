@@ -132,7 +132,7 @@ function AccountPage({ account }: { account: ServiceAccountDetail }) {
         <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <h2 className="truncate text-2xl">{account.name}</h2>
-            <p className="text-faint mt-1 text-sm tabular-nums">
+            <p className="text-muted-foreground mt-1 text-sm tabular-nums">
               Created {formatDate(account.createdAt)}
               {account.createdByName ? ` by ${account.createdByName}` : ""}
             </p>
@@ -312,7 +312,9 @@ function TokensTable({
                   >
                     {t.name}
                   </span>
-                  <span className="text-faint mt-0.5 block text-sm tabular-nums">{t.prefix}…</span>
+                  <span className="text-muted-foreground mt-0.5 block text-sm tabular-nums">
+                    {t.prefix}…
+                  </span>
                 </td>
                 <td className="text-muted-foreground px-5 py-3.5 text-sm tabular-nums">
                   {tokenState(t, now)}

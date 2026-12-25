@@ -380,7 +380,7 @@ function SecretFields({
                 {errors.expiresOn.message}
               </p>
             ) : (
-              <p id="secret-expiry-hint" className="text-faint mt-1.5 text-sm">
+              <p id="secret-expiry-hint" className="text-muted-foreground mt-1.5 text-sm">
                 At the end of that day it&apos;s marked expired. It stays readable.
               </p>
             )}
@@ -403,7 +403,7 @@ function SecretFields({
                 </option>
               ))}
             </select>
-            <p id="secret-rotate-hint" className="text-faint mt-1.5 text-sm">
+            <p id="secret-rotate-hint" className="text-muted-foreground mt-1.5 text-sm">
               Counted from its last new value. When it&apos;s due, whoever looks after it is
               reminded. It keeps working.
             </p>
@@ -434,7 +434,7 @@ function SecretFields({
               })}
             />
           ))}
-          <p className="text-faint text-sm">
+          <p className="text-muted-foreground text-sm">
             Values are encrypted with AES-256-GCM before they&apos;re stored and only decrypted when
             someone reveals them.
           </p>
@@ -622,7 +622,7 @@ export function ValueField({
         </p>
       ) : (
         field.hint && (
-          <p id={`${id}-hint`} className="text-faint mt-1.5 text-sm">
+          <p id={`${id}-hint`} className="text-muted-foreground mt-1.5 text-sm">
             {field.hint}
           </p>
         )
@@ -664,7 +664,7 @@ function CustomFieldsEditor({
     <fieldset className="border-border space-y-4 border-t pt-8">
       <legend className={legendStyles}>Custom fields, encrypted</legend>
       {fields.length === 0 && (
-        <p className="text-faint text-sm">
+        <p className="text-muted-foreground text-sm">
           Anything this type doesn&apos;t have a place for: a PIN, a recovery code, an account
           number.
         </p>

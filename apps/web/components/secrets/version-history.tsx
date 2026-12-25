@@ -368,7 +368,7 @@ function InlineLabel({
   const text = version.versionLabel ? (
     <span className="text-foreground text-sm tabular-nums">{version.versionLabel}</span>
   ) : (
-    <span className="text-faint text-sm">{canEdit ? "Add label" : "No label"}</span>
+    <span className="text-muted-foreground text-sm">{canEdit ? "Add label" : "No label"}</span>
   );
   if (!editing) {
     if (!canEdit) return text;

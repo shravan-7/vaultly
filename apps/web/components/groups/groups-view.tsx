@@ -81,7 +81,7 @@ function GroupList({ groups }: { groups: Group[] }) {
     <section aria-labelledby="groups-heading">
       <header className="border-border flex items-baseline justify-between gap-2 border-b pb-4">
         <h2 id="groups-heading">Groups</h2>
-        <span className="text-faint text-sm tabular-nums">{groups.length}</span>
+        <span className="text-muted-foreground text-sm tabular-nums">{groups.length}</span>
       </header>
       <ul className="divide-border divide-y" aria-label="Groups">
         {groups.map((g) => (

@@ -345,7 +345,7 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
         className="max-h-[320px] overflow-y-auto p-2"
       >
         {filtered.length === 0 ? (
-          <p className="text-faint px-3 py-6 text-center text-sm">
+          <p className="text-muted-foreground px-3 py-6 text-center text-sm">
             {secretHits.isFetching ? "Searching…" : `No matches for “${query.trim()}”`}
           </p>
         ) : (
@@ -377,7 +377,9 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
                   />
                   <span className="min-w-0 flex-1 truncate">{item.label}</span>
                   {item.detail && (
-                    <span className="text-faint shrink-0 text-sm tabular-nums">{item.detail}</span>
+                    <span className="text-muted-foreground shrink-0 text-sm tabular-nums">
+                      {item.detail}
+                    </span>
                   )}
                 </button>
               </div>

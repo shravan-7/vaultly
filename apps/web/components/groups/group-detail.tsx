@@ -90,7 +90,7 @@ function GroupPage({ group }: { group: GroupDetail }) {
         <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <h2 className="truncate text-2xl">{group.name}</h2>
-            <p className="text-faint mt-1 text-sm tabular-nums">
+            <p className="text-muted-foreground mt-1 text-sm tabular-nums">
               Created {formatDate(group.createdAt)}
             </p>
           </div>
@@ -209,7 +209,7 @@ function ItemsSection({
     <section aria-labelledby={`${id}-title`}>
       <header className="border-border flex items-baseline justify-between gap-2 border-b pb-4">
         <h3 id={`${id}-title`}>{title}</h3>
-        <span className="text-faint text-sm tabular-nums">{items.length}</span>
+        <span className="text-muted-foreground text-sm tabular-nums">{items.length}</span>
       </header>
       <form
         className="border-border flex flex-wrap items-end gap-3 border-b py-5"
@@ -268,7 +268,9 @@ function ItemsSection({
                   </span>
                 )}
                 {item.detail && (
-                  <span className="text-faint block truncate text-sm">{item.detail}</span>
+                  <span className="text-muted-foreground block truncate text-sm">
+                    {item.detail}
+                  </span>
                 )}
               </span>
               <button

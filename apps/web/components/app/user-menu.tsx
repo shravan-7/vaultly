@@ -14,11 +14,10 @@ import { useThemeChoice } from "@/hooks/use-theme-choice";
 /**
  * UserMenu - the session, pinned to the shell
  *
- * The initials seal (the system's one round object) next to who is signed
- * in; the menu carries the theme (System / Light / Dark, one pill)
- * and the way out. Signing out
- * is reversible, so it stays an ordinary item - never the red stamp. That
- * includes "Sign out everywhere": every device signs in again, nothing is lost.
+ * Your initials and name; the menu carries the theme (System / Light / Dark)
+ * and the way out. Signing out can be undone by signing in, so it's an
+ * ordinary item and not a red one. That includes "Sign out everywhere": every
+ * device signs in again, nothing is lost.
  * It also links to this instance's source, as the AGPL asks (§13, ADR-056).
  */
 
@@ -95,7 +94,7 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
             <Menu.Group>
               <Menu.GroupLabel className="px-3 pt-2 pb-2.5">
                 <span className="text-foreground block truncate text-sm font-medium">{name}</span>
-                <span className="text-faint mt-0.5 block truncate text-sm tabular-nums">
+                <span className="text-muted-foreground mt-0.5 block truncate text-sm tabular-nums">
                   {user.email}
                 </span>
               </Menu.GroupLabel>

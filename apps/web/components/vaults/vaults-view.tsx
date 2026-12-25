@@ -240,7 +240,7 @@ function VaultList({
       )}
       {total > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p aria-live="polite" className="text-faint text-sm">
+          <p aria-live="polite" className="text-muted-foreground text-sm">
             {vaults.length} of {total} vaults
           </p>
           {hasNextPage && (

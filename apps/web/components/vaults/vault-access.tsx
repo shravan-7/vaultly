@@ -114,7 +114,7 @@ export function VaultAccessPanel({ vault }: { vault: Vault }) {
             </AccessRow>
           ))}
           {access.data.grants.length === 0 && (
-            <li className="text-faint py-4 text-sm">
+            <li className="text-muted-foreground py-4 text-sm">
               No members or viewers have been granted this vault.
             </li>
           )}

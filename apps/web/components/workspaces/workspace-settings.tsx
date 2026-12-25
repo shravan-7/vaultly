@@ -173,7 +173,7 @@ function WorkspaceSettingsForm({ workspace }: { workspace: Workspace }) {
             <Detail term="Address" value={workspace.slug} />
             <Detail term="Created" value={formatDate(workspace.createdAt)} />
           </dl>
-          <p className="text-faint text-sm">
+          <p className="text-muted-foreground text-sm">
             {manage
               ? "The address is fixed when the workspace is created; renaming doesn't move it."
               : "Only the owner can rename or delete this workspace."}

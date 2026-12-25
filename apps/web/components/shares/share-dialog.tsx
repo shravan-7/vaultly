@@ -312,7 +312,7 @@ export function ShareDialog({
             />
             <span className="text-muted-foreground text-sm leading-snug">
               Email me when it&apos;s opened
-              <span className="text-faint block text-sm">
+              <span className="text-muted-foreground block text-sm">
                 At most one email every 5 minutes per link. It never contains the secret or the
                 link.
               </span>

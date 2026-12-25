@@ -243,7 +243,7 @@ function ChangeEmailForm({
           {errors.email.message}
         </p>
       ) : (
-        <p id="new-email-hint" className="text-faint mt-2 text-sm">
+        <p id="new-email-hint" className="text-muted-foreground mt-2 text-sm">
           We email a link to the new address. Your old address is told once it changes.
         </p>
       )}

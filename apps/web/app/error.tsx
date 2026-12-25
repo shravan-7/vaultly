@@ -33,7 +33,7 @@ export default function Error({
         <p className="text-muted-foreground mx-auto mt-4 max-w-[44ch] text-base leading-relaxed">
           Something went wrong while rendering it. Nothing you have stored was touched.
           {error.digest && (
-            <span className="text-faint font-mono text-sm tabular-nums">
+            <span className="text-muted-foreground font-mono text-sm tabular-nums">
               {" "}
               Reference: {error.digest}
             </span>

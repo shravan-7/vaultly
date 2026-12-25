@@ -128,7 +128,7 @@ function IPAllowlistForm({
           setServiceAccounts,
         )}
       </div>
-      <p id="ws-ips-help" className="text-faint text-sm">
+      <p id="ws-ips-help" className="text-muted-foreground text-sm">
         One address or range per line, like 203.0.113.0/24 or 2001:db8::/32. You’re connecting from{" "}
         <span className="text-foreground font-mono tabular-nums">
           {allowlist.yourIp || "an unknown address"}

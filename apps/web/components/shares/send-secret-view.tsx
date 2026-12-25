@@ -174,7 +174,7 @@ function SendForm({
         >
           {isSubmitting ? "Sending…" : "Send"}
         </button>
-        <p className="text-faint text-sm">
+        <p className="text-muted-foreground text-sm">
           It&apos;s stored encrypted in their vault. You can&apos;t open or change it afterwards.
         </p>
       </form>

@@ -279,7 +279,7 @@ export default function SignupPage() {
                   )}
                 </button>
               </div>
-              <p className="text-faint mt-1.5 text-sm">
+              <p className="text-muted-foreground mt-1.5 text-sm">
                 Stored only as a hash: nobody can read it back, admins included.
               </p>
               {errors.password && (
@@ -291,7 +291,7 @@ export default function SignupPage() {
               {password && passwordStrength && (
                 <div aria-live="polite" className="mt-2.5 space-y-1.5">
                   <StrengthMeter strength={passwordStrength} />
-                  <ul className="text-faint flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                  <ul className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-sm">
                     {passwordStrength.criteria.map((c) => (
                       <li key={c.hint} className={c.met ? "text-brand" : undefined}>
                         {c.hint}

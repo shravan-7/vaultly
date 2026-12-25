@@ -608,7 +608,7 @@ function FilterPanel({
       <fieldset className="sm:col-span-3">
         <legend className="microcap">Tags</legend>
         {tagChoices.length === 0 ? (
-          <p className="text-faint mt-2 text-sm">No tags in use yet.</p>
+          <p className="text-muted-foreground mt-2 text-sm">No tags in use yet.</p>
         ) : (
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             {tagChoices.map((tag) => (

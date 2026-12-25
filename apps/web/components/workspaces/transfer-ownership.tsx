@@ -47,7 +47,7 @@ export function TransferOwnership({ workspace }: { workspace: Workspace }) {
         ) : admins.isLoadingError ? (
           <LoadError what="the admins" onRetry={() => void admins.refetch()} />
         ) : list.length === 0 ? (
-          <p className="text-faint text-sm">
+          <p className="text-muted-foreground text-sm">
             Ownership can only go to an admin. Make someone an admin in{" "}
             <Link
               href="/settings/members"

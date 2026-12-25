@@ -134,7 +134,7 @@ export function WorkspaceSwitcher({ compact = false }: { compact?: boolean }) {
                       <span className="text-foreground block truncate text-sm leading-tight font-medium">
                         {workspace.name}
                       </span>
-                      <span className="text-faint mt-0.5 block truncate text-sm leading-tight tabular-nums">
+                      <span className="text-muted-foreground mt-0.5 block truncate text-sm leading-tight tabular-nums">
                         {workspace.type} · {workspace.role}
                       </span>
                     </span>

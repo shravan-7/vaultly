@@ -93,7 +93,7 @@ function WebhookPage({ webhook }: { webhook: WebhookDetail }) {
         <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <h2 className="truncate text-2xl">{webhook.name}</h2>
-            <p className="text-faint mt-1 font-mono text-sm break-all">
+            <p className="text-muted-foreground mt-1 font-mono text-sm break-all">
               {WEBHOOK_FORMATS[webhook.format]?.label ?? webhook.format} · {webhook.host}
             </p>
           </div>
@@ -168,7 +168,7 @@ function WebhookPage({ webhook }: { webhook: WebhookDetail }) {
             </button>
           </p>
         )}
-        <p className="text-faint text-sm tabular-nums">
+        <p className="text-muted-foreground text-sm tabular-nums">
           Created {formatDate(webhook.createdAt)}
           {webhook.createdByName ? ` by ${webhook.createdByName}` : ""}
         </p>
@@ -330,7 +330,7 @@ function DeliveryRow({
             {STATUS[d.status].label}
           </span>
         </p>
-        <p className="text-faint mt-0.5 text-sm tabular-nums">
+        <p className="text-muted-foreground mt-0.5 text-sm tabular-nums">
           {formatDateTime(d.createdAt)} · {deliveryOutcome(d)}
         </p>
         {d.responseBody && (

@@ -293,7 +293,7 @@ export function OpenInvites({ workspace }: { workspace: Workspace }) {
     <section aria-labelledby="open-invites">
       <header className="border-border flex items-baseline justify-between gap-2 border-b pb-4">
         <h2 id="open-invites">Open invites</h2>
-        <span className="text-faint text-sm tabular-nums">{invites.length}</span>
+        <span className="text-muted-foreground text-sm tabular-nums">{invites.length}</span>
       </header>
       <ul aria-label="Open invites" className="divide-border divide-y">
         {invites.map((inv) => (

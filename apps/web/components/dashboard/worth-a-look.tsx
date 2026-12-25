@@ -96,7 +96,9 @@ function Unused({ insights: { unused, unusedTotal } }: { insights: DashboardInsi
                 </Link>{" "}
                 <span className="text-muted-foreground">{s.vaultName}</span>
               </span>
-              <span className="text-faint flex-none text-sm">Added {formatDate(s.createdAt)}</span>
+              <span className="text-muted-foreground flex-none text-sm">
+                Added {formatDate(s.createdAt)}
+              </span>
             </li>
           ))}
         </ul>

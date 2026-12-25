@@ -308,7 +308,7 @@ function ImportForm({ vault }: { vault: Vault }) {
                       />
                       <span>
                         <span className="text-foreground block">{title}</span>
-                        <span className="text-faint block text-sm">{detail}</span>
+                        <span className="text-muted-foreground block text-sm">{detail}</span>
                       </span>
                     </label>
                   ))}

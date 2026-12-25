@@ -101,7 +101,7 @@ function WebhooksTable({ webhooks }: { webhooks: Webhook[] }) {
                 >
                   {w.name}
                 </Link>
-                <span className="text-faint mt-0.5 block font-mono text-sm">
+                <span className="text-muted-foreground mt-0.5 block font-mono text-sm">
                   {w.format === "json" ? "" : `${WEBHOOK_FORMATS[w.format]?.label ?? w.format} · `}
                   {w.host}
                 </span>

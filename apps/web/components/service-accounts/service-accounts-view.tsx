@@ -95,7 +95,7 @@ function AccountsTable({ accounts }: { accounts: ServiceAccount[] }) {
     <section aria-labelledby="sa-heading">
       <header className="flex items-baseline justify-between gap-2 pb-4">
         <h2 id="sa-heading">Service accounts</h2>
-        <span className="text-faint text-sm tabular-nums">{accounts.length}</span>
+        <span className="text-muted-foreground text-sm tabular-nums">{accounts.length}</span>
       </header>
       <div
         role="region"
@@ -133,7 +133,7 @@ function AccountsTable({ accounts }: { accounts: ServiceAccount[] }) {
                   >
                     {sa.name}
                   </Link>
-                  <span className="text-faint mt-0.5 block text-sm tabular-nums">
+                  <span className="text-muted-foreground mt-0.5 block text-sm tabular-nums">
                     Created {formatDate(sa.createdAt)}
                     {sa.createdByName ? ` by ${sa.createdByName}` : ""}
                   </span>

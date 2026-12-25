@@ -90,7 +90,7 @@ export function InstanceAuditLog() {
             className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-3.5 text-sm"
           >
             <span className="text-foreground min-w-0">{describeInstanceEntry(e)}</span>
-            <time dateTime={e.createdAt} className="text-faint text-sm tabular-nums">
+            <time dateTime={e.createdAt} className="text-muted-foreground text-sm tabular-nums">
               {formatDateTime(e.createdAt)}
             </time>
           </li>

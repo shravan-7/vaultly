@@ -227,7 +227,7 @@ function MyRequests() {
                 <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5">
                   <div className="min-w-0 flex-1">
                     <p className="text-foreground text-base font-medium">{r.vaultName}</p>
-                    <p className="text-faint mt-0.5 text-sm">
+                    <p className="text-muted-foreground mt-0.5 text-sm">
                       {describeMine(r)} · asked {relativeDays(r.createdAt)}
                     </p>
                   </div>

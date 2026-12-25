@@ -144,7 +144,7 @@ function MembersTable({
     <section aria-labelledby="members-heading">
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 pb-4">
         <h2 id="members-heading">Members of {workspace.name}</h2>
-        <span className="text-faint text-sm tabular-nums">
+        <span className="text-muted-foreground text-sm tabular-nums">
           {members.length} {members.length === 1 ? "member" : "members"}
         </span>
         {manages && (
