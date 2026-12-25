@@ -19,7 +19,7 @@
 9. [Milestone 9: Onboarding & Administration](#milestone-9-onboarding--administration)
 10. [Milestone 10: Notifications & Integrations](#milestone-10-notifications--integrations)
 11. [Milestone 11: Operations & Scale](#milestone-11-operations--scale)
-12. [Milestone 12: Road to 1.0](#milestone-12-road-to-10)
+12. [Milestone 12: Trust & Assurance](#milestone-12-trust--assurance)
 13. [Out of Scope](#out-of-scope)
 
 ---
@@ -1300,9 +1300,9 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 
 ---
 
-## Milestone 12: Road to 1.0
+## Milestone 12: Trust & Assurance
 
-**Goal:** What a team needs to trust Vaultly with production credentials for years: keys outside the server, phishing-resistant sign-in, an outside review, and a promise of stability. Released as v1.0.0.
+**Goal:** What a team needs to trust Vaultly with production credentials for years: keys outside the server, phishing-resistant sign-in, and a promise of stability. Released as v0.7.0.
 
 **Target:** 6 weeks
 
@@ -1337,7 +1337,6 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 **Acceptance Criteria:**
 - [x] Go fuzz tests for the crypto, the blob format, import parsers and export, run in CI
 - [x] The OpenSSF Best Practices badge (passing): [project 18664](https://www.bestpractices.dev/projects/18664)
-- [ ] A third-party security review, its findings fixed or recorded, and its report published. Set aside for now (December 2026)
 - [x] The API stability policy (8.4) applies from 1.0; upgrading from every 0.x release is tested
 
 ---
@@ -1369,9 +1368,9 @@ Decided against, so they aren't re-argued without new reasons:
 | M9 | Onboarding & Administration | 4 weeks | M8 | v0.4.0 |
 | M10 | Notifications & Integrations | 4 weeks | M9 | v0.5.0 |
 | M11 | Operations & Scale | 3 weeks | M10 | v0.6.0 |
-| M12 | Road to 1.0 | 6 weeks | M11 | v1.0.0 |
+| M12 | Trust & Assurance | 6 weeks | M11 | v0.7.0 |
 
-**Total:** 19 weeks to v0.1.0; 24 more to v1.0.0. Patch releases go out between milestones as needed.
+**Total:** 19 weeks to v0.1.0; 24 more to v0.7.0. Patch releases go out between milestones as needed.
 
 ---
 

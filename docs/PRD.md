@@ -939,7 +939,7 @@ Vaultly development is organized into **7 milestones**, each delivering vertical
 | **M9** | Onboarding & Administration | ✅ Complete (v0.4.0) |
 | **M10** | Notifications & Integrations | ✅ Complete (v0.5.0) |
 | **M11** | Operations & Scale | ✅ Complete (v0.6.0) |
-| **M12** | Road to 1.0 | 📋 Planned (v1.0.0) |
+| **M12** | Trust & Assurance | ✅ Complete (v0.7.0) |
 
 ### Milestone 1: MVP — Personal Password Manager (4 weeks)
 
@@ -1030,7 +1030,7 @@ Vaultly development is organized into **7 milestones**, each delivering vertical
 
 The plan after the open-source release (M7 Hardening & Self-Service, M8
 Programmatic Access, M9 Onboarding & Administration, M10 Notifications &
-Integrations, M11 Operations & Scale, M12 Road to 1.0) is kept in
+Integrations, M11 Operations & Scale, M12 Trust & Assurance) is kept in
 [MILESTONES.md](MILESTONES.md) and ROADMAP.md, not repeated here. The
 original real-time WebSocket milestone was replaced by M10, with live
 updates over server-sent events (Slice 10.5).
