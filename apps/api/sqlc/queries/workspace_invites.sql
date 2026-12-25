@@ -71,10 +71,12 @@ WHERE workspace_id = @workspace_id
   AND NOT (role::text = ANY (@keep_roles::text[]));
 
 -- name: RotateInviteToken :one
--- Resending: a new token and expiry; the old link stops working.
+-- Resending: a new token and expiry; the old link stops working. Whoever
+-- resends it now stands behind it.
 UPDATE workspace_invites
 SET token_hash = @token_hash,
-    expires_at = @expires_at
+    expires_at = @expires_at,
+    invited_by = @invited_by
 WHERE id = @id
   AND workspace_id = @workspace_id
   AND accepted_at IS NULL
@@ -87,7 +89,7 @@ RETURNING *;
 SELECT i.id, i.workspace_id, i.email, i.role, i.invited_by, i.expires_at,
        i.accepted_at, i.revoked_at, i.created_at, i.access_days,
        w.name AS workspace_name, (w.deleted_at IS NOT NULL)::bool AS workspace_deleted,
-       u.full_name AS inviter_name, u.email AS inviter_email
+       u.full_name AS inviter_name, u.email AS inviter_email, (u.disabled_at IS NOT NULL)::bool AS inviter_disabled
 FROM workspace_invites i
 JOIN workspaces w ON w.id = i.workspace_id
 JOIN users u ON u.id = i.invited_by
@@ -99,7 +101,7 @@ WHERE i.token_hash = @token_hash;
 SELECT i.id, i.workspace_id, i.email, i.role, i.invited_by, i.expires_at,
        i.accepted_at, i.revoked_at, i.created_at, i.access_days, i.token_hash,
        w.name AS workspace_name, (w.deleted_at IS NOT NULL)::bool AS workspace_deleted,
-       u.full_name AS inviter_name, u.email AS inviter_email
+       u.full_name AS inviter_name, u.email AS inviter_email, (u.disabled_at IS NOT NULL)::bool AS inviter_disabled
 FROM workspace_invites i
 JOIN workspaces w ON w.id = i.workspace_id
 JOIN users u ON u.id = i.invited_by
@@ -108,15 +110,17 @@ WHERE i.id = @id;
 -- name: AcceptInvite :execrows
 -- Single-use under concurrency: only one request can match an open,
 -- unexpired invite, and only with its current token (a resend replaces it,
--- so a link read just before the resend can't still win).
+-- so a link read just before the resend can't still win). Not on the word of
+-- someone disabled since (ADR-099).
 UPDATE workspace_invites
 SET accepted_at = now(),
     accepted_by = @accepted_by
-WHERE id = @id
+WHERE workspace_invites.id = @id
   AND token_hash = @token_hash
   AND accepted_at IS NULL
   AND revoked_at IS NULL
-  AND expires_at > now();
+  AND expires_at > now()
+  AND EXISTS (SELECT 1 FROM users u WHERE u.id = workspace_invites.invited_by AND u.disabled_at IS NULL);
 
 -- name: IsLiveMemberByEmail :one
 SELECT EXISTS (

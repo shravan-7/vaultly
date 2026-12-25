@@ -101,29 +101,32 @@ func (q *Queries) DeleteWorkspaceNotifications(ctx context.Context, arg DeleteWo
 }
 
 const listEmailMuted = `-- name: ListEmailMuted :many
-SELECT user_id FROM notification_preferences
-WHERE kind = $1 AND NOT email AND user_id = ANY ($2::uuid[])
+SELECT u.id FROM users u
+WHERE u.id = ANY ($1::uuid[])
+  AND (u.disabled_at IS NOT NULL
+       OR EXISTS (SELECT 1 FROM notification_preferences p WHERE p.user_id = u.id AND p.kind = $2 AND NOT p.email))
 `
 
 type ListEmailMutedParams struct {
-	Kind    string        `json:"kind"`
 	UserIds []pgtype.UUID `json:"user_ids"`
+	Kind    string        `json:"kind"`
 }
 
-// Which of these people turned the kind's email off.
+// Which of these people turned the kind's email off, or are disabled: they
+// hear nothing more of their workspaces (ADR-099).
 func (q *Queries) ListEmailMuted(ctx context.Context, arg ListEmailMutedParams) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, listEmailMuted, arg.Kind, arg.UserIds)
+	rows, err := q.db.Query(ctx, listEmailMuted, arg.UserIds, arg.Kind)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	items := []pgtype.UUID{}
 	for rows.Next() {
-		var user_id pgtype.UUID
-		if err := rows.Scan(&user_id); err != nil {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
-		items = append(items, user_id)
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

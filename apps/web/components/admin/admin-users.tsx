@@ -346,9 +346,9 @@ function confirmTitle(action: Action, user: AdminUser): string {
 function confirmDescription(action: Action): string {
   switch (action) {
     case "disable":
-      return "They're signed out everywhere at once and can't sign in, by password, a provider or the CLI, until an admin enables the account. Their workspaces and secrets stay as they are.";
+      return "They're signed out everywhere at once and can't sign in, by password, a provider or the CLI, until an admin enables the account. Links they made and invites they sent stop working until then too. Their workspaces and secrets stay as they are.";
     case "enable":
-      return "They can sign in again.";
+      return "They can sign in again, and their links and invites that haven't ended work again.";
     case "reset":
       return "Their authenticator, email codes, passkeys and backup codes stop working, every session ends, and they're emailed. Check through a channel you already trust that they asked: whoever has their password gets in. Type their email address to confirm.";
     case "verify":

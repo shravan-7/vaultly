@@ -491,6 +491,7 @@ LANGUAGE sql STABLE AS $$
         FROM vaults v
         JOIN workspace_memberships m
           ON m.workspace_id = v.workspace_id AND m.user_id = p_user_id AND m.removed_at IS NULL
+        JOIN users u ON u.id = m.user_id AND u.disabled_at IS NULL  -- 000071
         WHERE v.id = p_vault_id
           AND (m.role IN ('owner', 'admin')
                OR EXISTS (SELECT 1 FROM vault_memberships g

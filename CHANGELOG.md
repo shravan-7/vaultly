@@ -154,6 +154,10 @@ nightly trash purge is much faster on a large instance.
 
 ### Fixed
 
+- **Security:** an account an instance admin disabled can no longer be used through what it left behind. Share
+  links and links to send a secret that it made stop at once, its invites can't be accepted, and it gets no
+  more emails about its workspaces. Before, they went on until they expired. Enabling the account brings back
+  what hasn't ended (ADR 099, migration 000071). Sending an invite again now makes you its sender.
 - A vault's page left open when your access to it ended could ask the server for the same things again and
   again until it was rate limited, and keep showing the vault. It asks once, and says that access ended.
 - Removing someone at the moment a group of theirs got a vault could fail with a server error, and leave
