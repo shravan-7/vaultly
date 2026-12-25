@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { MembersView } from "@/components/workspaces/members-view";
 
@@ -9,5 +10,10 @@ import { MembersView } from "@/components/workspaces/members-view";
 export const metadata: Metadata = { title: "Members" };
 
 export default function MembersSettingsPage() {
-  return <MembersView />;
+  // Suspense: `?invite=1` opens the invite dialog.
+  return (
+    <Suspense>
+      <MembersView />
+    </Suspense>
+  );
 }

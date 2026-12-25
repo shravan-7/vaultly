@@ -1,13 +1,16 @@
 "use client";
 
 import { useDeferredValue, useState } from "react";
-import { PageHeader, fieldStyles, chipStyle } from "@/components/app";
+import { Inbox, Search } from "lucide-react";
+import { PageHeader, buttonStyles, fieldStyles, chipStyle } from "@/components/app";
 import { NoPermission } from "@/components/app/no-permission";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
+import { useAskedFor } from "@/hooks/use-asked-for";
 import { useUrlState } from "@/hooks/use-url-state";
 import { can } from "@/lib/workspace/permissions";
 import { useShareLinksEnabled } from "@/lib/shares/hooks";
 import type { ShareStatusFilter } from "@/types";
+import { AskSecretDialog } from "./ask-secret-dialog";
 import { NewLink } from "./new-link";
 import { SecretRequestList } from "./secret-request-list";
 import { ShareLinkList } from "./share-link-list";
@@ -33,6 +36,7 @@ const serializeStatus = (status: ShareStatusFilter) =>
 /** ShareLinksView - every share link in the workspace, revocable in place. */
 export function ShareLinksView() {
   const [status, setStatus] = useUrlState(parseStatus, serializeStatus);
+  const [asking, setAsking] = useAskedFor("ask");
   const [find, setFind] = useState("");
   const search = useDeferredValue(find.trim());
   const enabled = useShareLinksEnabled();
@@ -52,36 +56,65 @@ export function ShareLinksView() {
                     ? `Links that open a secret in ${workspace.name} for someone without an account.`
                     : `Links you created for secrets in ${workspace.name}.`
                 }
-                actions={enabled ? <NewLink /> : undefined}
+                actions={
+                  enabled ? (
+                    <>
+                      {can(workspace.role, "edit_secrets") && (
+                        <button
+                          type="button"
+                          className={buttonStyles.outline}
+                          onClick={() => setAsking(true)}
+                        >
+                          <Inbox size={17} strokeWidth={1.75} aria-hidden="true" />
+                          Ask for a secret
+                        </button>
+                      )}
+                      <NewLink />
+                    </>
+                  ) : undefined
+                }
               />
+              {enabled && asking && can(workspace.role, "edit_secrets") && (
+                <AskSecretDialog onClose={() => setAsking(false)} />
+              )}
               {!enabled && (
                 <p role="status" className="bg-warning-wash mt-7 rounded-xl px-5 py-4 text-base">
                   Share links are turned off on this instance. No link can be created, and none of
                   these open while it stays off. You can still revoke them.
                 </p>
               )}
-              <div role="group" aria-label="Link status" className={"mt-7 flex flex-wrap gap-2"}>
-                {TABS.map((t) => (
-                  <button
-                    key={t.value}
-                    type="button"
-                    aria-pressed={status === t.value}
-                    className={chipStyle(status === t.value)}
-                    onClick={() => setStatus(t.value)}
-                  >
-                    {t.label}
-                  </button>
-                ))}
+              <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3">
+                <div role="group" aria-label="Link status" className="flex flex-wrap gap-2">
+                  {TABS.map((t) => (
+                    <button
+                      key={t.value}
+                      type="button"
+                      aria-pressed={status === t.value}
+                      className={chipStyle(status === t.value)}
+                      onClick={() => setStatus(t.value)}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="relative min-w-56 flex-1 sm:max-w-80">
+                  <Search
+                    size={17}
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                    className="text-muted-foreground pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2"
+                  />
+                  <input
+                    type="search"
+                    autoComplete="off"
+                    aria-label="Find a link"
+                    placeholder="Find by secret or by who made it"
+                    value={find}
+                    onChange={(event) => setFind(event.target.value)}
+                    className={`${fieldStyles} pl-10.5`}
+                  />
+                </div>
               </div>
-              <input
-                type="search"
-                autoComplete="off"
-                aria-label="Find a link"
-                placeholder="Find by secret or by who made it"
-                value={find}
-                onChange={(event) => setFind(event.target.value)}
-                className={`${fieldStyles} mt-4 max-w-md`}
-              />
               <div className="mt-6">
                 <ShareLinkList
                   status={status}

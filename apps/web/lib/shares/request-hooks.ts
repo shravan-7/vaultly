@@ -27,10 +27,11 @@ function useInvalidateRequests() {
   return () => queryClient.invalidateQueries({ queryKey: key(current?.id) });
 }
 
-export function useAskForSecret(vaultId: string) {
+export function useAskForSecret() {
   const invalidate = useInvalidateRequests();
   return useMutation({
-    mutationFn: (input: SecretRequestInput) => secretRequestService.create(vaultId, input),
+    mutationFn: ({ vaultId, input }: { vaultId: string; input: SecretRequestInput }) =>
+      secretRequestService.create(vaultId, input),
     onSuccess: invalidate,
   });
 }

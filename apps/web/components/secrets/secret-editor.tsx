@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { LoadError } from "@/components/app";
 import { RequirePermission } from "@/components/app/require-permission";
+import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { VaultLoader } from "@/components/vaults/vault-loader";
 import { useRevealSecret } from "@/lib/secrets/hooks";
 import type { Vault } from "@/types";
@@ -16,6 +17,15 @@ export function NewSecret({ vaultId }: { vaultId: string }) {
   return (
     <RequirePermission permission="edit_secrets" what="Creating secrets" who={EDITORS}>
       <VaultLoader vaultId={vaultId}>{(vault) => <SecretForm vault={vault} />}</VaultLoader>
+    </RequirePermission>
+  );
+}
+
+/** The same without a vault: the form asks for one. */
+export function NewSecretAnywhere() {
+  return (
+    <RequirePermission permission="edit_secrets" what="Creating secrets" who={EDITORS}>
+      <WorkspaceGate>{(workspace) => <SecretForm key={workspace.id} />}</WorkspaceGate>
     </RequirePermission>
   );
 }

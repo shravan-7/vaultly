@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form";
 import { Inbox } from "lucide-react";
 import { Modal, buttonStyles, fieldErrorStyles, fieldStyles, labelStyles } from "@/components/app";
 import { CopyButton } from "@/components/app/copy-button";
+import { VaultSelect } from "@/components/vaults/vault-select";
 import { getErrorMessage } from "@/lib/api-errors";
 import { SECRET_TYPES } from "@/lib/secrets/types";
 import { useShareLinksEnabled } from "@/lib/shares/hooks";
@@ -15,14 +16,21 @@ import { SECRET_LABEL_MAX, SHARE_TTLS, type Vault } from "@/types";
 const MESSAGE_MAX = 500;
 
 /** Opens the dialog; nothing where links without an account are turned off. */
-export function AskSecretButton({ vault }: { vault: Vault }) {
+export function AskSecretButton({
+  vault,
+  label = "Ask for one",
+}: {
+  /** Where the secret goes; the dialog asks when there's none. */
+  vault?: Vault;
+  label?: string;
+}) {
   const [open, setOpen] = useState(false);
   if (!useShareLinksEnabled()) return null;
   return (
     <>
       <button type="button" className={buttonStyles.outline} onClick={() => setOpen(true)}>
         <Inbox size={17} strokeWidth={1.75} aria-hidden="true" />
-        Ask for one
+        {label}
       </button>
       {open && <AskSecretDialog vault={vault} onClose={() => setOpen(false)} />}
     </>
@@ -30,22 +38,34 @@ export function AskSecretButton({ vault }: { vault: Vault }) {
 }
 
 /** AskSecretDialog - a link for someone without an account to send a secret here (ADR-092). */
-export function AskSecretDialog({ vault, onClose }: { vault: Vault; onClose: () => void }) {
-  const ask = useAskForSecret(vault.id);
+export function AskSecretDialog({
+  vault,
+  onClose,
+}: {
+  vault?: Vault | undefined;
+  onClose: () => void;
+}) {
+  const ask = useAskForSecret();
   const [path, setPath] = useState<string | null>(null);
   const {
     register,
     handleSubmit,
     setError,
     formState: { errors, isSubmitting },
-  } = useForm<SecretRequestInput>({
-    defaultValues: { type: "password", label: "", message: "", ttl: "24h" },
+  } = useForm<SecretRequestInput & { vaultId: string }>({
+    defaultValues: {
+      vaultId: vault?.id ?? "",
+      type: "password",
+      label: "",
+      message: "",
+      ttl: "24h",
+    },
   });
   const url = path ? `${window.location.origin}${path}` : "";
 
-  const onSubmit = async (values: SecretRequestInput) => {
+  const onSubmit = async ({ vaultId, ...values }: SecretRequestInput & { vaultId: string }) => {
     try {
-      setPath(await ask.mutateAsync({ ...values, label: values.label.trim() }));
+      setPath(await ask.mutateAsync({ vaultId, input: { ...values, label: values.label.trim() } }));
     } catch (err) {
       setError("root.server", { message: getErrorMessage(err) });
     }
@@ -60,7 +80,7 @@ export function AskSecretDialog({ vault, onClose }: { vault: Vault; onClose: () 
       description={
         path
           ? "Send it to whoever has the secret. Copy it now: it won't be shown again."
-          : `Make a link someone can use, once, to put a secret in ${vault.name}. They don't need an account, and see nothing in the vault.`
+          : `Make a link someone can use, once, to put a secret in ${vault?.name ?? "a vault"}. They don't need an account, and see nothing in the vault.`
       }
     >
       {path ? (
@@ -91,6 +111,7 @@ export function AskSecretDialog({ vault, onClose }: { vault: Vault; onClose: () 
             </label>
             <input
               id="ask-label"
+              autoFocus
               autoComplete="off"
               maxLength={SECRET_LABEL_MAX}
               placeholder="Stripe live key"
@@ -111,6 +132,13 @@ export function AskSecretDialog({ vault, onClose }: { vault: Vault; onClose: () 
               </p>
             )}
           </div>
+          {!vault && (
+            <VaultSelect
+              id="ask-vault"
+              error={errors.vaultId?.message}
+              registration={register("vaultId", { required: "Choose a vault" })}
+            />
+          )}
           <div className="grid gap-5 sm:grid-cols-2">
             <div>
               <label htmlFor="ask-type" className={labelStyles}>

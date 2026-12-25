@@ -13,7 +13,7 @@ export function Kbd({ className, ...props }: React.ComponentPropsWithoutRef<"kbd
     <kbd
       aria-hidden="true"
       className={cn(
-        "border-border text-muted-foreground rounded-md border px-1.5 py-0.5 text-xs tabular-nums",
+        "border-border text-muted-foreground rounded-md border px-1.5 py-0.5 font-sans text-xs tabular-nums",
         className,
       )}
       {...props}

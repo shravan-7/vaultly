@@ -24,10 +24,18 @@ refuses a tag without one.
   website, from the secret's page or from any list.
 - The copy button on a secret in a list has a menu with its other values: the
   username, the one-time code, custom fields.
+- Search opens on your favorites and the secrets you opened last, and copies the
+  highlighted one's value with Ctrl C (⌘C on a Mac). From it you can also add a
+  secret, ask someone for one and invite people, on any page.
+- **Ask for a secret** on the Share links page.
 - API: `GET /vaults/:vault_id/secrets/:id/outline`.
 
 ### Changed
 
+- Search lists secrets before vaults, actions and pages.
+- A new secret starts with its name and values; its description, tags, expiry
+  and reminder come after. Outside a vault the form asks which one, instead of a
+  question before it.
 - The app has a new layout. The sidebar names your vaults, pinned ones first;
   share links, access and access requests are together under **Sharing**, and
   expiring secrets, health, the audit log and the trash under **Review**. A bar

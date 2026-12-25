@@ -56,12 +56,17 @@ test("the Secrets page lists every vault's secrets, and narrows to one vault or 
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("Grafana");
 
-  // A new secret asks for its vault first.
-  await page.getByRole("button", { name: "New secret" }).click();
-  await page
-    .getByRole("dialog", { name: "New secret" })
-    .getByLabel("Vault")
-    .selectOption({ label: "Tooling" });
-  await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page).toHaveURL(new RegExp(`/vaults/${tooling}/secrets/new$`));
+  // A new secret's vault is chosen in its form.
+  await page.getByRole("link", { name: "New secret" }).click();
+  await page.waitForURL("**/secrets/new");
+  await page.getByRole("listitem").filter({ hasText: "API key" }).first().click();
+  await page.getByLabel("Label").fill("Sentry");
+  await page.getByLabel("Key", { exact: true }).fill("sk-1");
+  await page.getByRole("button", { name: "Store secret" }).click();
+  await expect(page.getByRole("combobox", { name: "Vault" })).toHaveAccessibleDescription(
+    "Choose a vault",
+  );
+  await page.getByRole("combobox", { name: "Vault" }).selectOption({ label: "Tooling" });
+  await page.getByRole("button", { name: "Store secret" }).click();
+  await expect(page).toHaveURL(new RegExp(`/vaults/${tooling}/secrets/[0-9a-f-]{36}$`));
 });

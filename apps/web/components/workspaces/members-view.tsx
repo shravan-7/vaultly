@@ -14,6 +14,7 @@ import {
   Person,
   Mark,
 } from "@/components/app";
+import { useAskedFor } from "@/hooks/use-asked-for";
 import { useSession } from "@/lib/auth";
 import { getErrorMessage } from "@/lib/api-errors";
 import { formatDate, relativeDays } from "@/lib/format";
@@ -106,7 +107,7 @@ function MembersTable({
   const manages = can(workspace.role, "manage_members");
   const [find, setFind] = useState("");
   const [withoutTwoFactor, setWithoutTwoFactor] = useState(false);
-  const [inviting, setInviting] = useState(false);
+  const [inviting, setInviting] = useAskedFor("invite");
   const without = members.filter((m) => !m.twoFactorEnabled).length;
   const needle = find.trim().toLowerCase();
   const shown = members.filter(
@@ -158,7 +159,9 @@ function MembersTable({
           </button>
         )}
       </header>
-      {inviting && <InviteDialog workspace={workspace} onClose={() => setInviting(false)} />}
+      {manages && inviting && (
+        <InviteDialog workspace={workspace} onClose={() => setInviting(false)} />
+      )}
       {(members.length > FINDABLE || (manages && without > 0)) && (
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pb-4">
           {members.length > FINDABLE && (
