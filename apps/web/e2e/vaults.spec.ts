@@ -31,7 +31,7 @@ test("vault lifecycle inside a workspace", async ({ page, request }) => {
   await expect(page.getByText("Payments stack")).toBeVisible();
   await expect(page.getByRole("heading", { name: "No secrets yet" })).toBeVisible();
 
-  // Edit name, description and color.
+  // Edit name and description.
   await page.getByRole("button", { name: "More" }).click();
   await page.getByRole("menuitem", { name: "Edit vault" }).click();
   const edit = page.getByRole("dialog", { name: "Edit vault" });

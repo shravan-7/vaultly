@@ -34,8 +34,8 @@ test("version history: view, label, restore", async ({ page, request }) => {
   const history = page.getByRole("region", { name: "Version history" });
   const rows = history.getByRole("listitem");
   await expect(rows).toHaveCount(3);
-  await expect(rows.first()).toContainText("v3");
-  await expect(rows.first()).toContainText("current");
+  await expect(rows.first()).toContainText("Version 3");
+  await expect(rows.first()).toContainText("Current");
   await expect(rows.first()).toContainText(email);
 
   // View v1 without restoring it.
@@ -61,8 +61,8 @@ test("version history: view, label, restore", async ({ page, request }) => {
   await expect(rows.first()).toContainText("restored from v1");
   await expect(page.getByText("Its values are now version 4.")).toBeVisible();
   await expect(rows).toHaveCount(4);
-  await expect(rows.first()).toContainText("v4");
-  await expect(rows.first()).toContainText("current");
+  await expect(rows.first()).toContainText("Version 4");
+  await expect(rows.first()).toContainText("Current");
   await expect(page.getByRole("listitem", { name: "Version 1" })).toContainText("pre-rotation");
   await expect(
     page.getByRole("button", { name: "Restore version 4" }),

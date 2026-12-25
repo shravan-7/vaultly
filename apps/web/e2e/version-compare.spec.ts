@@ -77,7 +77,7 @@ test("compare v1 with v3, then restore v1 after the preview", async ({ page, req
   await expect(page.getByRole("listitem", { name: "Version 1" })).toContainText("pre-rotation");
   await history.getByLabel("Label", { exact: true }).fill("rotation");
   await expect(rows).toHaveCount(1);
-  await expect(rows).toContainText("v1");
+  await expect(rows).toContainText("Version 1");
   await history.getByRole("button", { name: "Clear" }).click();
   await expect(rows).toHaveCount(6);
 
@@ -91,6 +91,6 @@ test("compare v1 with v3, then restore v1 after the preview", async ({ page, req
   await expect(confirm.getByText("first-password-1")).toHaveCount(0);
   await confirm.getByRole("button", { name: "Restore version" }).click();
   await expect(page.getByText("Its values are now version 7.")).toBeVisible();
-  await expect(rows.first()).toContainText("v7");
+  await expect(rows.first()).toContainText("Version 7");
   await expect(rows.first()).toContainText("restored from v1");
 });
