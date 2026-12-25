@@ -59,7 +59,7 @@ function CodeForm({ onCode }: { onCode: (code: string) => void }) {
   return (
     <form
       noValidate
-      className="border-border bg-card space-y-4 rounded-xl border p-5"
+      className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
         const code = normalizeCode(value);
@@ -125,7 +125,7 @@ function Request({ code, onOther }: { code: string; onOther: () => void }) {
 
   if (outcome) {
     return (
-      <div role="status" className="border-border bg-card space-y-3 rounded-xl border p-5">
+      <div role="status" className="space-y-3">
         <p className="text-foreground flex items-center gap-2 text-base font-semibold">
           {outcome === "approved" ? (
             <Check size={18} strokeWidth={2} aria-hidden="true" />
@@ -157,7 +157,7 @@ function Request({ code, onOther }: { code: string; onOther: () => void }) {
   if (request.isError) {
     const gone = getErrorCode(request.error) === "not_found";
     return (
-      <div className="border-border bg-card space-y-3 rounded-xl border p-5">
+      <div className="space-y-3">
         <p role="alert" className="text-foreground text-base font-semibold">
           {gone ? `No sign-in is waiting for ${code}` : "Couldn't load the sign-in"}
         </p>
@@ -175,8 +175,8 @@ function Request({ code, onOther }: { code: string; onOther: () => void }) {
 
   const r = request.data;
   return (
-    <section aria-labelledby="device-request" className="border-border bg-card rounded-xl border">
-      <header className="border-border flex items-center gap-3 border-b px-5 py-4">
+    <section aria-labelledby="device-request">
+      <header className="border-border flex items-center gap-3 border-b pb-4">
         <TerminalSquare size={18} strokeWidth={1.75} aria-hidden="true" />
         <h2 id="device-request">
           <span className="sr-only">Sign-in request from a client that reports itself as </span>
@@ -186,17 +186,17 @@ function Request({ code, onOther }: { code: string; onOther: () => void }) {
           {r.userCode}
         </code>
       </header>
-      <dl className="grid grid-cols-2 gap-4 px-5 py-4 font-mono text-sm tabular-nums">
+      <dl className="grid grid-cols-2 gap-4 py-4 text-base">
         <div>
           <dt className={labelStyles}>From</dt>
-          <dd className="text-foreground mt-1">{r.ipAddress || "unknown"}</dd>
+          <dd className="text-foreground mt-1 font-mono">{r.ipAddress || "unknown"}</dd>
         </div>
         <div>
           <dt className={labelStyles}>Requested</dt>
           <dd className="text-foreground mt-1">{formatDateTime(r.createdAt)}</dd>
         </div>
       </dl>
-      <div className="border-border space-y-4 border-t px-5 py-4">
+      <div className="border-border space-y-4 border-t py-4">
         {!r.sameIp && (
           <p role="note" className="text-foreground flex items-start gap-2 text-sm leading-relaxed">
             <TriangleAlert

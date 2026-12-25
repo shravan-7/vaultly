@@ -81,20 +81,18 @@ function WebhookPage({ webhook }: { webhook: WebhookDetail }) {
     });
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-14">
       <div>
         <Link
           href="/settings/webhooks"
-          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-sm"
+          className="text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center gap-2 text-base"
         >
           <ArrowLeft size={17} strokeWidth={1.75} aria-hidden="true" />
           Webhooks
         </Link>
         <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="text-foreground truncate text-xl font-semibold tracking-[-0.01em]">
-              {webhook.name}
-            </h2>
+            <h2 className="truncate text-2xl">{webhook.name}</h2>
             <p className="text-faint mt-1 font-mono text-sm break-all">
               {WEBHOOK_FORMATS[webhook.format]?.label ?? webhook.format} · {webhook.host}
             </p>
@@ -110,10 +108,7 @@ function WebhookPage({ webhook }: { webhook: WebhookDetail }) {
         </div>
       </div>
 
-      <section
-        aria-labelledby="webhook-state"
-        className="border-border bg-card space-y-4 rounded-xl border p-5"
-      >
+      <section aria-labelledby="webhook-state" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 id="webhook-state">State</h3>
@@ -152,13 +147,10 @@ function WebhookPage({ webhook }: { webhook: WebhookDetail }) {
           </p>
         )}
         <div>
-          <h4 className="text-foreground text-sm font-semibold">Events</h4>
+          <h4>Events</h4>
           <ul className="mt-2 flex flex-wrap gap-1.5">
             {webhook.events.map((e) => (
-              <li
-                key={e}
-                className="border-border text-muted-foreground rounded-sm border px-2 py-0.5 text-sm"
-              >
+              <li key={e} className="bg-muted text-muted-foreground rounded-md px-2.5 py-1 text-sm">
                 {actionLabel(e)}
               </li>
             ))}
@@ -290,22 +282,19 @@ const eventName = (event: string) => (event === "webhook.test" ? "Test" : action
 
 function Deliveries({ webhook }: { webhook: WebhookDetail }) {
   return (
-    <section
-      aria-labelledby="webhook-deliveries"
-      className="border-border bg-card rounded-xl border"
-    >
-      <header className="border-border border-b px-5 py-4">
+    <section aria-labelledby="webhook-deliveries">
+      <header className="border-border border-b pb-4">
         <h3 id="webhook-deliveries">Deliveries</h3>
         <p className="text-muted-foreground mt-1 text-sm">
           The latest 50, kept for 30 days. A failed one is tried 8 times over about 11 hours.
         </p>
       </header>
       {webhook.deliveries.length === 0 ? (
-        <p className="text-muted-foreground px-5 py-6 text-sm">
+        <p className="text-muted-foreground py-6 text-sm">
           Nothing sent yet. Send a test to see that it arrives.
         </p>
       ) : (
-        <ul className="divide-border-subtle divide-y">
+        <ul className="divide-border divide-y">
           {webhook.deliveries.map((d) => (
             <DeliveryRow key={d.id} webhook={webhook} delivery={d} />
           ))}
@@ -333,9 +322,9 @@ function DeliveryRow({
   const name = eventName(d.event);
   const mayResend = d.status !== "pending" && (webhook.enabled || d.event === "webhook.test");
   return (
-    <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-5 py-3.5">
+    <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3.5">
       <div className="min-w-0 flex-1">
-        <p className="text-foreground text-base font-medium">
+        <p className="text-foreground text-base font-semibold">
           {name}{" "}
           <span className={`ml-1 text-sm font-normal ${STATUS[d.status].style}`}>
             {STATUS[d.status].label}

@@ -142,7 +142,7 @@ function Log() {
           <>
             <Link
               href={filters.actorId ? knownSecretsHref(filters.actorId) : "/audit-log/known"}
-              className={buttonStyles.ghost}
+              className={buttonStyles.outline}
             >
               What someone knows
             </Link>

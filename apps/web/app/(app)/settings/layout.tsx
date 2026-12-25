@@ -15,7 +15,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
   return (
     <div>
       <SettingsTitle />
-      <div className="mt-8 grid gap-8 lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-12">
+      <div className="mt-9 grid gap-9 lg:grid-cols-[208px_minmax(0,1fr)] lg:gap-14">
         <SettingsNav />
         <div className="min-w-0">{children}</div>
       </div>

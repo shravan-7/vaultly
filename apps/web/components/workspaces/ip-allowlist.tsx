@@ -30,15 +30,15 @@ export function IPAllowlistSettings({
 }) {
   const { data, isPending, isLoadingError, refetch } = useIPAllowlist(workspace.id);
   return (
-    <section aria-labelledby="ws-ips" className="border-border bg-card rounded-xl border">
-      <header className="border-border border-b px-5 py-4">
+    <section aria-labelledby="ws-ips">
+      <header className="border-border border-b pb-4">
         <h2 id="ws-ips">IP allowlist</h2>
         <p className="text-muted-foreground mt-1 max-w-[64ch] text-sm leading-relaxed">
           Limit where this workspace can be used from. An empty list means anywhere. Share links
           still open from any address: they’re for people outside your team.
         </p>
       </header>
-      <div className="p-5">
+      <div className="pt-5">
         {isPending ? (
           <Loading className="bg-muted h-32 rounded-sm" />
         ) : isLoadingError ? (

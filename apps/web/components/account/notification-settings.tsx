@@ -62,19 +62,16 @@ export function NotificationSettings() {
   const save = useSetNotificationPreference();
 
   return (
-    <section
-      aria-labelledby="notifications-heading"
-      className="border-border bg-card rounded-xl border"
-    >
-      <header className="border-border border-b px-5 py-4">
+    <section aria-labelledby="notifications-heading">
+      <header className="border-border border-b pb-4">
         <h2 id="notifications-heading">Email notifications</h2>
         <p className="text-muted-foreground mt-1 text-sm">
           Everything here always shows under the bell. Choose what also comes by email.
         </p>
       </header>
-      {isPending && <Loading className="bg-muted m-5 h-40 rounded-sm" />}
+      {isPending && <Loading className="bg-muted mt-5 h-40 rounded-sm" />}
       {isLoadingError && (
-        <div className="p-5">
+        <div className="pt-5">
           <LoadError what="your preferences" onRetry={() => void refetch()} />
         </div>
       )}
@@ -85,9 +82,9 @@ export function NotificationSettings() {
             if (!text) return null; // a kind from a newer API
             const id = `notify-${kind}`;
             return (
-              <li key={kind} className="flex items-center justify-between gap-4 px-5 py-4">
+              <li key={kind} className="flex items-center justify-between gap-4 py-4">
                 <div className="min-w-0">
-                  <label htmlFor={id} className="text-foreground text-base font-medium">
+                  <label htmlFor={id} className="text-foreground text-base font-semibold">
                     {text.label}
                   </label>
                   <p id={`${id}-hint`} className="text-muted-foreground mt-0.5 text-sm">

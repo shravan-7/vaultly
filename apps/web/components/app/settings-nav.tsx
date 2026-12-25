@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bell, Bot, Building2, ShieldCheck, User, Users, UsersRound, Webhook } from "lucide-react";
+import { rowIcon, rowTone } from "./nav-row";
 import { PageHeader } from "./page-header";
 import { useCan, type Permission } from "@/lib/workspace/permissions";
 
@@ -109,14 +110,16 @@ export function SettingsNav() {
   return (
     <nav
       aria-label="Settings sections"
-      className="-mx-4 flex [scrollbar-width:none] gap-1 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 lg:flex-col lg:gap-5 lg:overflow-visible lg:pb-0"
+      className="-mx-4 flex [scrollbar-width:none] gap-1 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 lg:flex-col lg:gap-7 lg:overflow-visible lg:pb-0"
     >
       {[
         { label: "Your account", sections: YOURS },
         { label: "This workspace", sections: WORKSPACE.filter((s) => !s.needs || can(s.needs)) },
       ].map((group) => (
         <div key={group.label} className="flex gap-1 lg:flex-col lg:gap-0.5">
-          <p className="text-faint hidden px-3 pb-1 text-xs font-medium lg:block">{group.label}</p>
+          <p className="text-muted-foreground hidden px-3 pb-1.5 text-sm font-medium lg:block">
+            {group.label}
+          </p>
           {group.sections.map(({ href, label, icon: Icon }) => {
             const current = isCurrent(pathname, href);
             return (
@@ -125,19 +128,13 @@ export function SettingsNav() {
                 ref={current ? open : undefined}
                 href={href}
                 aria-current={current ? "page" : undefined}
-                className={`group flex h-9 shrink-0 items-center gap-2.5 rounded-sm px-3 text-sm font-medium whitespace-nowrap transition-colors ${
-                  current
-                    ? "bg-muted text-foreground"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                }`}
+                className={`flex h-10 shrink-0 items-center gap-3 rounded-lg px-3 text-base font-medium whitespace-nowrap transition-colors ${rowTone(current)}`}
               >
                 <Icon
-                  size={17}
+                  size={18}
                   strokeWidth={1.75}
                   aria-hidden="true"
-                  className={`shrink-0 transition-colors ${
-                    current ? "text-foreground" : "text-faint group-hover:text-muted-foreground"
-                  }`}
+                  className={`shrink-0 ${rowIcon(current)}`}
                 />
                 {label}
               </Link>

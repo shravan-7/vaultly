@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BadgeCheck, MailWarning } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "@/lib/zod";
@@ -9,6 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   LoadError,
   buttonStyles,
+  Mark,
   fieldErrorStyles,
   fieldStyles,
   labelStyles,
@@ -56,12 +56,9 @@ export function ProfileSettings() {
   if (isLoadingError) return <LoadError what="your profile" onRetry={() => void refetch()} />;
 
   return (
-    <div className="space-y-8">
-      <section
-        aria-labelledby="profile-identity"
-        className="border-border bg-card rounded-xl border"
-      >
-        <header className="border-border border-b px-5 py-4">
+    <div className="space-y-14">
+      <section aria-labelledby="profile-identity">
+        <header className="border-border border-b pb-4">
           <h2 id="profile-identity">Identity</h2>
         </header>
         <NameForm me={me} />
@@ -100,7 +97,7 @@ function NameForm({ me }: { me: User }) {
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate className="p-5">
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className="py-6">
       <label htmlFor="profile-name" className={labelStyles}>
         Name
       </label>
@@ -133,20 +130,14 @@ function EmailSection({ me }: { me: User }) {
   const [sentTo, setSentTo] = useState<string | null>(null);
 
   return (
-    <div className="border-border border-t p-5">
+    <div className="border-border border-t pt-6">
       <span className={labelStyles}>Email</span>
       <div className="mt-1.5 flex flex-wrap items-center gap-2">
-        <span className="text-foreground text-sm tabular-nums">{me.email}</span>
+        <span className="text-foreground text-base">{me.email}</span>
         {me.emailVerified ? (
-          <span className="border-brand-line bg-brand-wash text-brand inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 text-xs font-semibold">
-            <BadgeCheck size={12} strokeWidth={2} aria-hidden="true" />
-            Verified
-          </span>
+          <Mark tone="brand">Verified</Mark>
         ) : (
-          <span className="border-border text-muted-foreground inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 text-xs font-semibold">
-            <MailWarning size={12} strokeWidth={2} aria-hidden="true" />
-            Not verified
-          </span>
+          <Mark tone="warning">Not verified</Mark>
         )}
         {!changing && (
           <button

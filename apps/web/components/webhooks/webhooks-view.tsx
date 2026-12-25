@@ -40,7 +40,7 @@ function Webhooks() {
   const [creating, setCreating] = useState(false);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-12">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <p className="text-muted-foreground max-w-xl text-sm leading-relaxed">
           Events are sent as they happen: who did what, to what. A secret&apos;s value is never
@@ -79,9 +79,13 @@ function WebhooksTable({ webhooks }: { webhooks: Webhook[] }) {
     >
       <table className="w-full min-w-[560px] text-left">
         <thead>
-          <tr className="border-border border-b">
+          <tr className="bg-muted border-border border-b">
             {["Name", "Events", "State", "Last event"].map((h) => (
-              <th key={h} scope="col" className="microcap px-5 py-3 font-normal">
+              <th
+                key={h}
+                scope="col"
+                className="text-muted-foreground px-5 py-3 text-sm font-medium"
+              >
                 {h}
               </th>
             ))}
@@ -89,11 +93,11 @@ function WebhooksTable({ webhooks }: { webhooks: Webhook[] }) {
         </thead>
         <tbody>
           {webhooks.map((w) => (
-            <tr key={w.id} className="border-border-subtle border-b last:border-b-0">
+            <tr key={w.id} className="border-border border-b last:border-b-0">
               <td className="px-5 py-3.5">
                 <Link
                   href={`/settings/webhooks/${w.id}`}
-                  className="text-foreground text-base font-medium hover:underline"
+                  className="text-foreground text-base font-semibold hover:underline"
                 >
                   {w.name}
                 </Link>

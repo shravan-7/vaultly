@@ -102,7 +102,7 @@ export function AdminUsers() {
   };
 
   return (
-    <section aria-labelledby="admin-users-heading" className="space-y-4">
+    <section aria-labelledby="admin-users-heading" className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 id="admin-users-heading">Users</h2>
@@ -136,14 +136,14 @@ export function AdminUsers() {
           <Search
             size={17}
             aria-hidden="true"
-            className="text-faint pointer-events-none absolute top-1/2 left-3 -translate-y-1/2"
+            className="text-faint pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2"
           />
           <input
             type="search"
             aria-label="Search by email or name"
             placeholder="Search by email or name"
             maxLength={200}
-            className={`${fieldStyles} pl-8`}
+            className={`${fieldStyles} pl-10.5`}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -242,7 +242,7 @@ function UserRow({
   }
 
   return (
-    <li className="flex items-start gap-2 pr-3">
+    <li className="flex items-start gap-2">
       <details className="group min-w-0 flex-1">
         <summary className="hover:bg-muted -mx-3 flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 rounded-lg px-3 py-3 transition-colors [&::-webkit-details-marker]:hidden">
           <div className="min-w-0 flex-1 basis-56">
@@ -297,7 +297,7 @@ function UserRow({
                     <Menu.Item
                       key={action}
                       onClick={() => onAction(action)}
-                      className={`data-[highlighted]:bg-muted flex h-9 cursor-default items-center rounded-sm px-3 text-sm outline-none ${
+                      className={`data-[highlighted]:bg-muted flex h-11 cursor-default items-center rounded-sm px-3 text-base font-medium outline-none ${
                         action === "disable" || action === "reset"
                           ? "text-error"
                           : "text-foreground"

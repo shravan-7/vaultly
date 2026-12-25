@@ -10,14 +10,14 @@ export function Appearance() {
   const name = useId();
   const { choice, choose } = useThemeChoice();
   return (
-    <section aria-labelledby="appearance" className="border-border bg-card rounded-xl border">
-      <header className="border-border border-b px-5 py-4">
+    <section aria-labelledby="appearance">
+      <header className="border-border border-b pb-4">
         <h2 id="appearance">Appearance</h2>
         <p className="text-muted-foreground mt-0.5 text-sm">
           For this browser only. System follows your device.
         </p>
       </header>
-      <div role="radiogroup" aria-labelledby="appearance" className="flex flex-wrap gap-3 p-5">
+      <div role="radiogroup" aria-labelledby="appearance" className="flex flex-wrap gap-3 pt-5">
         {THEME_OPTIONS.map(({ value, label, icon: Icon }) => (
           <RadioOption
             key={value}

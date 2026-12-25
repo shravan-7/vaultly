@@ -41,8 +41,8 @@ export function PasskeySettings() {
   const canAdd = available && supported;
 
   return (
-    <section aria-labelledby="passkeys" className="border-border bg-card rounded-xl border">
-      <header className="border-border flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
+    <section aria-labelledby="passkeys">
+      <header className="border-border flex flex-wrap items-center justify-between gap-3 border-b pb-4">
         <div className="min-w-0 flex-1">
           <h2 id="passkeys">Passkeys</h2>
           <p className="text-muted-foreground mt-0.5 text-sm">
@@ -57,7 +57,7 @@ export function PasskeySettings() {
         )}
       </header>
       {passkeys.length === 0 ? (
-        <p className="text-muted-foreground px-5 py-4 text-sm">
+        <p className="text-muted-foreground py-4 text-sm">
           {canAdd
             ? "You have no passkeys yet."
             : available
@@ -65,11 +65,13 @@ export function PasskeySettings() {
               : "Passkeys need Vaultly to be on a domain name, and this instance is on an IP address."}
         </p>
       ) : (
-        <ul aria-label="Your passkeys" className="divide-border-subtle divide-y">
+        <ul aria-label="Your passkeys" className="divide-border divide-y">
           {passkeys.map((p) => (
-            <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
+            <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-4">
               <span className="min-w-0 flex-1">
-                <span className="text-foreground block text-base break-words">{p.name}</span>
+                <span className="text-foreground block text-base font-semibold break-words">
+                  {p.name}
+                </span>
                 <span className="text-muted-foreground block text-sm">
                   Added {formatDate(p.createdAt)} ·{" "}
                   {p.lastUsedAt ? `last used ${formatDate(p.lastUsedAt)}` : "not used yet"}

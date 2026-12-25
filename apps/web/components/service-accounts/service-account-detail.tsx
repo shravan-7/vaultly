@@ -120,20 +120,18 @@ function AccountPage({ account }: { account: ServiceAccountDetail }) {
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-14">
       <div>
         <Link
           href="/settings/service-accounts"
-          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-sm"
+          className="text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center gap-2 text-base"
         >
           <ArrowLeft size={17} strokeWidth={1.75} aria-hidden="true" />
           Service accounts
         </Link>
         <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="text-foreground truncate text-xl font-semibold tracking-[-0.01em]">
-              {account.name}
-            </h2>
+            <h2 className="truncate text-2xl">{account.name}</h2>
             <p className="text-faint mt-1 text-sm tabular-nums">
               Created {formatDate(account.createdAt)}
               {account.createdByName ? ` by ${account.createdByName}` : ""}
@@ -150,14 +148,11 @@ function AccountPage({ account }: { account: ServiceAccountDetail }) {
         </div>
       </div>
 
-      <section
-        aria-labelledby="sa-access"
-        className="border-border bg-card space-y-4 rounded-xl border p-5"
-      >
+      <section aria-labelledby="sa-access" className="space-y-4">
         <h3 id="sa-access">Role</h3>
-        <div className="flex flex-wrap items-end gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           <div>
-            <label htmlFor="sa-role-change" className={labelStyles}>
+            <label htmlFor="sa-role-change" className="sr-only">
               Role
             </label>
             <select
@@ -165,27 +160,29 @@ function AccountPage({ account }: { account: ServiceAccountDetail }) {
               value={account.role}
               disabled={actions.update.isPending}
               onChange={(e) => void changeRole(e.target.value as ServiceAccountRole)}
-              className={`${fieldStyles} mt-2 w-auto! py-1.5!`}
+              className={`${fieldStyles} w-auto!`}
             >
               <option value="reader">Reader</option>
               <option value="member">Member</option>
             </select>
           </div>
-          <p className="text-muted-foreground pb-2 text-sm">{SA_ROLE_HINT[account.role]}.</p>
+          <p className="text-muted-foreground text-base first-letter:uppercase">
+            {SA_ROLE_HINT[account.role]}.
+          </p>
         </div>
       </section>
 
       <AccountVaults account={account} />
 
-      <section aria-labelledby="sa-tokens" className="border-border bg-card rounded-xl border">
-        <header className="border-border flex flex-wrap items-center justify-between gap-2 border-b px-5 py-4">
+      <section aria-labelledby="sa-tokens">
+        <header className="flex flex-wrap items-center justify-between gap-2 pb-4">
           <h3 id="sa-tokens">Tokens</h3>
           <button type="button" className={buttonStyles.primary} onClick={() => setMinting(true)}>
             New token
           </button>
         </header>
         {account.tokens.length === 0 ? (
-          <p className="text-muted-foreground px-5 py-6 text-sm">
+          <p className="text-muted-foreground py-6 text-sm">
             No tokens yet. Create one for each place it runs, so each can be revoked alone.
           </p>
         ) : (
@@ -222,25 +219,25 @@ function AccountVaults({ account }: { account: ServiceAccountDetail }) {
   const [granting, setGranting] = useState(false);
   const grants = query.data?.pages.flatMap((p) => p.grants) ?? [];
   return (
-    <section aria-labelledby="sa-vaults" className="border-border bg-card rounded-xl border">
-      <header className="border-border flex flex-wrap items-center justify-between gap-2 border-b px-5 py-4">
+    <section aria-labelledby="sa-vaults">
+      <header className="border-border flex flex-wrap items-center justify-between gap-2 border-b pb-4">
         <h3 id="sa-vaults">Vaults</h3>
         <button type="button" className={buttonStyles.outline} onClick={() => setGranting(true)}>
           Grant access
         </button>
       </header>
       {query.isPending ? (
-        <Loading className="bg-muted m-5 h-16 rounded-sm" />
+        <Loading className="bg-muted mt-5 h-16 rounded-sm" />
       ) : query.isLoadingError ? (
-        <div className="p-5">
+        <div className="pt-5">
           <LoadError what="its vaults" onRetry={() => void query.refetch()} />
         </div>
       ) : grants.length === 0 ? (
-        <p className="text-muted-foreground px-5 py-6 text-sm">
+        <p className="text-muted-foreground py-6 text-sm">
           It can&apos;t open any vault yet, so its tokens read nothing.
         </p>
       ) : (
-        <ul aria-label="Vaults it can open" className="divide-border-subtle divide-y">
+        <ul aria-label="Vaults it can open" className="divide-border divide-y">
           {grants.map((g) => (
             <GrantRow key={g.vaultId} grant={g} name="vault" groups={[]} />
           ))}
@@ -285,18 +282,18 @@ function TokensTable({
       role="region"
       aria-label="Tokens, scrolls sideways"
       tabIndex={0}
-      className="overflow-x-auto"
+      className="border-border bg-card overflow-x-auto rounded-xl border"
     >
       <table className="w-full min-w-[560px] text-left">
         <thead>
-          <tr className="border-border border-b">
-            <th scope="col" className="microcap px-5 py-3 font-normal">
+          <tr className="bg-muted border-border border-b">
+            <th scope="col" className="text-muted-foreground px-5 py-3 text-sm font-medium">
               Token
             </th>
-            <th scope="col" className="microcap px-5 py-3 font-normal">
+            <th scope="col" className="text-muted-foreground px-5 py-3 text-sm font-medium">
               State
             </th>
-            <th scope="col" className="microcap px-5 py-3 font-normal">
+            <th scope="col" className="text-muted-foreground px-5 py-3 text-sm font-medium">
               Last used
             </th>
             <th scope="col" className="px-5 py-3">
@@ -308,7 +305,7 @@ function TokensTable({
           {tokens.map((t) => {
             const live = isLive(t, now);
             return (
-              <tr key={t.id} className="border-border-subtle border-b last:border-b-0">
+              <tr key={t.id} className="border-border border-b last:border-b-0">
                 <td className="px-5 py-3.5">
                   <span
                     className={`text-base font-medium ${live ? "text-foreground" : "text-faint line-through"}`}
@@ -421,7 +418,7 @@ function NewTokenDialog({
     >
       {created ? (
         <div className="space-y-5">
-          <div className="border-border-subtle flex items-center gap-2 rounded-sm border px-3 py-2.5">
+          <div className="border-border flex items-center gap-2 rounded-sm border px-3 py-2.5">
             <code
               className="text-foreground min-w-0 flex-1 font-mono text-sm break-all tabular-nums"
               aria-label="Token"

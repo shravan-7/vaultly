@@ -42,15 +42,12 @@ export function VerificationGate({ children }: { children: React.ReactNode }) {
 function VerificationWall({ email }: { email: string }) {
   const { logout } = useSession();
   return (
-    <section
-      aria-labelledby="verify-wall-title"
-      className="border-border bg-card mx-auto mt-10 max-w-md rounded-xl border px-6 py-8 text-center"
-    >
+    <section aria-labelledby="verify-wall-title" className="mx-auto mt-16 max-w-md text-center">
       <MailCheck size={28} strokeWidth={1.5} className="text-brand mx-auto" aria-hidden="true" />
       <h1 id="verify-wall-title" className="text-foreground mt-4 text-lg font-semibold">
         Check your inbox
       </h1>
-      <p className="text-muted-foreground mt-2 text-sm">
+      <p className="text-muted-foreground mt-2.5 text-base">
         We sent a verification link to <span className="text-foreground tabular-nums">{email}</span>
         . Verify your email to use workspaces. This page continues once you have.
       </p>

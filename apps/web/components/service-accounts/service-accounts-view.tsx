@@ -12,6 +12,7 @@ import {
   LoadError,
   Modal,
   buttonStyles,
+  Mark,
   fieldErrorStyles,
   fieldStyles,
   labelStyles,
@@ -59,7 +60,7 @@ function ServiceAccounts() {
   const [creating, setCreating] = useState(false);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-12">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <p className="text-muted-foreground max-w-xl text-sm leading-relaxed">
           Each reads only the vaults you grant it, with its own tokens, and everything it does is in
@@ -91,8 +92,8 @@ function ServiceAccounts() {
 
 function AccountsTable({ accounts }: { accounts: ServiceAccount[] }) {
   return (
-    <section aria-labelledby="sa-heading" className="border-border bg-card rounded-xl border">
-      <header className="border-border flex items-baseline justify-between gap-2 border-b px-5 py-4">
+    <section aria-labelledby="sa-heading">
+      <header className="flex items-baseline justify-between gap-2 pb-4">
         <h2 id="sa-heading">Service accounts</h2>
         <span className="text-faint text-sm tabular-nums">{accounts.length}</span>
       </header>
@@ -100,35 +101,35 @@ function AccountsTable({ accounts }: { accounts: ServiceAccount[] }) {
         role="region"
         aria-label="Service accounts, scrolls sideways"
         tabIndex={0}
-        className="overflow-x-auto"
+        className="border-border bg-card overflow-x-auto rounded-xl border"
       >
         <table className="w-full min-w-[560px] text-left">
           <thead>
-            <tr className="border-border border-b">
-              <th scope="col" className="microcap px-5 py-3 font-normal">
+            <tr className="bg-muted border-border border-b">
+              <th scope="col" className="text-muted-foreground px-5 py-3 text-sm font-medium">
                 Name
               </th>
-              <th scope="col" className="microcap px-5 py-3 font-normal">
+              <th scope="col" className="text-muted-foreground px-5 py-3 text-sm font-medium">
                 Role
               </th>
-              <th scope="col" className="microcap px-5 py-3 font-normal">
+              <th scope="col" className="text-muted-foreground px-5 py-3 text-sm font-medium">
                 Vaults
               </th>
-              <th scope="col" className="microcap px-5 py-3 font-normal">
+              <th scope="col" className="text-muted-foreground px-5 py-3 text-sm font-medium">
                 Tokens
               </th>
-              <th scope="col" className="microcap px-5 py-3 font-normal">
+              <th scope="col" className="text-muted-foreground px-5 py-3 text-sm font-medium">
                 Last used
               </th>
             </tr>
           </thead>
           <tbody>
             {accounts.map((sa) => (
-              <tr key={sa.id} className="border-border-subtle border-b last:border-b-0">
+              <tr key={sa.id} className="border-border border-b last:border-b-0">
                 <td className="px-5 py-3.5">
                   <Link
                     href={`/settings/service-accounts/${sa.id}`}
-                    className="text-foreground text-base font-medium hover:underline"
+                    className="text-foreground text-base font-semibold hover:underline"
                   >
                     {sa.name}
                   </Link>
@@ -138,9 +139,7 @@ function AccountsTable({ accounts }: { accounts: ServiceAccount[] }) {
                   </span>
                 </td>
                 <td className="px-5 py-3.5">
-                  <span className="border-border text-foreground rounded-sm border px-1.5 py-0.5 text-xs font-semibold tabular-nums">
-                    {SA_ROLE_LABEL[sa.role]}
-                  </span>
+                  <Mark>{SA_ROLE_LABEL[sa.role]}</Mark>
                 </td>
                 <td className="text-muted-foreground px-5 py-3.5 text-sm tabular-nums">
                   {sa.vaultGrants}

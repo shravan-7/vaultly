@@ -77,7 +77,7 @@ export function MembersView() {
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-14">
       <MembersTable
         key={`members-${current.id}`}
         workspace={current}
@@ -141,8 +141,8 @@ function MembersTable({
   };
 
   return (
-    <section aria-labelledby="members-heading" className="border-border bg-card rounded-xl border">
-      <header className="border-border flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-4">
+    <section aria-labelledby="members-heading">
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-2 pb-4">
         <h2 id="members-heading">Members of {workspace.name}</h2>
         <span className="text-faint text-sm tabular-nums">
           {members.length} {members.length === 1 ? "member" : "members"}
@@ -160,7 +160,7 @@ function MembersTable({
       </header>
       {inviting && <InviteDialog workspace={workspace} onClose={() => setInviting(false)} />}
       {(members.length > FINDABLE || (manages && without > 0)) && (
-        <div className="border-border flex flex-wrap items-center gap-x-6 gap-y-3 border-b px-5 py-3">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pb-4">
           {members.length > FINDABLE && (
             <input
               type="search"
@@ -183,19 +183,31 @@ function MembersTable({
           )}
         </div>
       )}
-      <div>
+      <div className="border-border bg-card overflow-hidden rounded-xl border">
         {/* On a phone each row is a card. The roles are spelled out because
             a table that isn't displayed as one loses them. */}
         <table role="table" className="block w-full text-left sm:table">
           <thead role="rowgroup" className="sr-only sm:not-sr-only sm:table-header-group">
-            <tr role="row" className="border-border border-b">
-              <th role="columnheader" scope="col" className="microcap px-5 py-3 font-normal">
+            <tr role="row" className="bg-muted border-border border-b">
+              <th
+                role="columnheader"
+                scope="col"
+                className="text-muted-foreground px-5 py-3 text-sm font-medium"
+              >
                 Member
               </th>
-              <th role="columnheader" scope="col" className="microcap px-5 py-3 font-normal">
+              <th
+                role="columnheader"
+                scope="col"
+                className="text-muted-foreground px-5 py-3 text-sm font-medium"
+              >
                 Role
               </th>
-              <th role="columnheader" scope="col" className="microcap px-5 py-3 font-normal">
+              <th
+                role="columnheader"
+                scope="col"
+                className="text-muted-foreground px-5 py-3 text-sm font-medium"
+              >
                 {manages ? "Last active" : "Joined"}
               </th>
               {manages && (
@@ -223,9 +235,7 @@ function MembersTable({
           </tbody>
         </table>
       </div>
-      {shown.length === 0 && (
-        <p className="text-muted-foreground px-5 py-6 text-sm">Nobody matches.</p>
-      )}
+      {shown.length === 0 && <p className="text-muted-foreground py-6 text-sm">Nobody matches.</p>}
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={(open) => {
@@ -274,7 +284,7 @@ function MemberRow({
   return (
     <tr
       role="row"
-      className="border-border-subtle flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-3.5 last:border-b-0 sm:table-row sm:p-0"
+      className="border-border flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-3.5 last:border-b-0 sm:table-row sm:p-0"
     >
       <td role="cell" className="w-full min-w-0 sm:w-auto sm:px-5 sm:py-3.5">
         <Person

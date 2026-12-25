@@ -59,7 +59,7 @@ export function ConfirmEmailView() {
         </Link>
       </div>
 
-      <div className="bg-panel border-border rounded-sm border p-8" aria-live="polite">
+      <div aria-live="polite">
         {phase.kind === "confirming" && (
           <p className="text-muted-foreground text-base" aria-busy="true">
             Confirming your new email…
@@ -69,7 +69,7 @@ export function ConfirmEmailView() {
         {phase.kind === "confirmed" && (
           <>
             <CircleCheck size={22} strokeWidth={1.75} className="text-brand" aria-hidden="true" />
-            <h1 className="text-foreground mt-4 text-xl font-semibold">Email changed</h1>
+            <h1 className="mt-4 text-3xl">Email changed</h1>
             <p className="text-muted-foreground mt-2 text-base">
               Your account now uses{" "}
               <span className="text-foreground tabular-nums">{phase.email}</span>. Sign in with it
@@ -92,7 +92,7 @@ export function ConfirmEmailView() {
               className="text-muted-foreground"
               aria-hidden="true"
             />
-            <h1 className="text-foreground mt-4 text-xl font-semibold">
+            <h1 className="mt-4 text-3xl">
               {phase.kind === "taken" ? "This email is taken" : "This link doesn't work"}
             </h1>
             <p className="text-muted-foreground mt-2 text-base">

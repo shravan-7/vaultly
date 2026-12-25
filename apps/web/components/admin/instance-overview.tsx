@@ -27,7 +27,7 @@ export function InstanceOverview() {
   if (isPending) return <Loading className="bg-muted h-60 rounded-sm" />;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-12">
       <Settings settings={data} />
       <Jobs jobs={data.jobs} />
     </div>
@@ -46,8 +46,8 @@ function Panel({
   children: React.ReactNode;
 }) {
   return (
-    <section aria-labelledby={id} className="border-border bg-card rounded-xl border">
-      <header className="border-border border-b px-5 py-4">
+    <section aria-labelledby={id}>
+      <header className="border-border border-b pb-4">
         <h2 id={id}>{title}</h2>
         <p className="text-muted-foreground mt-1 text-sm">{note}</p>
       </header>
@@ -100,12 +100,9 @@ function Settings({ settings: s }: { settings: InstanceSettings }) {
     >
       <dl className="divide-border divide-y">
         {rows.map(([label, value]) => (
-          <div
-            key={label}
-            className="grid gap-1 px-5 py-3 text-sm sm:grid-cols-[180px_minmax(0,1fr)]"
-          >
+          <div key={label} className="grid gap-1 py-3 text-base sm:grid-cols-[200px_minmax(0,1fr)]">
             <dt className="text-muted-foreground">{label}</dt>
-            <dd className="text-foreground font-mono break-words">{value}</dd>
+            <dd className="text-foreground font-mono text-sm break-words">{value}</dd>
           </div>
         ))}
       </dl>
@@ -134,7 +131,7 @@ function Jobs({ jobs }: { jobs: JobHealth }) {
         title="Background jobs"
         note="Emails, exports and the daily clean-ups run in the worker."
       >
-        <p role="alert" className="text-error px-5 py-4 text-sm">
+        <p role="alert" className="text-error py-4 text-sm">
           {jobs.error}.
         </p>
       </Panel>
@@ -147,7 +144,7 @@ function Jobs({ jobs }: { jobs: JobHealth }) {
       title="Background jobs"
       note="Emails, exports and the daily clean-ups run in the worker."
     >
-      <div className="space-y-5 px-5 py-4 text-sm">
+      <div className="space-y-6 py-5 text-base">
         <p role="status" className={jobs.workers.length === 0 ? "text-error" : "text-foreground"}>
           {jobs.workers.length === 0
             ? "No worker is running: emails and exports are waiting."
@@ -158,28 +155,28 @@ function Jobs({ jobs }: { jobs: JobHealth }) {
           role="region"
           aria-label="Queues, scrolls sideways"
           tabIndex={0}
-          className="overflow-x-auto"
+          className="border-border bg-card overflow-x-auto rounded-xl border"
         >
           <table className="w-full text-left text-sm tabular-nums">
             <caption className="sr-only">Queues</caption>
-            <thead className="text-faint">
+            <thead className="bg-muted text-muted-foreground">
               <tr>
-                <th scope="col" className="py-1.5 pr-4 font-medium">
+                <th scope="col" className="px-5 py-3 font-medium">
                   Queue
                 </th>
-                <th scope="col" className="py-1.5 pr-4 font-medium">
+                <th scope="col" className="px-5 py-3 font-medium">
                   Waiting
                 </th>
-                <th scope="col" className="py-1.5 pr-4 font-medium">
+                <th scope="col" className="px-5 py-3 font-medium">
                   Running
                 </th>
-                <th scope="col" className="py-1.5 pr-4 font-medium">
+                <th scope="col" className="px-5 py-3 font-medium">
                   Retrying
                 </th>
-                <th scope="col" className="py-1.5 pr-4 font-medium">
+                <th scope="col" className="px-5 py-3 font-medium">
                   Failed
                 </th>
-                <th scope="col" className="py-1.5 pr-4 font-medium">
+                <th scope="col" className="px-5 py-3 font-medium">
                   Done today
                 </th>
               </tr>
@@ -187,27 +184,27 @@ function Jobs({ jobs }: { jobs: JobHealth }) {
             <tbody className="text-foreground">
               {jobs.queues.map((q) => (
                 <tr key={q.name} className="border-border border-t">
-                  <th scope="row" className="py-1.5 pr-4 font-medium">
+                  <th scope="row" className="px-5 py-3 font-medium">
                     {q.name}
                     {q.paused && " (paused)"}
                   </th>
-                  <td className="py-1.5 pr-4">{q.pending + q.scheduled}</td>
-                  <td className="py-1.5 pr-4">{q.active}</td>
-                  <td className="py-1.5 pr-4">{q.retry}</td>
-                  <td className={`py-1.5 pr-4 ${q.archived > 0 ? "text-error" : ""}`}>
+                  <td className="px-5 py-3">{q.pending + q.scheduled}</td>
+                  <td className="px-5 py-3">{q.active}</td>
+                  <td className="px-5 py-3">{q.retry}</td>
+                  <td className={`px-5 py-3 ${q.archived > 0 ? "text-error" : ""}`}>
                     {q.archived}
                   </td>
-                  <td className="py-1.5 pr-4">{q.processedToday}</td>
+                  <td className="px-5 py-3">{q.processedToday}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
         {jobs.schedules.length > 0 && (
-          <ul className="space-y-1" aria-label="Scheduled jobs">
+          <ul className="divide-border border-border divide-y border-t" aria-label="Scheduled jobs">
             {jobs.schedules.map((s) => (
-              <li key={s.task} className="text-muted-foreground text-sm" title={s.task}>
-                <span className="text-foreground">{JOBS[s.task] ?? s.task}</span>{" "}
+              <li key={s.task} className="text-muted-foreground py-3 text-sm" title={s.task}>
+                <span className="text-foreground block text-base">{JOBS[s.task] ?? s.task}</span>
                 {scheduleText(s.spec)} · last {s.prevAt ? formatDateTime(s.prevAt) : "not yet"} ·
                 next {formatDateTime(s.nextAt)}
               </li>

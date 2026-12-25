@@ -290,16 +290,16 @@ export function OpenInvites({ workspace }: { workspace: Workspace }) {
 
   if (invites.length === 0) return null;
   return (
-    <section aria-labelledby="open-invites" className="border-border bg-card rounded-xl border">
-      <header className="border-border flex items-baseline justify-between gap-2 border-b px-5 py-4">
+    <section aria-labelledby="open-invites">
+      <header className="border-border flex items-baseline justify-between gap-2 border-b pb-4">
         <h2 id="open-invites">Open invites</h2>
         <span className="text-faint text-sm tabular-nums">{invites.length}</span>
       </header>
-      <ul aria-label="Open invites" className="divide-border-subtle divide-y">
+      <ul aria-label="Open invites" className="divide-border divide-y">
         {invites.map((inv) => (
-          <li key={inv.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+          <li key={inv.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5">
             <div className="min-w-0 flex-1">
-              <p className="text-foreground truncate text-base font-medium">{inv.email}</p>
+              <p className="text-foreground truncate text-base font-semibold">{inv.email}</p>
               <p className="text-muted-foreground text-sm">
                 {inv.role} · by {inv.inviterName} ·{" "}
                 {inv.expired ? "expired" : `expires ${formatDateTime(inv.expiresAt)}`}

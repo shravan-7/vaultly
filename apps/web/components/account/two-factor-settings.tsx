@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
-import { Copy, Download, ShieldCheck, ShieldOff } from "lucide-react";
+import { Copy, Download } from "lucide-react";
 import { LoadError } from "@/components/app/load-error";
+import { Mark } from "@/components/app/mark";
 import { Modal } from "@/components/app/modal";
 import { toast } from "@/components/app/toast";
 import {
@@ -53,8 +54,8 @@ export function TwoFactorSettings() {
   const close = () => setDialog(null);
 
   return (
-    <section aria-labelledby="two-factor" className="border-border bg-card rounded-xl border">
-      <header className="border-border flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
+    <section aria-labelledby="two-factor">
+      <header className="border-border flex flex-wrap items-center justify-between gap-3 border-b pb-4">
         <div>
           <h2 id="two-factor">Two-factor authentication</h2>
           <p className="text-muted-foreground mt-0.5 text-sm">
@@ -63,7 +64,7 @@ export function TwoFactorSettings() {
         </div>
         <StatusBadge on={on} />
       </header>
-      <ul className="divide-border-subtle divide-y">
+      <ul className="divide-border divide-y">
         <MethodRow
           name="Authenticator app"
           description="A code from an app like 1Password, Google Authenticator or Authy."
@@ -84,7 +85,7 @@ export function TwoFactorSettings() {
         />
       </ul>
       {on && (
-        <div className="border-border flex flex-wrap items-center gap-3 border-t px-5 py-4">
+        <div className="border-border flex flex-wrap items-center gap-3 border-t py-4">
           <p className="text-muted-foreground min-w-0 flex-1 text-sm">
             {backupCodesLeft} of 10 backup codes left.
           </p>
@@ -145,20 +146,7 @@ export function TwoFactorSettings() {
 }
 
 function StatusBadge({ on }: { on: boolean }) {
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-sm tabular-nums ${
-        on ? "border-brand-line text-brand" : "border-border text-muted-foreground"
-      }`}
-    >
-      {on ? (
-        <ShieldCheck size={15} strokeWidth={1.75} aria-hidden="true" />
-      ) : (
-        <ShieldOff size={15} strokeWidth={1.75} aria-hidden="true" />
-      )}
-      {on ? "On" : "Off"}
-    </span>
-  );
+  return <Mark tone={on ? "brand" : "quiet"}>{on ? "On" : "Off"}</Mark>;
 }
 
 function MethodRow({
@@ -179,10 +167,11 @@ function MethodRow({
   onDisable: () => void;
 }) {
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-4">
       <span className="min-w-0 flex-1">
-        <span className="text-foreground block text-base">
-          {name} <span className="text-faint text-sm">· {on ? "on" : "off"}</span>
+        <span className="text-foreground block text-base font-semibold">
+          {name}{" "}
+          <span className="text-muted-foreground text-sm font-normal">· {on ? "on" : "off"}</span>
         </span>
         <span className="text-muted-foreground block text-sm">{description}</span>
       </span>

@@ -49,10 +49,10 @@ function fieldLabel(secret: Secret, name: string, custom = false): string {
 }
 
 const STATUS_STYLE: Record<FieldStatus, string> = {
-  added: "border-brand-line text-brand",
-  removed: "border-error text-error",
-  changed: "border-amber-500/60 text-foreground bg-amber-500/10",
-  unchanged: "border-border text-faint",
+  added: "bg-brand-wash text-brand",
+  removed: "bg-error-wash text-error",
+  changed: "bg-warning-wash text-warning",
+  unchanged: "bg-muted text-muted-foreground",
 };
 
 /**
@@ -334,7 +334,9 @@ function RestorePreviewList({
                   {fieldLabel(secret, c.name, c.custom)}
                 </span>
                 {c.custom && <CustomMark />}
-                <span className={`rounded-sm border px-1.5 text-xs ${STATUS_STYLE[c.status]}`}>
+                <span
+                  className={`rounded-md px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[c.status]}`}
+                >
                   {c.status}
                 </span>
               </li>
@@ -511,7 +513,9 @@ function CompareDialog({
                   <Cell value={f.from} revealed={result.revealed} present={f.status !== "added"} />
                   <Cell value={f.to} revealed={result.revealed} present={f.status !== "removed"} />
                   <td className="py-2 align-top">
-                    <span className={`rounded-sm border px-1.5 text-xs ${STATUS_STYLE[f.status]}`}>
+                    <span
+                      className={`rounded-md px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[f.status]}`}
+                    >
                       {f.status}
                     </span>
                   </td>

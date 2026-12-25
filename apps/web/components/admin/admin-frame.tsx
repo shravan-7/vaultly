@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ScrollText, Server, ShieldCheck, ShieldOff, Users } from "lucide-react";
 import { EmptyState, LoadError, buttonStyles } from "@/components/app";
+import { rowIcon, rowTone } from "@/components/app/nav-row";
 import { useSession } from "@/lib/auth";
 import { getErrorCode } from "@/lib/api-errors";
 
@@ -33,19 +34,13 @@ export function AdminNav() {
             key={href}
             href={href}
             aria-current={current ? "page" : undefined}
-            className={`group flex h-9 shrink-0 items-center gap-2.5 rounded-sm px-3 text-sm font-medium whitespace-nowrap transition-colors ${
-              current
-                ? "bg-muted text-foreground"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            }`}
+            className={`flex h-10 shrink-0 items-center gap-3 rounded-lg px-3 text-base font-medium whitespace-nowrap transition-colors ${rowTone(current)}`}
           >
             <Icon
-              size={17}
+              size={18}
               strokeWidth={1.75}
               aria-hidden="true"
-              className={
-                current ? "text-foreground" : "text-faint group-hover:text-muted-foreground"
-              }
+              className={`shrink-0 ${rowIcon(current)}`}
             />
             {label}
           </Link>
