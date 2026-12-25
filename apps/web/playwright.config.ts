@@ -43,6 +43,12 @@ import {
  * Prerequisite: `docker compose up -d postgres redis mailpit`.
  */
 
+const BROWSERS = {
+  chromium: { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+  firefox: { name: "firefox", use: { ...devices["Desktop Firefox"] } },
+  webkit: { name: "webkit", use: { ...devices["Desktop Safari"] } },
+};
+
 export default defineConfig({
   testDir: "./e2e",
   // Each test registers its own user in its own browser context, so tests are
@@ -63,7 +69,8 @@ export default defineConfig({
     baseURL: WEB_ORIGIN,
     trace: "retain-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  // One browser a run: E2E_BROWSER=firefox or webkit instead of Chromium.
+  projects: [BROWSERS[(process.env.E2E_BROWSER ?? "chromium") as keyof typeof BROWSERS]],
   webServer: [
     {
       command:

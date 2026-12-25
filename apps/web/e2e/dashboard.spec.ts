@@ -5,6 +5,7 @@ import {
   execE2eSql,
   grantVaultAccess,
   joinWorkspace,
+  readClipboard,
   registerUser,
   seedVault,
   seedWorkspace,
@@ -150,7 +151,7 @@ test("a member's dashboard has their secrets at hand and a way to add one", asyn
   await grantVaultAccess(request, owner, ws, vault, member);
   await grantVaultAccess(request, owner, ws, other, member);
 
-  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const clipboard = await readClipboard(page);
   await signInForFeatureTest(page, member);
   await page.goto("/dashboard");
   await expect(card(page, "Favorites").getByText(/Star a secret/)).toBeVisible();
@@ -160,9 +161,7 @@ test("a member's dashboard has their secrets at hand and a way to add one", asyn
   await card(page, "Recently opened")
     .getByRole("button", { name: "Copy password of Mail relay" })
     .click();
-  await expect
-    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
-    .toBe("hunter2-hunter2");
+  await expect.poll(clipboard).toBe("hunter2-hunter2");
 
   await page.getByRole("button", { name: "New secret" }).click();
   await page.getByRole("dialog").getByRole("combobox").selectOption("Design");

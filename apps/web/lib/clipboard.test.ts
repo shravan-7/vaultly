@@ -105,6 +105,21 @@ describe("copySecret", () => {
     expect(toast.offer).not.toHaveBeenCalled();
   });
 
+  it("where only a click may clear it, offers that", async () => {
+    await copySecret("hunter2");
+    const { clipboard } = navigator;
+    const write = vi
+      .spyOn(clipboard, "writeText")
+      .mockRejectedValueOnce(new Error("NotAllowedError"));
+    await vi.advanceTimersByTimeAsync(CLEAR_AFTER_MS);
+    expect(held).toBe("hunter2");
+    expect(toast.error).not.toHaveBeenCalled();
+    vi.mocked(toast.offer).mock.calls[0]?.[2].onClick();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(held).toBe("");
+  });
+
   it("copies nothing when the value can't be had", async () => {
     await expect(copySecret(Promise.reject(new Error("no")))).rejects.toThrow("no");
     expect(held).toBe("");

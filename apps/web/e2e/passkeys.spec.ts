@@ -7,6 +7,11 @@ import { PASSWORD, registerUser, signInForFeatureTest, skewClientClockBehind } f
  * the second step after the password, and confirm its own removal with it.
  */
 
+test.skip(
+  ({ browserName }) => browserName !== "chromium",
+  "only Chromium has a virtual authenticator",
+);
+
 /** Gives the page a device that keeps passkeys and passes its PIN check. */
 async function addAuthenticator(page: Page) {
   const cdp = await page.context().newCDPSession(page);

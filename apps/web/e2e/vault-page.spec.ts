@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import {
   grantVaultAccess,
   joinWorkspace,
+  readClipboard,
   registerUser,
   seedVault,
   seedWorkspace,
@@ -21,7 +22,7 @@ test("a vault's secrets, access and activity, and copying from a row", async ({
   const member = await joinWorkspace(request, owner, ws, "viewer");
   await grantVaultAccess(request, owner, ws, vault, member);
   await signInForFeatureTest(page, owner);
-  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const clipboard = await readClipboard(page);
 
   await page.goto(`/vaults/${vault}/secrets/new`);
   await page.getByRole("button", { name: /^Password/ }).click();
@@ -37,7 +38,7 @@ test("a vault's secrets, access and activity, and copying from a row", async ({
   // Copy and share without opening the secret.
   await page.goto(`/vaults/${vault}`);
   await page.getByRole("button", { name: "Copy password of Registrar" }).click();
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("hG7#pQ2vLm9z");
+  await expect.poll(clipboard).toBe("hG7#pQ2vLm9z");
   await page.getByRole("button", { name: "Share Registrar" }).click();
   await expect(page.getByRole("dialog")).toContainText("Registrar");
   await page.keyboard.press("Escape");

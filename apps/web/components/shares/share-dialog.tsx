@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import { Controller, useForm, useWatch, type Control } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { Modal, buttonStyles, fieldErrorStyles, fieldStyles, labelStyles } from "@/components/app";
 import { getErrorMessage } from "@/lib/api-errors";
 import { formatDateTime, formatSoon } from "@/lib/format";
