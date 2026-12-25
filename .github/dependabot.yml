@@ -55,13 +55,6 @@ updates:
       # come. Raise the bound when typescript-eslint does.
       - dependency-name: typescript
         versions: [">=6.1.0"]
-      # @vitejs/plugin-react 6 brings, through optional peers, a Babel 8
-      # plugin that conflicts with the Babel 7 eslint-config-next needs:
-      # npm refuses to install it (ERESOLVE) without --legacy-peer-deps.
-      # It only compiles JSX for Vitest. Retry when eslint-config-next
-      # moves to Babel 8.
-      - dependency-name: "@vitejs/plugin-react"
-        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: build(web)
 

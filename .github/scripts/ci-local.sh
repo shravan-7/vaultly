@@ -324,9 +324,7 @@ choose() {
 # lockfile changed.
 prepare() {
 	mkdir -p "$src" "$logs" "$GOBIN"
-	find "$src" \( -name node_modules -o -name .next -o -name .next-e2e \) -prune -o ! -type d -exec rm -f {} +
-	# Next's types for each page outlive the page: another branch's fail this one.
-	rm -rf "$src"/apps/web/.next*/types "$src"/apps/web/.next*/dev/types
+	find "$src" -name node_modules -prune -o ! -type d -exec rm -f {} +
 	git ls-files -z --cached --others --exclude-standard |
 		while IFS= read -r -d '' f; do
 			case $f in */) ;; *) if [ -e "$f" ] || [ -L "$f" ]; then printf '%s\0' "$f"; fi ;; esac

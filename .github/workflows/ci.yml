@@ -5,8 +5,8 @@ name: CI
 #
 # Speed: jobs run in parallel, each skips when its part of the repo didn't
 # change (PRs only; pushes to main and scheduled runs check everything),
-# and dependencies, the Playwright browser and Next.js's build cache are
-# cached. E2E runs its specs on several workers in one job.
+# and dependencies and the Playwright browser are cached. E2E runs its
+# specs on several workers in one job.
 #
 # `make ci` runs these jobs on a developer's computer
 # (.github/scripts/ci-local.sh): change a job's commands there too.
@@ -104,13 +104,7 @@ jobs:
         run: npm run format:check
       - name: Unit tests (Vitest)
         run: npm test
-      - name: Next.js build cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: apps/web/.next/cache
-          key: nextjs-${{ runner.os }}-${{ hashFiles('apps/web/package-lock.json') }}-${{ hashFiles('apps/web/**/*.ts', 'apps/web/**/*.tsx', 'apps/web/**/*.css', '!apps/web/node_modules/**') }}
-          restore-keys: nextjs-${{ runner.os }}-${{ hashFiles('apps/web/package-lock.json') }}-
-      - name: Build (Next.js)
+      - name: Build (Vite)
         run: npm run build
 
   api:
@@ -481,13 +475,6 @@ jobs:
       - name: Install Playwright system dependencies
         if: steps.browser-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps "$E2E_BROWSER"
-
-      - name: Next.js build cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: apps/web/.next-e2e/cache
-          key: nextjs-e2e-${{ runner.os }}-${{ hashFiles('apps/web/package-lock.json') }}-${{ hashFiles('apps/web/**/*.ts', 'apps/web/**/*.tsx', 'apps/web/**/*.css', '!apps/web/node_modules/**') }}
-          restore-keys: nextjs-e2e-${{ runner.os }}-${{ hashFiles('apps/web/package-lock.json') }}-
 
       # Ephemeral keys for this run only: an RSA keypair for JWT signing and a
       # random vault master key. Nothing is committed or reused.

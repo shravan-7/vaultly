@@ -163,7 +163,7 @@ build-worker: ## Build the worker binary
 build-cli: ## Build the CLI to apps/cli/bin/vaultly
 	$(MAKE) -C apps/cli build
 
-build-web: ## Build the Next.js app
+build-web: ## Build the web app
 	cd apps/web && npm run build
 
 # -----------------------------------------------------------------------------
