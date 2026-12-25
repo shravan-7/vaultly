@@ -64,6 +64,8 @@ type InstanceUser struct {
 	DisabledAt      *time.Time
 	LastSeenAt      *time.Time
 	Workspaces      []string
+	// OwnedWorkspaces are the addresses of those they own.
+	OwnedWorkspaces []string
 }
 
 // InstanceUserPage is one page of accounts and how many match in all.

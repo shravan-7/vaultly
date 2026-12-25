@@ -210,7 +210,9 @@ export function AdminUsers() {
         open={pending !== null}
         onOpenChange={(open) => !open && setPending(null)}
         title={pending ? confirmTitle(pending.action, pending.user) : ""}
-        description={pending ? confirmDescription(pending.action) : ""}
+        description={
+          pending ? confirmDescription(pending.action, pending.user.ownedWorkspaces) : ""
+        }
         confirmLabel={pending ? confirmLabel(pending.action) : ""}
         {...(pending?.action === "reset" ? { confirmText: pending.user.email } : {})}
         onConfirm={run}
@@ -282,6 +284,9 @@ function UserRow({
           <Fact label="Workspaces">
             {user.workspaces.length > 0 ? user.workspaces.join(", ") : "none"}
           </Fact>
+          {user.ownedWorkspaces.length > 0 && (
+            <Fact label="Owns">{user.ownedWorkspaces.join(", ")}</Fact>
+          )}
         </dl>
       </details>
       <div className="flex w-10 shrink-0 justify-end pt-2.5">
@@ -343,10 +348,17 @@ function confirmTitle(action: Action, user: AdminUser): string {
   }
 }
 
-function confirmDescription(action: Action): string {
+/** Nobody else can hand over a workspace, so it's best done before. */
+function ownedWarning(owned: string[]): string {
+  if (owned.length === 0) return "";
+  const [it, its] = owned.length === 1 ? ["it", "its"] : ["them", "their"];
+  return `They own ${owned.join(", ")}. Have them hand ${it} over first if you can: after this, only whoever runs the server can change ${its} owner. `;
+}
+
+function confirmDescription(action: Action, owned: string[]): string {
   switch (action) {
     case "disable":
-      return "They're signed out everywhere at once and can't sign in, by password, a provider or the CLI, until an admin enables the account. Links they made and invites they sent stop working until then too. Their workspaces and secrets stay as they are.";
+      return `${ownedWarning(owned)}They're signed out everywhere at once and can't sign in, by password, a provider or the CLI, until an admin enables the account. Links they made and invites they sent stop working until then too. Their workspaces and secrets stay as they are.`;
     case "enable":
       return "They can sign in again, and their links and invites that haven't ended work again.";
     case "reset":

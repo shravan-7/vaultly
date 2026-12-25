@@ -44,7 +44,7 @@ func (s *instanceAdminStore) ListUsers(ctx context.Context, filter service.Insta
 			ID: uuid.UUID(r.ID.Bytes), Email: r.Email, FullName: r.FullName, CreatedAt: r.CreatedAt.Time,
 			EmailVerified: r.EmailVerifiedAt.Valid, HasPassword: r.HasPassword, Providers: r.Providers,
 			TOTPEnabled: r.TotpEnabled, EmailOTPEnabled: r.EmailOtpEnabled, PasskeysEnabled: r.PasskeysEnabled, IsInstanceAdmin: r.IsInstanceAdmin,
-			DisabledAt: optTime(r.DisabledAt), LastSeenAt: optTime(r.LastSeenAt), Workspaces: r.Workspaces,
+			DisabledAt: optTime(r.DisabledAt), LastSeenAt: optTime(r.LastSeenAt), Workspaces: r.Workspaces, OwnedWorkspaces: r.OwnedWorkspaces,
 		}
 	}
 	return page, nil

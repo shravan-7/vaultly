@@ -22,6 +22,8 @@
 // -email ...` makes an account an instance admin (Slice 9.3, ADR-071); see
 // make_admin.go. `migrate clear-ip-allowlist -workspace ...` lets a workspace
 // be used from anywhere again (Slice 12.3, ADR-083); see ip_allowlist.go.
+// `migrate transfer-workspace -workspace ... -to ...` hands a workspace whose
+// owner is gone to one of its members (ADR-100); see transfer_workspace.go.
 // `migrate backup` writes the database and export files to an
 // encrypted file and `migrate restore` brings them back (Slice 11.2,
 // ADR-079); see backup.go.
@@ -52,6 +54,7 @@ var commands = map[string]func(args []string) error{
 	"make-admin":         makeAdmin,
 	"reset-2fa":          reset2FA,
 	"clear-ip-allowlist": clearIPAllowlist,
+	"transfer-workspace": transferWorkspace,
 	"backup":             createBackup,
 	"backup-key":         newBackupKey,
 	"restore":            restoreBackup,

@@ -38,6 +38,9 @@ nightly trash purge is much faster on a large instance.
 
 ### Added
 
+- **A workspace whose owner is gone can be handed over**: `migrate transfer-workspace` makes one of its members the
+  owner, for whoever runs the server. The admin area shows which workspaces someone owns, and says so before you
+  disable them.
 - Members shows when each person was last active and their groups (to owners and admins), and finds those
   without two-factor. "Invite" takes several addresses at once. Workspaces are cards with your role and how
   many people each has. The admin's list of accounts is a row each. Migrations 000069 and 000070 replace an

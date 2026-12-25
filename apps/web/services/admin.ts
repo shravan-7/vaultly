@@ -23,6 +23,8 @@ export interface AdminUser {
   disabledAt: string | null;
   lastSeenAt: string | null;
   workspaces: string[];
+  /** The addresses of those they own. */
+  ownedWorkspaces: string[];
 }
 
 export interface AdminUserList {

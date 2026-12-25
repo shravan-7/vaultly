@@ -18,6 +18,7 @@ type AdminUserResponse struct {
 	DisabledAt      *string  `json:"disabledAt"`
 	LastSeenAt      *string  `json:"lastSeenAt"`
 	Workspaces      []string `json:"workspaces"`
+	OwnedWorkspaces []string `json:"ownedWorkspaces"` // addresses
 }
 
 // AdminUserListResponse is a page of accounts.
