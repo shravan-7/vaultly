@@ -1,14 +1,20 @@
 import { expect, test } from "@playwright/test";
 import { API_BASE } from "./env";
-import { apiToken, registerUser, seedVault, seedWorkspace, signInForFeatureTest } from "./support";
+import {
+  apiToken,
+  readClipboard,
+  registerUser,
+  seedVault,
+  seedWorkspace,
+  signInForFeatureTest,
+} from "./support";
 
 /** What a keyboard and a screen reader get, on the pages the web review found wanting. */
 test("choices answer to arrow keys, errors belong to their fields, copying is said", async ({
   page,
   request,
-  context,
 }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const clipboard = await readClipboard(page);
   const email = await registerUser(request);
   const ws = await seedWorkspace(request, email, "Acme");
   const vaultId = await seedVault(request, email, ws, "Production");
@@ -35,9 +41,11 @@ test("choices answer to arrow keys, errors belong to their fields, copying is sa
   await page.goto(`/vaults/${vaultId}`);
   await page.getByRole("link", { name: /Mail key/ }).click();
   await page.getByRole("button", { name: "Reveal" }).click();
+  // Copied before the values arrive, the button would be replaced by another.
+  await expect(page.getByText("k-123")).toBeVisible();
   await page.getByRole("button", { name: /^Copy/ }).first().click();
   await expect(page.getByRole("status").filter({ hasText: "Copied" })).toBeAttached();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("k-123");
+  expect(await clipboard()).toBe("k-123");
 
   // Arrow keys move between the choices of a group.
   await page.getByRole("button", { name: "Share" }).click();

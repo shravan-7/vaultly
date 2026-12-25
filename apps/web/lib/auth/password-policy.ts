@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 /**
  * The password rule, shared by sign-up and password reset. Bounds stay in

@@ -49,6 +49,16 @@ const eslintConfig = defineConfig([
   },
 
   {
+    ignores: ["lib/zod.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { name: "zod", message: "Import z from @/lib/zod, which keeps it within our CSP." },
+      ],
+    },
+  },
+
+  {
     files: ["*.config.mjs", "*.config.js", "*.config.ts", "tailwind.config.*", "postcss.config.*"],
     rules: {
       "no-console": "off",

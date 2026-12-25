@@ -592,3 +592,33 @@ export async function toggleFilter(page: Page, label: string): Promise<void> {
   if (!(await panel.isVisible())) await page.getByRole("button", { name: /^Filters/ }).click();
   await panel.getByRole("checkbox", { name: label, exact: true }).click();
 }
+
+/**
+ * Lets the page copy, and returns a function that reads what it copied. Only
+ * Chromium lets a test read the clipboard: elsewhere what the page wrote is
+ * kept, once the browser has let it.
+ */
+export async function readClipboard(page: Page): Promise<() => Promise<string>> {
+  if (page.context().browser()?.browserType().name() === "chromium") {
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    return () => page.evaluate(() => navigator.clipboard.readText());
+  }
+  await page.addInitScript(() => {
+    const clipboard = navigator.clipboard;
+    const [write, writeText] = [
+      clipboard.write.bind(clipboard),
+      clipboard.writeText.bind(clipboard),
+    ];
+    const keep = (text: string) => ((window as { copied?: string }).copied = text);
+    clipboard.writeText = async (text) => {
+      await writeText(text);
+      keep(text);
+    };
+    clipboard.write = async (items) => {
+      await write(items);
+      const blob = await items[0]?.getType("text/plain");
+      if (blob) keep(await blob.text());
+    };
+  });
+  return () => page.evaluate(() => (window as { copied?: string }).copied ?? "");
+}

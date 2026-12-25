@@ -278,7 +278,8 @@ job_e2e() {
 	E2E_WORKERS=${E2E_WORKERS:-$(clamp $((cpus / 2 < memory ? cpus / 2 : memory)) "$(from_ci 'E2E_WORKERS: "([0-9]+)"')" 10)}
 	export DATABASE_URL REDIS_URL MAILPIT_SMTP MAILPIT_API JWT_PRIVATE_KEY JWT_PUBLIC_KEY VAULT_MASTER_KEY E2E_WORKERS
 	cd "$src/apps/web"
-	npx playwright install chromium
+	# Chromium only, unless asked: CI runs the others too.
+	npx playwright install "${E2E_BROWSER:-chromium}"
 	if ! npm run test:e2e -- --reporter=list; then
 		# The next run starts over; what fails now and then is worth keeping.
 		local kept

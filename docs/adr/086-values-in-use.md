@@ -22,7 +22,8 @@ keep it.
    while it has the focus. If the reader stayed, it's cleared. If they went elsewhere, it waits for
    them to come back; then it's cleared if the browser already lets the page read the clipboard and
    the value is still there. Otherwise the page asks, because they may have copied something else
-   since. We don't ask for permission to read the clipboard just for this.
+   since. We don't ask for permission to read the clipboard just for this. Firefox and Safari let a page
+   write to it only after a click, so there it's always offered.
 3. **An idle session can be ended.** `IDLE_SIGN_OUT_MINUTES` is off by default. With it on, the web
    app signs out, on the server too, when nobody has used any of its tabs for that long. It warns a
    minute before. The time of the last use is kept in the browser, so it also runs while the

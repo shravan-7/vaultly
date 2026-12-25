@@ -17,7 +17,7 @@ operators and one part of the product that only goes one way. The rest is upkeep
 | S1 | A disabled account's links and invites went on working | "Disable" has to mean disabled | High | Fixed |
 | O1 | Nobody can take over a workspace whose owner is gone | Its settings, admins and deletion are stuck for good | High | Fixed |
 | P1 | Postgres spent up to a second compiling some queries | The dashboard could take seconds in a large workspace | Medium | Fixed |
-| T1 | Browser tests ran on Chromium only | A fault in Firefox or Safari would reach people first | Medium | |
+| T1 | Browser tests ran on Chromium only | A fault in Firefox or Safari would reach people first | Medium | Fixed |
 | F1 | The CLI can only read | Rotating a key from a script means calling the API by hand | Medium | |
 | D1 | `SECURITY.md` calls two finished protections "not built yet" | It's the page a security team reads | Medium | |
 | D2 | The README shows no picture of the product | It's what people decide on | Low | |
@@ -34,7 +34,7 @@ operators and one part of the product that only goes one way. The rest is upkeep
 | Vulnerable packages | `govulncheck`, `npm audit` | None |
 | Security linter | `gosec`, medium and up | Nothing real: labels that look like passwords, page sizes that are limited already |
 | Dead code | `deadcode`, with the integration tests | None |
-| Firefox 162 | All 101 browser tests | 94 passed. The other 7 use something only Chromium's test driver has, or its wording. The app has no fault |
+| Firefox 162 | All 101 browser tests | 94 passed. The other 7 use something only Chromium's test driver has, or its wording, but they led to a fault in the app: T1 |
 | Safari's engine (WebKit 27.2) | All 101 browser tests | 96 passed. The other 5 are among the same 7 |
 | Large data | 50,000 secrets, 20,000 share links and a million audit entries in one workspace | P1. Everything else answers in under a quarter of a second ([PERFORMANCE](PERFORMANCE.md)) |
 | Settings | Compared the code with `ENV_VARS.md` and the Compose file | All there, but for five that are only for development |
@@ -68,11 +68,13 @@ Postgres compiles a query it expects to be costly. For the longer ones its guess
 someone who left still knows took 1.3 s, most of it compiling, and the dashboard asks that for up to ten people.
 The API and worker turn it off for their connections. The query now takes about 0.2 s.
 
-### T1. Other browsers
+### T1. Other browsers (fixed)
 
-The product works in all three engines, but nothing keeps it so.
+The product works in all three engines, but nothing kept it so. Making the tests run on each also showed that
+Firefox and Safari don't let a page empty the clipboard by itself: a minute after copying a secret, there was only
+an error. They now offer a button.
 
-**Fix:** the tests that need Chromium say so, the others run on any, and CI runs them on Firefox and WebKit too.
+The one test that needs Chromium says so, the others run on any, and CI runs them on Firefox and WebKit too.
 
 ### F1. Writing from the CLI
 

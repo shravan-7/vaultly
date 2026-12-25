@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { BadgeCheck, MailWarning } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   LoadError,

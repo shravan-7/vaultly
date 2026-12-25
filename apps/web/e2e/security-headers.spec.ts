@@ -6,13 +6,17 @@ import { registerUser, signInForFeatureTest } from "./support";
  * framing, and the rest of the hardening headers, set by the web app itself.
  */
 
-/** CSP violations the browser reports on the console. */
-function cspViolations(page: Page): string[] {
+/** What the browser refused under the page's policy, on any page it opens. */
+async function cspViolations(page: Page): Promise<string[]> {
   const seen: string[] = [];
-  page.on("console", (msg) => {
-    if (msg.type() === "error" && msg.text().includes("Content Security Policy")) {
-      seen.push(msg.text());
-    }
+  await page.exposeFunction("reportViolation", (what: string) => void seen.push(what));
+  await page.addInitScript(() => {
+    const { reportViolation } = window as unknown as { reportViolation: (what: string) => void };
+    document.addEventListener("securitypolicyviolation", (e) =>
+      reportViolation(
+        `${e.violatedDirective} ${e.blockedURI} ${e.sourceFile}:${e.lineNumber}:${e.columnNumber} ${e.sample} at ${location.pathname}`,
+      ),
+    );
   });
   return seen;
 }
@@ -33,7 +37,7 @@ function expectHardened(headers: Record<string, string>): string {
 }
 
 test("public pages carry the headers, with a fresh nonce each time", async ({ page }) => {
-  const violations = cspViolations(page);
+  const violations = await cspViolations(page);
   const nonces = new Set<string>();
   for (const path of ["/", "/signin", "/signup", "/share/not-a-real-token", "/no-such-page"]) {
     const res = await page.goto(path);
@@ -48,7 +52,7 @@ test("public pages carry the headers, with a fresh nonce each time", async ({ pa
 });
 
 test("signed-in pages carry the headers and run under the policy", async ({ page, request }) => {
-  const violations = cspViolations(page);
+  const violations = await cspViolations(page);
   const email = await registerUser(request);
   await signInForFeatureTest(page, email);
   for (const path of ["/dashboard", "/vaults", "/settings/profile"]) {
@@ -61,7 +65,7 @@ test("signed-in pages carry the headers and run under the policy", async ({ page
 });
 
 test("an inline script without the nonce is refused", async ({ page }) => {
-  const violations = cspViolations(page);
+  const violations = await cspViolations(page);
   // Stand in for an injection: rewrite the HTML on its way to the browser.
   await page.route("**/signin", async (route) => {
     const res = await route.fetch();
@@ -77,7 +81,7 @@ test("an inline script without the nonce is refused", async ({ page }) => {
   expect(
     await page.evaluate(() => (window as { __injected?: boolean }).__injected),
   ).toBeUndefined();
-  expect(violations.length).toBeGreaterThan(0);
+  await expect.poll(() => violations.length).toBeGreaterThan(0);
 });
 
 test("a signed-out visitor is sent to sign-in from /access", async ({ page }) => {

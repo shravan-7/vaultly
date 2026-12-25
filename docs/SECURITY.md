@@ -305,7 +305,7 @@ sign-in from that browser is reported as new.
 
 - `IDLE_SIGN_OUT_MINUTES` ends a web session nobody is using: the app signs out, on the server too. It's off by default. Any tab counts, and time passes while the computer sleeps. This is the web app's own limit: it protects a browser left open, not a stolen cookie.
 - On a secret's page a field can be copied without being shown, or shown alone. Only that field leaves the server, and the audit log names it.
-- A copied value is cleared from the clipboard after a minute, if the page still has the focus or can see that the value is still there. Otherwise it offers to. A clipboard manager may have kept its own copy.
+- A copied value is cleared from the clipboard after a minute, if the page still has the focus or can see that the value is still there. Otherwise, and in Firefox and Safari, which want a click for it, it offers to. A clipboard manager may have kept its own copy.
 
 ### 3.5b Service Account Tokens (Slice 8.1, ADR-065)
 

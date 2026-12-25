@@ -10,7 +10,11 @@ const CLI = { "User-Agent": "vaultly-cli/0.0.0-e2e (Linux; amd64)" };
  * types the code, confirms it's them and approves; the CLI's next poll
  * gets a session.
  */
-test("a person approves the CLI's sign-in from the link it opens", async ({ page, request }) => {
+test("a person approves the CLI's sign-in from the link it opens", async ({
+  page,
+  request,
+  browserName,
+}) => {
   const email = await registerUser(request, { twoFactor: false });
 
   // What the CLI does first.
@@ -46,7 +50,8 @@ test("a person approves the CLI's sign-in from the link it opens", async ({ page
     await expect(request_).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 15_000 });
   await expect(request_).toContainText(userCode);
-  await expect(request_.getByRole("note")).toHaveCount(0); // same machine, same IP
+  // Same machine, same IP. But Firefox reaches localhost over IPv6.
+  if (browserName !== "firefox") await expect(request_.getByRole("note")).toHaveCount(0);
   await request_.getByRole("button", { name: "Approve" }).click();
   const confirm = page.getByRole("dialog", { name: "Confirm it's you" });
   await confirm.getByLabel("Your password").fill(PASSWORD);

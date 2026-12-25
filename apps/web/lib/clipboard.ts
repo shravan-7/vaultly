@@ -79,7 +79,7 @@ async function settle() {
   const ours = copied.left ? await stillHolds(copied.text) : true;
   if (pending !== copied) return; // copied again meanwhile
   forgetCopiedSecret();
-  if (ours) await clear();
+  if (ours) await clear(true);
   else if (ours === null) {
     toast.offer(
       "The value you copied may still be on the clipboard",
@@ -102,11 +102,23 @@ async function stillHolds(text: string): Promise<boolean | null> {
   }
 }
 
-async function clear() {
+/**
+ * Empties the clipboard. By itself (`unasked`) only Chrome lets a page do that:
+ * Firefox and Safari want a click, so there it's offered.
+ */
+async function clear(unasked = false) {
   try {
     await navigator.clipboard.writeText("");
     toast.info("Clipboard cleared", "The value you copied isn't on it any more.");
   } catch {
+    if (unasked) {
+      toast.offer(
+        "The value you copied is still on the clipboard",
+        "Your browser lets Vaultly clear it only when you ask.",
+        { label: "Clear the clipboard", onClick: () => void clear() },
+      );
+      return;
+    }
     toast.error("Couldn't clear the clipboard", "Copy something else to replace the value on it.");
   }
 }

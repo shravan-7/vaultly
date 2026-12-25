@@ -1,15 +1,21 @@
 import { expect, test } from "@playwright/test";
 import { API_BASE } from "./env";
-import { apiToken, registerUser, seedVault, seedWorkspace, signInForFeatureTest } from "./support";
+import {
+  apiToken,
+  readClipboard,
+  registerUser,
+  seedVault,
+  seedWorkspace,
+  signInForFeatureTest,
+} from "./support";
 
 /** What happens to a value around the moment it's used (ADR-086). */
 
 test("one field is copied without being shown, and leaves the clipboard", async ({
   page,
   request,
-  context,
 }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const clipboard = await readClipboard(page);
   const email = await registerUser(request);
   const ws = await seedWorkspace(request, email, "Acme");
   const vaultId = await seedVault(request, email, ws, "Production");
@@ -29,7 +35,6 @@ test("one field is copied without being shown, and leaves the clipboard", async 
   await page.goto(`/vaults/${vaultId}/secrets/${id}`);
 
   await page.getByRole("button", { name: "Copy Password" }).click();
-  const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
   await expect.poll(clipboard).toBe("pw-9f2c");
   await expect(page.getByText("pw-9f2c")).toHaveCount(0);
 
