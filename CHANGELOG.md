@@ -13,6 +13,8 @@ refuses a tag without one.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-25
+
 In short: a new dashboard, passkeys, IP allowlists, master keys kept in a KMS, groups, asking someone outside for
 a secret, reminders to change secrets, a trash, and every page redone.
 
@@ -20,7 +22,7 @@ a secret, reminders to change secrets, a trash, and every page redone.
 
 Back up first (docs/SELF_HOSTING.md, "Backups"). You can come from any earlier release.
 
-**Settings that changed:**
+**Breaking configuration changes:**
 
 - `RATE_LIMIT_FREE_RPM` is no longer read. It has been deprecated since 0.1.0;
   if you still set it, rename it to `RATE_LIMIT_USER_RPM`, or the limit becomes
@@ -41,7 +43,8 @@ supposed to be gone already. To see them first:
 
 **The migrations** are 000051 to 000071. Those that build an index on a large table
 (000054, 000055, 000062, 000064, 000065 and 000069) don't block writes, but take
-time and disk space with a long audit log. The rest are instant. `migrate`, which the Compose
+time and disk space with a long audit log. 000059 writes every secret once, and nobody can open one
+until it has: a few seconds with 100,000 secrets. The rest are instant. `migrate`, which the Compose
 stack and the chart run for you, also gives the app's database user its rights on the
 new tables and functions. If you run the migrations another way, run
 `scripts/db/app-role.sql` after them.
@@ -642,7 +645,8 @@ before this release):
   ADR-059).
 - Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
 
-[Unreleased]: https://github.com/shravan-7/vaultly/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/shravan-7/vaultly/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/shravan-7/vaultly/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/shravan-7/vaultly/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/shravan-7/vaultly/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/shravan-7/vaultly/compare/v0.4.0...v0.5.0
