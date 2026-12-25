@@ -132,7 +132,7 @@ function Counts({ counts }: { counts: DashboardSummary }) {
       aria-label="Counts"
       className="text-muted-foreground mt-2 flex flex-wrap gap-x-5 gap-y-1 text-base"
     >
-      <Count n={counts.secrets} one="secret" many="secrets" href="/vaults" />
+      <Count n={counts.secrets} one="secret" many="secrets" href="/secrets" />
       <Count n={counts.vaults} one="vault" many="vaults" href="/vaults" />
       <Count
         n={counts.expiringSoon}

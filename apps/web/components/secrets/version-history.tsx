@@ -12,6 +12,7 @@ import {
   toast,
   Mark,
 } from "@/components/app";
+import { useNameOf, useTellingEmail, withEmail } from "@/lib/audit/hooks";
 import { getErrorMessage } from "@/lib/api-errors";
 import { formatDateTime } from "@/lib/format";
 import {
@@ -23,7 +24,6 @@ import {
   useSecretVersions,
 } from "@/lib/secrets/hooks";
 import { secretTypeSpec } from "@/lib/secrets/types";
-import { shownEmail } from "@/lib/service-accounts/identity";
 import { useCan } from "@/lib/workspace/permissions";
 import {
   VERSION_LABEL_MAX,
@@ -33,6 +33,7 @@ import {
   type VersionComparison,
   type Vault,
 } from "@/types";
+import { When } from "@/components/app/when";
 import { OpenedSheet, type OpenedValues } from "./opened-sheet";
 import { Loading } from "@/components/app/loading";
 import { rowList } from "@/components/app/section";
@@ -68,6 +69,8 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
   // Viewing or comparing versions means opening their values; labels and
   // restores edit the secret (ADR-042).
   const allowed = useCan();
+  const nameOf = useNameOf();
+  const tellingEmail = useTellingEmail();
   const [filter, setFilter] = useState(NO_VERSION_FILTER);
   const deferredQ = useDeferredValue(filter.q);
   const {
@@ -231,8 +234,17 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
                   )}
                 </div>
                 <p className="text-muted-foreground mt-0.5 text-sm break-words">
-                  {formatDateTime(v.createdAt)}
-                  {v.createdByEmail && <> · {shownEmail(v.createdByEmail)}</>}
+                  <When at={v.createdAt} />
+                  {v.createdByEmail && (
+                    <>
+                      {" "}
+                      ·{" "}
+                      {withEmail(
+                        nameOf(v.createdBy, v.createdByEmail),
+                        tellingEmail(v.createdBy, v.createdByEmail),
+                      )}
+                    </>
+                  )}
                 </p>
               </div>
               <div className="ml-auto flex shrink-0 gap-1">

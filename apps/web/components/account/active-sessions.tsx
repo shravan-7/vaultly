@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { MonitorSmartphone } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { When } from "@/components/app/when";
 import { ConfirmDialog, LoadError, buttonStyles, toast, Mark } from "@/components/app";
 import { ME_QUERY_KEY, SESSIONS_KEY, useActiveSessions, useMe } from "@/lib/account/hooks";
 import { getErrorMessage } from "@/lib/api-errors";
@@ -119,8 +120,8 @@ function SessionRow({
           {session.current && <Mark tone="brand">This session</Mark>}
         </p>
         <p className="text-muted-foreground mt-0.5 text-sm tabular-nums">
-          {session.ipAddress || "Unknown address"} · signed in {formatDateTime(session.startedAt)} ·
-          last used {formatDateTime(session.lastUsedAt)}
+          {session.ipAddress || "Unknown address"} · signed in <When at={session.startedAt} /> ·
+          last used <When at={session.lastUsedAt} />
         </p>
       </div>
       {!session.current && (

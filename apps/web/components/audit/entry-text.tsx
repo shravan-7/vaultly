@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useNameOf, withEmail } from "@/lib/audit/hooks";
+import { shownEmail } from "@/lib/service-accounts/identity";
 import type { AuditEntry } from "@/types";
 import { isEnding, resourceHref } from "./describe";
 import { sentence } from "./sentence";
@@ -19,7 +20,10 @@ export function EntryText({ entry: e }: { entry: AuditEntry }) {
   return (
     <>
       {/* What Vaultly did itself never looks like a person's doing, whatever they call themselves. */}
-      <span className={e.actorId ? "text-foreground font-medium" : "text-muted-foreground italic"}>
+      <span
+        title={e.actorId ? shownEmail(e.actorEmail) : undefined}
+        className={e.actorId ? "text-foreground font-medium" : "text-muted-foreground italic"}
+      >
         {nameOf(e.actorId, e.actorEmail)}
       </span>{" "}
       <span className={isEnding(e.action) ? "text-error" : "text-muted-foreground"}>

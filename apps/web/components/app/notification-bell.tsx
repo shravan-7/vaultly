@@ -5,13 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Popover } from "@base-ui/react/popover";
 import { Bell, Check } from "lucide-react";
-import { formatDateTime } from "@/lib/format";
 import { confirmLeave } from "@/lib/leave-guard";
 import { describeNotification } from "@/lib/notifications/describe";
 import { useNotificationActions, useNotifications } from "@/lib/notifications/hooks";
 import { storePendingInviteId } from "@/lib/workspace/pending-invite";
 import { useWorkspaceStore } from "@/lib/workspace/store";
 import type { AppNotification } from "@/services/notifications";
+import { When } from "@/components/app/when";
 import { LoadError } from "./load-error";
 import { sidebarButton } from "./styles";
 import { Loading } from "@/components/app/loading";
@@ -194,7 +194,7 @@ function NotificationRow({
           )}
           <span className="text-muted-foreground mt-1 block truncate text-sm tabular-nums">
             {n.workspace ? `${n.workspace.name} · ` : ""}
-            {formatDateTime(n.createdAt)}
+            <When at={n.createdAt} />
           </span>
         </span>
       </button>

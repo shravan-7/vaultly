@@ -1,12 +1,13 @@
-import { formatDateTime } from "@/lib/format";
-import { shownEmail } from "@/lib/service-accounts/identity";
+import { When } from "@/components/app/when";
+import { useTellingEmail } from "@/lib/audit/hooks";
 import type { AuditEntry } from "@/types";
 import { EntryText } from "./entry-text";
 import { sentence } from "./sentence";
 
 /** One audit log entry in a short list: what happened, and when. */
 export function ActivityRow({ entry: e }: { entry: AuditEntry }) {
-  const detail = [e.actorId && shownEmail(e.actorEmail), sentence(e).detail]
+  const tellingEmail = useTellingEmail();
+  const detail = [tellingEmail(e.actorId, e.actorEmail), sentence(e).detail]
     .filter(Boolean)
     .join(" · ");
   return (
@@ -15,9 +16,7 @@ export function ActivityRow({ entry: e }: { entry: AuditEntry }) {
         <EntryText entry={e} />
         {detail && <span className="text-muted-foreground"> · {detail}</span>}
       </p>
-      <time dateTime={e.createdAt} className="text-muted-foreground shrink-0 text-sm tabular-nums">
-        {formatDateTime(e.createdAt)}
-      </time>
+      <When at={e.createdAt} className="text-muted-foreground shrink-0 text-sm tabular-nums" />
     </li>
   );
 }

@@ -130,6 +130,10 @@ function useInvalidateSecrets() {
       queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY }),
       queryClient.invalidateQueries({ queryKey: workspaceScopedKey(current?.id, "tags") }),
       queryClient.invalidateQueries({ queryKey: workspaceScopedKey(current?.id, "secrets") }),
+      queryClient.invalidateQueries({
+        queryKey: workspaceScopedKey(current?.id, "secret-health"),
+        refetchType: "none",
+      }),
       queryClient.invalidateQueries({ queryKey: workspaceScopedKey(current?.id, "dashboard") }),
     ]);
   };
@@ -227,16 +231,17 @@ export function useBulkSecrets(vaultId: string) {
 }
 
 /**
- * Checked anew each time the page opens, and only then: the API decrypts every
- * value for it and records that it was asked. Its key is apart from the other
- * secrets', so a live update doesn't ask again.
+ * Checked when the page opens, unless it was a few minutes ago and no secret has
+ * been changed here since: the API decrypts every value for it and records that
+ * it was asked. Its key is apart from the other secrets', so a live update
+ * doesn't ask again.
  */
 export function useSecretHealth(enabled: boolean) {
   const { current } = useCurrentWorkspace();
   return useQuery({
     queryKey: workspaceScopedKey(current?.id, "secret-health"),
     queryFn: () => secretService.health(),
-    staleTime: 0,
+    staleTime: 10 * 60_000,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     enabled: enabled && !!current,

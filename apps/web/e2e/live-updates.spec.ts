@@ -43,7 +43,7 @@ test("others' changes and notifications appear by themselves", async ({ page, re
   await expect(page.getByRole("button", { name: "Notifications, 1 unread" })).toBeVisible(SOON);
   // A member opens only what they're granted (Slice 3.1).
   await expect(page.getByRole("listitem").filter({ hasText: "Brand new" })).toContainText(
-    "No access",
+    "Request access",
     SOON,
   );
 });

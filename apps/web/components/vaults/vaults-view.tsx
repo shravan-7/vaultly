@@ -14,12 +14,14 @@ import {
   fieldStyles,
   toast,
 } from "@/components/app";
+import { When } from "@/components/app/when";
+import { RequestAccess } from "@/components/access/request-access";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { accessEnds, useNow } from "@/lib/access/expiry";
 import { useAskedFor } from "@/hooks/use-asked-for";
 import { useUrlState } from "@/hooks/use-url-state";
 import { getErrorMessage } from "@/lib/api-errors";
-import { count, relativeDays } from "@/lib/format";
+import { count } from "@/lib/format";
 import { can } from "@/lib/workspace/permissions";
 import { usePinVault, useVaultsPages } from "@/lib/vaults/hooks";
 import type { VaultSort } from "@/services/vaults";
@@ -312,8 +314,8 @@ function VaultRow({ vault }: { vault: Vault }) {
         </div>
       </div>
       {locked ? (
-        <span className="text-muted-foreground shrink-0 text-sm lg:col-span-3 lg:px-5">
-          No access · request
+        <span className="relative z-10 flex shrink-0 justify-end lg:col-span-3 lg:pr-3 lg:pl-5">
+          <RequestAccess vaultId={vault.id} vaultName={vault.name} inRow />
         </span>
       ) : (
         <>
@@ -325,7 +327,7 @@ function VaultRow({ vault }: { vault: Vault }) {
           </span>
           <span className="flex items-center justify-between gap-6 lg:pr-3 lg:pl-5">
             <span className="text-muted-foreground text-base whitespace-nowrap max-lg:hidden">
-              {vault.changedAt ? relativeDays(vault.changedAt) : "–"}
+              {vault.changedAt ? <When at={vault.changedAt} /> : "–"}
             </span>
             <PinButton vault={vault} />
           </span>

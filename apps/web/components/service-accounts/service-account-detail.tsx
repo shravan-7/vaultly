@@ -18,6 +18,7 @@ import {
   labelStyles,
   toast,
 } from "@/components/app";
+import { When } from "@/components/app/when";
 import { RequirePermission } from "@/components/app/require-permission";
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 import { formatDate, formatDateTime } from "@/lib/format";
@@ -320,7 +321,7 @@ function TokensTable({
                   {tokenState(t, now)}
                 </td>
                 <td className="text-muted-foreground px-5 py-3.5 text-sm tabular-nums">
-                  {t.lastUsedAt ? formatDateTime(t.lastUsedAt) : "never"}
+                  {t.lastUsedAt ? <When at={t.lastUsedAt} /> : "never"}
                 </td>
                 <td className="px-5 py-3.5 text-right">
                   {live && (

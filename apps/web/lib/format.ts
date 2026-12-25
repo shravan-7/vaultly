@@ -94,5 +94,22 @@ export function relativeDays(iso: string): string {
   return `${-days} ${days === -1 ? "day" : "days"} ago`;
 }
 
+/**
+ * How long ago, as people say it: "just now", "5 min ago", "3 hours ago",
+ * "yesterday", "4 days ago", and the date once that says more.
+ */
+export function timeAgo(iso: string, now: number): string {
+  const at = new Date(iso);
+  const minutes = Math.floor((now - at.getTime()) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const today = new Date(now);
+  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((midnight(today) - midnight(at)) / 86_400_000);
+  if (days === 0) return `${count(Math.floor(minutes / 60), "hour")} ago`;
+  if (days === 1) return "yesterday";
+  return days < 7 ? `${days} days ago` : formatDate(iso);
+}
+
 /** "1 secret", "3 secrets". */
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

@@ -136,23 +136,26 @@ function WorkspaceSettingsForm({ workspace }: { workspace: Workspace }) {
           <h2 id="ws-general">General</h2>
         </header>
         <form onSubmit={handleSubmit(onRename)} noValidate className="space-y-6 pt-5">
-          <div>
-            <label htmlFor="ws-name" className={labelStyles}>
-              Name
-            </label>
-            <div className="mt-2 flex flex-col gap-3 sm:flex-row">
-              <input
-                id="ws-name"
-                autoComplete="off"
-                maxLength={WORKSPACE_NAME_MAX}
-                aria-invalid={errors.name ? true : undefined}
-                aria-describedby={errors.name ? "ws-name-error" : undefined}
-                disabled={rename.isPending}
-                readOnly={!manage}
-                {...register("name")}
-                className={`${fieldStyles} sm:max-w-sm`}
-              />
-              {manage && (
+          {!manage ? (
+            <dl>
+              <Detail term="Name" value={workspace.name} />
+            </dl>
+          ) : (
+            <div>
+              <label htmlFor="ws-name" className={labelStyles}>
+                Name
+              </label>
+              <div className="mt-2 flex flex-col gap-3 sm:flex-row">
+                <input
+                  id="ws-name"
+                  autoComplete="off"
+                  maxLength={WORKSPACE_NAME_MAX}
+                  aria-invalid={errors.name ? true : undefined}
+                  aria-describedby={errors.name ? "ws-name-error" : undefined}
+                  disabled={rename.isPending}
+                  {...register("name")}
+                  className={`${fieldStyles} sm:max-w-sm`}
+                />
                 <button
                   type="submit"
                   className={buttonStyles.primary}
@@ -160,14 +163,14 @@ function WorkspaceSettingsForm({ workspace }: { workspace: Workspace }) {
                 >
                   {rename.isPending ? "Saving…" : "Save name"}
                 </button>
+              </div>
+              {errors.name && (
+                <p id="ws-name-error" role="alert" className={fieldErrorStyles}>
+                  {errors.name.message}
+                </p>
               )}
             </div>
-            {errors.name && (
-              <p id="ws-name-error" role="alert" className={fieldErrorStyles}>
-                {errors.name.message}
-              </p>
-            )}
-          </div>
+          )}
 
           <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-3">
             <Detail term="Address" value={workspace.slug} />

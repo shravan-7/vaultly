@@ -33,6 +33,14 @@ refuses a tag without one.
 ### Changed
 
 - Search lists secrets before vaults, actions and pages.
+- Times read as "5 min ago" or "yesterday", with the exact time when you point
+  at them. The audit log keeps exact times.
+- Recent activity names people without their email address, unless two people
+  here could be taken for each other. The audit log always shows the address.
+- Coming back to **Health** within ten minutes shows the last check, instead of
+  running and logging another. **Check again** runs one.
+- A secrets table sorts by the heading you press.
+- A vault you can't open has a **Request access** button in the list.
 - A new secret starts with its name and values; its description, tags, expiry
   and reminder come after. Outside a vault the form asks which one, instead of a
   question before it.

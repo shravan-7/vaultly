@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { HeartPulse } from "lucide-react";
+import { HeartPulse, RotateCw } from "lucide-react";
 import { EmptyState, LoadError, PageHeader, buttonStyles, fieldStyles } from "@/components/app";
 import { Loading } from "@/components/app/loading";
+import { When } from "@/components/app/when";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { formatDate, relativeDays } from "@/lib/format";
 import { useSecretHealth } from "@/lib/secrets/hooks";
@@ -85,10 +86,22 @@ function HealthList() {
 
   return (
     <div className="mt-7 space-y-5">
-      <p className="text-muted-foreground text-sm" role="status">
-        {checked} secret{checked === 1 ? "" : "s"} checked
-        {total > checked && ` of ${total}, the longest unchanged first`}.
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <p className="text-muted-foreground text-sm" role="status">
+          {checked} secret{checked === 1 ? "" : "s"} checked{" "}
+          <When at={new Date(query.dataUpdatedAt).toISOString()} />
+          {total > checked && `, of ${total}, the longest unchanged first`}.
+        </p>
+        <button
+          type="button"
+          className={buttonStyles.outline}
+          disabled={query.isFetching}
+          onClick={() => void query.refetch()}
+        >
+          <RotateCw size={17} strokeWidth={1.75} aria-hidden="true" />
+          {query.isFetching ? "Checking…" : "Check again"}
+        </button>
+      </div>
       {all.length === 0 ? (
         <EmptyState
           icon={HeartPulse}

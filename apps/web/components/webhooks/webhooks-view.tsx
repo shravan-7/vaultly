@@ -4,9 +4,9 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Webhook as WebhookIcon } from "lucide-react";
+import { When } from "@/components/app/when";
 import { EmptyState, LoadError, Modal, buttonStyles } from "@/components/app";
 import { RequirePermission } from "@/components/app/require-permission";
-import { formatDateTime } from "@/lib/format";
 import { WEBHOOK_FORMATS, webhookState } from "@/lib/webhooks/describe";
 import { useWebhookActions, useWebhooks } from "@/lib/webhooks/hooks";
 import type { Webhook } from "@/services/webhooks";
@@ -113,7 +113,7 @@ function WebhooksTable({ webhooks }: { webhooks: Webhook[] }) {
                 <WebhookState webhook={w} />
               </td>
               <td className="text-muted-foreground px-5 py-3.5 text-sm tabular-nums">
-                {w.lastDeliveryAt ? formatDateTime(w.lastDeliveryAt) : "never"}
+                {w.lastDeliveryAt ? <When at={w.lastDeliveryAt} /> : "never"}
               </td>
             </tr>
           ))}

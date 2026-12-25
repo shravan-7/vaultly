@@ -59,7 +59,8 @@ export function useMarkKnownSecretDone(personId: string) {
  * Names for the log's people. Someone who left is still their address.
  *
  * People choose their names, so one can pass for another's or for Vaultly's.
- * Wherever a name says who did something, `withEmail` or the address goes with it.
+ * Wherever a name says who did something, `withEmail` or the address goes with
+ * it; a short list may leave it out when `useTellingEmail` has none.
  */
 export function useNameOf(): (id: string | null, email: string) => string {
   const { current } = useCurrentWorkspace();
@@ -73,6 +74,44 @@ export function useNameOf(): (id: string | null, email: string) => string {
     (id && names.get(id)) ||
     (isServiceAccountEmail(email) ? "A service account" : email) ||
     "Vaultly";
+}
+
+/**
+ * The address to show beside a name in a short list, or "" when the name can't
+ * be taken for another's. Nobody else here has one that reads the same, it
+ * isn't Vaultly's, and it doesn't mix alphabets that look alike.
+ */
+export function useTellingEmail(): (id: string | null, email: string) => string {
+  const { current } = useCurrentWorkspace();
+  const { data: members } = useMembers(current?.id);
+  const { data: accounts } = useServiceAccounts();
+  const named = [
+    ...(members ?? []).map((m) => [m.userId, m.fullName] as const),
+    ...(accounts ?? []).map((a) => [a.id, a.name] as const),
+  ];
+  return (id, email) => (id && !isUnmistakable(id, named) ? shownEmail(email) : "");
+}
+
+const readsAs = (name: string) =>
+  name
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, "");
+const mixesAlphabets = (name: string) =>
+  /\p{Script=Latin}/u.test(name) && /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(name);
+
+/** Whether the person's name can only be theirs, among everyone's here. */
+export function isUnmistakable(id: string, named: (readonly [string, string])[]): boolean {
+  const name = named.find(([other]) => other === id)?.[1];
+  // Someone who left goes by their address already.
+  if (!name) return true;
+  const same = readsAs(name);
+  return (
+    same !== "" &&
+    same !== "vaultly" &&
+    !mixesAlphabets(name) &&
+    !named.some(([other, theirs]) => other !== id && readsAs(theirs) === same)
+  );
 }
 
 /** "Ada (ada@example.com)": a name nobody else can have. */
