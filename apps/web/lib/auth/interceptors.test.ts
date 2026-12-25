@@ -1,7 +1,9 @@
 import axios, { AxiosError, type AxiosAdapter, type InternalAxiosRequestConfig } from "axios";
+import type * as Refresh from "./refresh";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("./refresh", () => ({
+vi.mock("./refresh", async (importOriginal) => ({
+  isSessionOver: (await importOriginal<typeof Refresh>()).isSessionOver,
   ensureValidAccessToken: vi.fn(),
   refreshAccessToken: vi.fn(),
 }));
@@ -12,6 +14,11 @@ import { authStore } from "./store";
 import { swapSession } from "./swap";
 
 const mockRefresh = vi.mocked(refreshAccessToken);
+
+beforeEach(() => window.history.replaceState(null, "", "/vaults"));
+
+/** The API's answer to a refresh whose session is over. */
+const refused = new AxiosError("no", "ERR_BAD_REQUEST", undefined, null, { status: 401 } as never);
 
 /** An adapter that answers every request with 401, as the API does for a dead token. */
 const unauthorized: AxiosAdapter = (config: InternalAxiosRequestConfig) =>
@@ -49,7 +56,7 @@ describe("auth interceptors: 401 recovery", () => {
       fullName: "U",
       emailVerified: true,
     });
-    mockRefresh.mockRejectedValue(new Error("refresh failed"));
+    mockRefresh.mockRejectedValue(refused);
     const assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
 
     await expect(clientWithInterceptors().get("/workspaces")).rejects.toBeInstanceOf(AxiosError);
@@ -57,10 +64,57 @@ describe("auth interceptors: 401 recovery", () => {
     assign.mockRestore();
   });
 
+  // Leaving a page cuts its requests off, and an API being upgraded is away for
+  // a moment. Neither ends the session.
+  it.each([
+    ["was cut off", undefined, false],
+    ["met an error of the API's own", 503, false],
+    ["was refused", 401, true],
+    ["was refused to a disabled account", 403, true],
+  ])("when the refresh %s", async (_, status, signsOut) => {
+    authStore.getState().setSession("old-token", {
+      id: "u1",
+      email: "u@example.com",
+      fullName: "U",
+      emailVerified: true,
+    });
+    const response = status && { status, statusText: "", data: {}, headers: {}, config: {} };
+    const failure = new AxiosError("no", "ERR_NETWORK", undefined, null, response as never);
+    mockRefresh.mockRejectedValue(failure);
+    const assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
+
+    const failed = await clientWithInterceptors()
+      .get("/workspaces")
+      .catch((err: unknown) => err);
+    expect(failed === failure).toBe(!signsOut);
+    expect(authStore.getState().isAuthenticated).toBe(!signsOut);
+    expect(assign).toHaveBeenCalledTimes(signsOut ? 1 : 0);
+    assign.mockRestore();
+  });
+
   // A 401 that survives a successful refresh is the endpoint's answer, not an
   // expired session: retry exactly once, then give up. The retry marker used
   // to be a Symbol, which axios drops when it rebuilds the config, so this
   // looped forever.
+  it.each(["/signin", "/signup", "/invite"])(
+    "stays on %s when the session is over",
+    async (path) => {
+      window.history.replaceState(null, "", `${path}?next=%2Fsecrets`);
+      authStore.getState().setSession("old-token", {
+        id: "u1",
+        email: "u@example.com",
+        fullName: "U",
+        emailVerified: true,
+      });
+      mockRefresh.mockRejectedValue(refused);
+      const assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
+      await expect(clientWithInterceptors().get("/instance")).rejects.toBeInstanceOf(AxiosError);
+      expect(authStore.getState().isAuthenticated).toBe(false);
+      expect(assign).not.toHaveBeenCalled();
+      assign.mockRestore();
+    },
+  );
+
   it("retries a request at most once, even when the refresh succeeds", async () => {
     authStore.getState().setSession("old-token", {
       id: "u1",
@@ -183,7 +237,7 @@ describe("auth interceptors: session swaps (two-factor on or off)", () => {
     vi.mocked(ensureValidAccessToken).mockImplementation(
       async () => authStore.getState().accessToken ?? "",
     );
-    mockRefresh.mockRejectedValue(new Error("refresh failed"));
+    mockRefresh.mockRejectedValue(refused);
     const assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
     const client = clientWithInterceptors();
 

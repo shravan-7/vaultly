@@ -3,9 +3,12 @@ import { API_BASE } from "./env";
 import {
   AuthTraffic,
   messages,
+  PASSWORD,
   registerUser,
   routeDataThroughRealAuth,
+  seedWorkspace,
   signIn,
+  signInForFeatureTest,
   skewClientClockBehind,
   waitForServerSideExpiry,
 } from "./support";
@@ -116,6 +119,54 @@ test.describe("access-token expiry recovery against the live API", () => {
 
     await expect(page).toHaveURL(/\/dashboard$/);
     expect((await persistedSession(page))?.isAuthenticated).toBe(true);
+  });
+
+  test("a refresh that gets no answer doesn't sign the user out", async ({ page, request }) => {
+    const email = await registerUser(request);
+    await seedWorkspace(request, email, "Acme");
+    await signInForFeatureTest(page, email);
+
+    // The API is away: a restart, a dropped connection, or a page left early.
+    let cutOff = 0;
+    const refresh = `${API_BASE}/auth/refresh`;
+    await page.route(refresh, (route) => {
+      cutOff += 1;
+      return route.abort();
+    });
+    // A reload drops the access token, so the page has to ask for one.
+    await page.reload();
+    await expect.poll(() => cutOff).toBeGreaterThan(0);
+    await expect(page).toHaveURL(/\/dashboard$/);
+    expect((await persistedSession(page))?.isAuthenticated).toBe(true);
+
+    await page.unroute(refresh);
+    await page.goto("/vaults");
+    await expect(page.getByRole("heading", { name: "Vaults", exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/\/vaults$/);
+  });
+
+  test("signing in again after the session ended goes back to where you were", async ({
+    page,
+    context,
+    request,
+  }) => {
+    const email = await registerUser(request, { twoFactor: false });
+    await seedWorkspace(request, email, "Acme");
+    await signInForFeatureTest(page, email);
+
+    // The cookie is gone; this tab still believes it's signed in.
+    await context.clearCookies();
+    const found = page.waitForResponse(
+      (res) => res.url() === `${API_BASE}/auth/refresh` && res.status() === 401,
+    );
+    await page.goto("/secrets", { waitUntil: "commit" });
+    await page.locator("#email").fill(email);
+    await found;
+    await expect.poll(async () => (await persistedSession(page))?.isAuthenticated).toBe(false);
+    await page.locator("#password").fill(PASSWORD);
+    await expect(page.locator("#email")).toHaveValue(email);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/secrets$/);
   });
 
   test("C: a replayed, rotated-out refresh cookie is rejected and signs the user out", async ({

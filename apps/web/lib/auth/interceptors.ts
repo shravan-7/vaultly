@@ -1,7 +1,9 @@
 import type { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from "axios";
+import { queryClient } from "@/lib/query-client";
 import { AUTH_PATHS, REFRESH_PATH } from "./constants";
-import { ensureValidAccessToken, refreshAccessToken } from "./refresh";
+import { ensureValidAccessToken, isSessionOver, refreshAccessToken } from "./refresh";
 import { onReverifyError } from "./reverify";
+import { isProtectedRoute } from "./routes";
 import { goToSignIn } from "./sign-in-page";
 import { isSwapRequest, pendingSessionSwap } from "./swap";
 import { authStore } from "./store";
@@ -82,10 +84,19 @@ function redirectUnlessSwappedIn(): void {
   swap.then(settle, settle);
 }
 
-/** Clear the session and hard-navigate to signin (used on unrecoverable 401s). */
+/**
+ * Clear the session and hard-navigate to signin (used on unrecoverable 401s).
+ * A page that needs no session stays: on /signin itself, loading it again
+ * would drop what's typed and the ?next= to go back to.
+ */
 function clearSessionAndRedirect(): void {
   if (typeof window === "undefined") return;
   authStore.getState().clearSession();
+  if (!isProtectedRoute(window.location.pathname)) {
+    // What pages of the session left behind; this page's own is in use.
+    queryClient.removeQueries({ type: "inactive" });
+    return;
+  }
   goToSignIn();
 }
 
@@ -101,8 +112,9 @@ function refreshedSince(config: InternalAxiosRequestConfig): string | null {
 }
 
 /**
- * 401 recovery: refresh-once-and-retry on the same client, terminal logout on
- * unrecoverable failure.
+ * 401 recovery: refresh-once-and-retry on the same client, terminal logout when
+ * the API refuses the refresh. When it couldn't be asked, only this request
+ * fails, for that reason; the next one tries again.
  */
 async function onResponseError(client: AxiosInstance, error: AxiosError): Promise<unknown> {
   const status = error.response?.status;
@@ -148,7 +160,8 @@ async function onResponseError(client: AxiosInstance, error: AxiosError): Promis
     const token = refreshedSince(config) ?? (await refreshAccessToken());
     config.headers.Authorization = `Bearer ${token}`;
     return client.request(config);
-  } catch {
+  } catch (err) {
+    if (!isSessionOver(err)) return Promise.reject(err as Error);
     clearSessionAndRedirect();
     return Promise.reject(error);
   }

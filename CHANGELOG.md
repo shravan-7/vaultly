@@ -28,7 +28,8 @@ refuses a tag without one.
   highlighted one's value with Ctrl C (⌘C on a Mac). From it you can also add a
   secret, ask someone for one and invite people, on any page.
 - **Ask for a secret** on the Share links page.
-- API: `GET /vaults/:vault_id/secrets/:id/outline`.
+- API: `GET /vaults/:vault_id/secrets/:id/outline`, and `recipient` on a share
+  link.
 
 ### Changed
 
@@ -75,6 +76,12 @@ refuses a tag without one.
   they covered the page, so clicks did nothing.
 - **New secret** in a vault keeps that vault when it's clicked before the page has finished loading. With one
   vault to choose from, it's chosen already.
+- A session refresh that got no answer signed people out: the API restarting
+  during an upgrade, a dropped connection, or in Firefox a click at the wrong
+  moment. Only the API refusing it does now.
+- A page opened while the API is away loads once it's back.
+- Opening a page after your session ran out, and signing in, takes you to that page. The sign-in page loaded
+  twice: it forgot the page, and what you had typed.
 
 ## [0.7.0] - 2026-12-25
 
