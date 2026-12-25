@@ -34,7 +34,7 @@ const registerSchema = z
 type RegisterForm = z.infer<typeof registerSchema>;
 
 const inputClass =
-  "mt-2 w-full rounded-lg border border-field bg-card px-3 py-2.5 text-[13px] text-foreground transition-colors placeholder:text-faint focus:border-sage disabled:cursor-not-allowed disabled:opacity-50";
+  "mt-2 w-full rounded-lg border border-field bg-card px-3 py-2.5 text-sm text-foreground transition-colors placeholder:text-faint focus:border-brand disabled:cursor-not-allowed disabled:opacity-50";
 
 export default function SignupPage() {
   const [error, setError] = useState<string | null>(null);
@@ -125,13 +125,13 @@ export default function SignupPage() {
             <h1 className="text-foreground text-2xl font-semibold tracking-[-0.02em]">
               Check your email
             </h1>
-            <p className="text-muted-foreground mx-auto mt-3 max-w-[38ch] text-[13px] leading-relaxed">
+            <p className="text-muted-foreground mx-auto mt-3 max-w-[38ch] text-sm leading-relaxed">
               Your account is ready. We sent a verification link to your address: open it, then sign
               in.
             </p>
             <Link
               href={signinHref}
-              className="bg-sage-pill text-sage-pill-foreground hover:bg-sage-pill-hover mt-6 inline-flex h-11 items-center justify-center rounded-lg px-6 text-[13px] font-medium transition-colors"
+              className="bg-primary text-primary-foreground hover:bg-primary-hover mt-6 inline-flex h-11 items-center justify-center rounded-lg px-6 text-sm font-medium transition-colors"
             >
               Continue to sign in
             </Link>
@@ -149,13 +149,13 @@ export default function SignupPage() {
             <h1 className="text-foreground text-2xl font-semibold tracking-[-0.02em]">
               Sign-up is closed
             </h1>
-            <p className="text-muted-foreground mx-auto mt-3 max-w-[40ch] text-[13px] leading-relaxed">
+            <p className="text-muted-foreground mx-auto mt-3 max-w-[40ch] text-sm leading-relaxed">
               This Vaultly instance isn&apos;t taking new accounts. Ask whoever runs it to create
               one for you, or to invite you to a workspace.
             </p>
             <Link
               href={signinHref}
-              className="bg-sage-pill text-sage-pill-foreground hover:bg-sage-pill-hover mt-6 inline-flex h-11 items-center justify-center rounded-lg px-6 text-[13px] font-medium transition-colors"
+              className="bg-primary text-primary-foreground hover:bg-primary-hover mt-6 inline-flex h-11 items-center justify-center rounded-lg px-6 text-sm font-medium transition-colors"
             >
               Sign in instead
             </Link>
@@ -194,13 +194,13 @@ export default function SignupPage() {
             <h1 className="text-foreground mt-8 text-2xl font-semibold tracking-[-0.02em]">
               Create your account
             </h1>
-            <p className="text-muted-foreground mt-2 text-[13px]">
+            <p className="text-muted-foreground mt-2 text-sm">
               An account of your own on this Vaultly.
             </p>
           </div>
 
           {(invitedHere || notice) && (
-            <p role="note" className="text-foreground mb-6 text-[13px] leading-relaxed">
+            <p role="note" className="text-foreground mb-6 text-sm leading-relaxed">
               {invitedHere
                 ? "You're here to join a workspace: create the account your invitation was sent to, and the invite continues from here."
                 : notice}
@@ -210,7 +210,7 @@ export default function SignupPage() {
           {/* Correction ink — a retryable error is a correction, not a
  record; red print on cream, never the irreversible stamp */}
           {error && (
-            <p role="alert" className="text-error mb-6 text-[13px] leading-relaxed">
+            <p role="alert" className="text-error mb-6 text-sm leading-relaxed">
               {error}
             </p>
           )}
@@ -219,7 +219,7 @@ export default function SignupPage() {
           <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-5">
             <div>
               <label htmlFor="fullName">
-                <span className="text-foreground block text-[13px] leading-snug font-medium">
+                <span className="text-foreground block text-sm leading-snug font-medium">
                   Full name
                 </span>
               </label>
@@ -235,7 +235,7 @@ export default function SignupPage() {
                 placeholder="Jane Doe"
               />
               {errors.fullName && (
-                <p id="fullName-error" className="text-error mt-1.5 text-[13px]">
+                <p id="fullName-error" className="text-error mt-1.5 text-sm">
                   {errors.fullName.message}
                 </p>
               )}
@@ -243,7 +243,7 @@ export default function SignupPage() {
 
             <div>
               <label htmlFor="email">
-                <span className="text-foreground block text-[13px] leading-snug font-medium">
+                <span className="text-foreground block text-sm leading-snug font-medium">
                   Email
                 </span>
               </label>
@@ -259,7 +259,7 @@ export default function SignupPage() {
                 placeholder="you@example.com"
               />
               {errors.email && (
-                <p id="email-error" className="text-error mt-1.5 text-[13px]">
+                <p id="email-error" className="text-error mt-1.5 text-sm">
                   {errors.email.message}
                 </p>
               )}
@@ -267,7 +267,7 @@ export default function SignupPage() {
 
             <div>
               <label htmlFor="password">
-                <span className="text-foreground block text-[13px] leading-snug font-medium">
+                <span className="text-foreground block text-sm leading-snug font-medium">
                   Password
                 </span>
               </label>
@@ -297,11 +297,11 @@ export default function SignupPage() {
                   )}
                 </button>
               </div>
-              <p className="text-faint mt-1.5 text-[13px]">
+              <p className="text-faint mt-1.5 text-sm">
                 Stored only as a hash: nobody can read it back, admins included.
               </p>
               {errors.password && (
-                <p id="password-error" className="text-error mt-1.5 text-[13px]">
+                <p id="password-error" className="text-error mt-1.5 text-sm">
                   {errors.password.message}
                 </p>
               )}
@@ -309,9 +309,9 @@ export default function SignupPage() {
               {password && passwordStrength && (
                 <div aria-live="polite" className="mt-2.5 space-y-1.5">
                   <StrengthMeter strength={passwordStrength} />
-                  <ul className="text-faint flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
+                  <ul className="text-faint flex flex-wrap gap-x-4 gap-y-1 text-sm">
                     {passwordStrength.criteria.map((c) => (
-                      <li key={c.hint} className={c.met ? "text-sage" : undefined}>
+                      <li key={c.hint} className={c.met ? "text-brand" : undefined}>
                         {c.hint}
                       </li>
                     ))}
@@ -322,7 +322,7 @@ export default function SignupPage() {
 
             <div>
               <label htmlFor="confirmPassword">
-                <span className="text-foreground block text-[13px] leading-snug font-medium">
+                <span className="text-foreground block text-sm leading-snug font-medium">
                   Confirm password
                 </span>
               </label>
@@ -353,16 +353,16 @@ export default function SignupPage() {
                 </button>
               </div>
               {errors.confirmPassword && (
-                <p id="confirmPassword-error" className="text-error mt-1.5 text-[13px]">
+                <p id="confirmPassword-error" className="text-error mt-1.5 text-sm">
                   {errors.confirmPassword.message}
                 </p>
               )}
               {/* Match check */}
               {password && confirmPassword && (
-                <div aria-live="polite" className="mt-2.5 flex items-center gap-1.5 text-[13px]">
+                <div aria-live="polite" className="mt-2.5 flex items-center gap-1.5 text-sm">
                   {password === confirmPassword ? (
                     <>
-                      <Check className="text-sage size-3.5" strokeWidth={2.5} />
+                      <Check className="text-brand size-3.5" strokeWidth={2.5} />
                       <span className="text-muted-foreground">passwords match</span>
                     </>
                   ) : (
@@ -378,7 +378,7 @@ export default function SignupPage() {
             <button
               type="submit"
               disabled={isLoading}
-              className="bg-sage-pill text-sage-pill-foreground hover:bg-sage-pill-hover inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-6 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50"
+              className="bg-primary text-primary-foreground hover:bg-primary-hover inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-6 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50"
             >
               {isLoading ? (
                 <>
@@ -406,11 +406,11 @@ export default function SignupPage() {
           </form>
           <ProviderButtons next={next} disabled={isLoading} />
 
-          <div className="text-muted-foreground border-border-subtle mt-6 border-t pt-5 text-center text-[13px]">
+          <div className="text-muted-foreground border-border-subtle mt-6 border-t pt-5 text-center text-sm">
             Already have an account?{" "}
             <Link
               href={signinHref}
-              className="decoration-sage-wash text-sage hover:text-foreground underline underline-offset-[4px] transition-colors"
+              className="decoration-brand-wash text-brand hover:text-foreground underline underline-offset-[4px] transition-colors"
             >
               Sign in
             </Link>
@@ -418,9 +418,7 @@ export default function SignupPage() {
         </div>
       </div>
 
-      <p className="text-muted-foreground mt-6 text-center text-[13px]">
-        Open source and self-hosted.
-      </p>
+      <p className="text-muted-foreground mt-6 text-center text-sm">Open source and self-hosted.</p>
     </div>
   );
 }

@@ -202,12 +202,12 @@ function VaultList({
       ) : isLoadingError ? (
         <LoadError what="vaults" onRetry={() => void refetch()} />
       ) : vaults.length === 0 ? (
-        <div className="text-muted-foreground border-border bg-card rounded-xl border px-5 py-8 text-center text-[14px]">
+        <div className="text-muted-foreground border-border bg-card rounded-xl border px-5 py-8 text-center text-base">
           <p>No vaults match &ldquo;{deferredSearch}&rdquo;.</p>
           <button
             type="button"
             onClick={() => setSearch("")}
-            className="text-sage hover:bg-sage-wash mt-3 inline-flex h-8 items-center justify-center rounded-lg px-3 text-[13px] font-medium transition-colors"
+            className="text-brand hover:bg-brand-wash mt-3 inline-flex h-8 items-center justify-center rounded-lg px-3 text-sm font-medium transition-colors"
           >
             Clear search
           </button>
@@ -226,7 +226,7 @@ function VaultList({
       )}
       {total > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p aria-live="polite" className="text-faint text-[13px]">
+          <p aria-live="polite" className="text-faint text-sm">
             {vaults.length} of {total} vaults
           </p>
           {hasNextPage && (
@@ -274,16 +274,16 @@ function VaultRow({ vault }: { vault: Vault }) {
       <div className="min-w-0 flex-1">
         <Link
           href={`/vaults/${vault.id}`}
-          className="text-foreground block truncate text-[14px] font-medium after:absolute after:inset-0"
+          className="text-foreground block truncate text-base font-medium after:absolute after:inset-0"
         >
           {vault.name}
         </Link>
         {vault.description && (
-          <p className="text-muted-foreground mt-0.5 truncate text-[13px]">{vault.description}</p>
+          <p className="text-muted-foreground mt-0.5 truncate text-sm">{vault.description}</p>
         )}
         {vault.access === "granted" && vault.accessExpiresAt && (
           <p
-            className={`mt-0.5 text-[13px] ${
+            className={`mt-0.5 text-sm ${
               accessTone(vault.accessExpiresAt, now) === "warning"
                 ? "text-warning"
                 : accessTone(vault.accessExpiresAt, now) === "error"
@@ -296,7 +296,7 @@ function VaultRow({ vault }: { vault: Vault }) {
         )}
         {/* On a phone the columns don't fit beside the name. */}
         {!locked && (
-          <p className="text-faint mt-1 text-[13px] sm:hidden">
+          <p className="text-faint mt-1 text-sm sm:hidden">
             {count(vault.secretCount ?? 0, "secret")}
             {vault.peopleCount !== undefined &&
               ` · ${count(vault.peopleCount, "person", "people")}`}
@@ -305,7 +305,7 @@ function VaultRow({ vault }: { vault: Vault }) {
         )}
       </div>
       {locked ? (
-        <span className="text-faint inline-flex shrink-0 items-center gap-1.5 text-[13px]">
+        <span className="text-faint inline-flex shrink-0 items-center gap-1.5 text-sm">
           <Lock size={13} strokeWidth={1.75} aria-hidden="true" />
           No access · request
         </span>
@@ -316,15 +316,15 @@ function VaultRow({ vault }: { vault: Vault }) {
               <Mark tone="warning">{`${expiring} expiring`}</Mark>
             </span>
           )}
-          <span className="text-foreground w-20 shrink-0 text-right text-[13px] tabular-nums max-sm:hidden">
+          <span className="text-foreground w-20 shrink-0 text-right text-sm tabular-nums max-sm:hidden">
             {count(vault.secretCount ?? 0, "secret")}
           </span>
           {vault.peopleCount !== undefined && (
-            <span className="text-muted-foreground w-20 shrink-0 text-right text-[13px] tabular-nums max-sm:hidden">
+            <span className="text-muted-foreground w-20 shrink-0 text-right text-sm tabular-nums max-sm:hidden">
               {count(vault.peopleCount, "person", "people")}
             </span>
           )}
-          <span className="text-faint w-36 shrink-0 text-right text-[13px] max-lg:hidden">
+          <span className="text-faint w-36 shrink-0 text-right text-sm max-lg:hidden">
             {vault.changedAt ? `changed ${relativeDays(vault.changedAt)}` : ""}
           </span>
           <PinButton vault={vault} />
@@ -357,7 +357,7 @@ function PinButton({ vault }: { vault: Vault }) {
         size={14}
         strokeWidth={1.75}
         aria-hidden="true"
-        className={pinned ? "text-sage fill-current" : ""}
+        className={pinned ? "text-brand fill-current" : ""}
       />
     </button>
   );

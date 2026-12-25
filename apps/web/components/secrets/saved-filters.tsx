@@ -67,7 +67,7 @@ export function SavedFiltersMenu({
       >
         <Bookmark size={14} strokeWidth={1.75} aria-hidden="true" />
         Saved
-        <span className="font-mono text-[13px] tabular-nums">({saved.length})</span>
+        <span className="text-sm tabular-nums">({saved.length})</span>
       </button>
       {open && (
         <ul
@@ -79,7 +79,7 @@ export function SavedFiltersMenu({
             <li key={f.id} className="border-border-subtle flex items-center gap-1 px-2 py-1.5">
               <button
                 type="button"
-                className="text-foreground hover:bg-muted min-w-0 flex-1 truncate rounded-sm px-2 py-1.5 text-left text-[13px]"
+                className="text-foreground hover:bg-muted min-w-0 flex-1 truncate rounded-sm px-2 py-1.5 text-left text-sm"
                 onClick={() => {
                   onApply(toFilters(f));
                   setOpen(false);
@@ -150,7 +150,7 @@ export function SaveFilterButton({
     <>
       <button
         type="button"
-        className={`${buttonStyles.ghost} h-6 px-2 text-[13px]`}
+        className={`${buttonStyles.ghost} h-6 px-2 text-sm`}
         onClick={() => setOpen(true)}
       >
         Save filter

@@ -53,7 +53,7 @@ export function YourAccount({ className }: { className?: string }) {
 function Fact({ title, children }: { title: string; children: ReactNode }) {
   return (
     <li>
-      <p className="text-foreground text-[14px] font-medium">{title}</p>
+      <p className="text-foreground text-base font-medium">{title}</p>
       {children}
     </li>
   );

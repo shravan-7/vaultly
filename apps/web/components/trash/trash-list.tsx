@@ -56,8 +56,8 @@ export function TrashList({
             />
           )}
           <div className="min-w-0 flex-1 basis-56">
-            <p className="text-foreground truncate text-[14px] font-medium">{item.name}</p>
-            <p className="text-muted-foreground mt-0.5 text-[13px]">
+            <p className="text-foreground truncate text-base font-medium">{item.name}</p>
+            <p className="text-muted-foreground mt-0.5 text-sm">
               {item.detail}
               {item.deletedAt && <DeletedFor deletedAt={item.deletedAt} days={days} />}
             </p>

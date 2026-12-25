@@ -124,17 +124,17 @@ function AccountPage({ account }: { account: ServiceAccountDetail }) {
       <div>
         <Link
           href="/settings/service-accounts"
-          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-[13px]"
+          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-sm"
         >
           <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
           Service accounts
         </Link>
         <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="text-foreground truncate text-[19px] font-semibold tracking-[-0.01em]">
+            <h2 className="text-foreground truncate text-xl font-semibold tracking-[-0.01em]">
               {account.name}
             </h2>
-            <p className="text-faint mt-1 font-mono text-[13px] tabular-nums">
+            <p className="text-faint mt-1 text-sm tabular-nums">
               Created {formatDate(account.createdAt)}
               {account.createdByName ? ` by ${account.createdByName}` : ""}
             </p>
@@ -154,7 +154,7 @@ function AccountPage({ account }: { account: ServiceAccountDetail }) {
         aria-labelledby="sa-access"
         className="border-border bg-card space-y-4 rounded-xl border p-5"
       >
-        <h3 id="sa-access" className="text-foreground text-[15px] font-semibold">
+        <h3 id="sa-access" className="text-foreground text-base font-semibold">
           Role
         </h3>
         <div className="flex flex-wrap items-end gap-4">
@@ -173,7 +173,7 @@ function AccountPage({ account }: { account: ServiceAccountDetail }) {
               <option value="member">Member</option>
             </select>
           </div>
-          <p className="text-muted-foreground pb-2 text-[13px]">{SA_ROLE_HINT[account.role]}.</p>
+          <p className="text-muted-foreground pb-2 text-sm">{SA_ROLE_HINT[account.role]}.</p>
         </div>
       </section>
 
@@ -181,7 +181,7 @@ function AccountPage({ account }: { account: ServiceAccountDetail }) {
 
       <section aria-labelledby="sa-tokens" className="border-border bg-card rounded-xl border">
         <header className="border-border flex flex-wrap items-center justify-between gap-2 border-b px-5 py-4">
-          <h3 id="sa-tokens" className="text-foreground text-[15px] font-semibold">
+          <h3 id="sa-tokens" className="text-foreground text-base font-semibold">
             Tokens
           </h3>
           <button type="button" className={buttonStyles.primary} onClick={() => setMinting(true)}>
@@ -189,7 +189,7 @@ function AccountPage({ account }: { account: ServiceAccountDetail }) {
           </button>
         </header>
         {account.tokens.length === 0 ? (
-          <p className="text-muted-foreground px-5 py-6 text-[13.5px]">
+          <p className="text-muted-foreground px-5 py-6 text-sm">
             No tokens yet. Create one for each place it runs, so each can be revoked alone.
           </p>
         ) : (
@@ -228,7 +228,7 @@ function AccountVaults({ account }: { account: ServiceAccountDetail }) {
   return (
     <section aria-labelledby="sa-vaults" className="border-border bg-card rounded-xl border">
       <header className="border-border flex flex-wrap items-center justify-between gap-2 border-b px-5 py-4">
-        <h3 id="sa-vaults" className="text-foreground text-[15px] font-semibold">
+        <h3 id="sa-vaults" className="text-foreground text-base font-semibold">
           Vaults
         </h3>
         <button type="button" className={buttonStyles.outline} onClick={() => setGranting(true)}>
@@ -242,7 +242,7 @@ function AccountVaults({ account }: { account: ServiceAccountDetail }) {
           <LoadError what="its vaults" onRetry={() => void query.refetch()} />
         </div>
       ) : grants.length === 0 ? (
-        <p className="text-muted-foreground px-5 py-6 text-[13.5px]">
+        <p className="text-muted-foreground px-5 py-6 text-sm">
           It can&apos;t open any vault yet, so its tokens read nothing.
         </p>
       ) : (
@@ -317,18 +317,16 @@ function TokensTable({
               <tr key={t.id} className="border-border-subtle border-b last:border-b-0">
                 <td className="px-5 py-3.5">
                   <span
-                    className={`text-[14px] font-medium ${live ? "text-foreground" : "text-faint line-through"}`}
+                    className={`text-base font-medium ${live ? "text-foreground" : "text-faint line-through"}`}
                   >
                     {t.name}
                   </span>
-                  <span className="text-faint mt-0.5 block font-mono text-[13px] tabular-nums">
-                    {t.prefix}…
-                  </span>
+                  <span className="text-faint mt-0.5 block text-sm tabular-nums">{t.prefix}…</span>
                 </td>
-                <td className="text-muted-foreground px-5 py-3.5 font-mono text-[13px] tabular-nums">
+                <td className="text-muted-foreground px-5 py-3.5 text-sm tabular-nums">
                   {tokenState(t, now)}
                 </td>
-                <td className="text-muted-foreground px-5 py-3.5 font-mono text-[13px] tabular-nums">
+                <td className="text-muted-foreground px-5 py-3.5 text-sm tabular-nums">
                   {t.lastUsedAt ? formatDateTime(t.lastUsedAt) : "never"}
                 </td>
                 <td className="px-5 py-3.5 text-right">
@@ -431,14 +429,14 @@ function NewTokenDialog({
         <div className="space-y-5">
           <div className="border-border-subtle flex items-center gap-2 rounded-sm border px-3 py-2.5">
             <code
-              className="text-foreground min-w-0 flex-1 font-mono text-[13px] break-all tabular-nums"
+              className="text-foreground min-w-0 flex-1 font-mono text-sm break-all tabular-nums"
               aria-label="Token"
             >
               {created.token}
             </code>
             <CopyButton value={created.token} what="token" />
           </div>
-          <p className="text-muted-foreground font-mono text-[13px] tabular-nums">
+          <p className="text-muted-foreground text-sm tabular-nums">
             {created.expiresAt ? `Expires ${formatDateTime(created.expiresAt)}` : "No expiry"}
           </p>
           <div className="flex justify-end">

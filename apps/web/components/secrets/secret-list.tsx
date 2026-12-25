@@ -249,7 +249,7 @@ export function SecretList({ vault }: { vault?: Vault }) {
           <SlidersHorizontal size={14} strokeWidth={1.75} aria-hidden="true" />
           Filters
           {activeFilters.length > 0 && (
-            <span className="font-mono text-[13px] tabular-nums">({activeFilters.length})</span>
+            <span className="text-sm tabular-nums">({activeFilters.length})</span>
           )}
         </button>
         <select
@@ -289,7 +289,7 @@ export function SecretList({ vault }: { vault?: Vault }) {
                 size={14}
                 strokeWidth={1.75}
                 aria-hidden="true"
-                className={state.favorites ? "text-sage fill-current" : ""}
+                className={state.favorites ? "text-brand fill-current" : ""}
               />
               Favorites
             </button>
@@ -307,7 +307,7 @@ export function SecretList({ vault }: { vault?: Vault }) {
               key={f.key}
               type="button"
               onClick={f.clear}
-              className="border-border text-foreground inline-flex h-6 items-center gap-1 rounded-md border px-2 font-mono text-[13px] tabular-nums"
+              className="border-border text-foreground inline-flex h-6 items-center gap-1 rounded-md border px-2 text-sm tabular-nums"
               aria-label={`Remove filter ${f.label}`}
             >
               {f.label}
@@ -316,7 +316,7 @@ export function SecretList({ vault }: { vault?: Vault }) {
           ))}
           <button
             type="button"
-            className={`${buttonStyles.ghost} h-6 px-2 text-[13px]`}
+            className={`${buttonStyles.ghost} h-6 px-2 text-sm`}
             onClick={clearFilters}
           >
             Clear all
@@ -331,7 +331,7 @@ export function SecretList({ vault }: { vault?: Vault }) {
         <LoadError what="secrets" onRetry={() => void refetch()} />
       ) : secrets.length === 0 ? (
         <div className="border-border bg-card flex flex-wrap items-center justify-between gap-3 rounded-xl border px-5 py-6">
-          <p className="text-muted-foreground text-[14px]">No secrets match these filters.</p>
+          <p className="text-muted-foreground text-base">No secrets match these filters.</p>
           <button type="button" className={buttonStyles.ghost} onClick={clearFilters}>
             Clear filters
           </button>
@@ -339,7 +339,7 @@ export function SecretList({ vault }: { vault?: Vault }) {
       ) : (
         <>
           {canSelect && (
-            <label className="text-muted-foreground flex w-fit items-center gap-3 px-4 text-[13px] sm:px-5">
+            <label className="text-muted-foreground flex w-fit items-center gap-3 px-4 text-sm sm:px-5">
               <input
                 type="checkbox"
                 checked={selected.length === secrets.length}
@@ -388,20 +388,20 @@ export function SecretList({ vault }: { vault?: Vault }) {
                       <div className="flex flex-wrap items-center gap-2">
                         <Link
                           href={`/vaults/${secret.vaultId}/secrets/${secret.id}`}
-                          className="text-foreground truncate text-[14px] font-medium after:absolute after:inset-0"
+                          className="text-foreground truncate text-base font-medium after:absolute after:inset-0"
                         >
                           {secret.label}
                         </Link>
                         <EnvBadge env={secret.environmentTag} />
                         <StatusBadge status={secret.status} />
                         {secret.expiringSoon && secret.expiresAt && (
-                          <span className="text-warning inline-flex h-5 items-center font-mono text-[13px] tabular-nums">
+                          <span className="text-warning inline-flex h-5 items-center text-sm tabular-nums">
                             expires {relativeDays(secret.expiresAt)}
                           </span>
                         )}
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                        <span className="text-muted-foreground text-[13px]">
+                        <span className="text-muted-foreground text-sm">
                           {spec.label}
                           {secret.vaultName && ` in ${secret.vaultName}`}
                         </span>
@@ -413,7 +413,7 @@ export function SecretList({ vault }: { vault?: Vault }) {
                         ))}
                       </div>
                     </div>
-                    <span className="text-faint hidden shrink-0 text-right font-mono text-[13px] tabular-nums sm:block">
+                    <span className="text-faint hidden shrink-0 text-right text-sm tabular-nums sm:block">
                       {/* Expiring soon is said beside the name. */}
                       {secret.expiresAt && !secret.expiringSoon && secret.status !== "trashed" && (
                         <span
@@ -555,7 +555,7 @@ function FilterPanel({
       <fieldset className="sm:col-span-3">
         <legend className="microcap">Tags</legend>
         {tagChoices.length === 0 ? (
-          <p className="text-faint mt-2 text-[13px]">No tags in use yet.</p>
+          <p className="text-faint mt-2 text-sm">No tags in use yet.</p>
         ) : (
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             {tagChoices.map((tag) => (
@@ -564,7 +564,7 @@ function FilterPanel({
                 type="button"
                 aria-pressed={filters.tags.includes(tag)}
                 onClick={() => onChange({ ...filters, tags: toggle(filters.tags, tag) })}
-                className={`inline-flex h-6 items-center rounded-md border px-2 font-mono text-[13px] tabular-nums ${
+                className={`inline-flex h-6 items-center rounded-md border px-2 text-sm tabular-nums ${
                   filters.tags.includes(tag)
                     ? "border-foreground text-foreground bg-muted"
                     : "border-border text-muted-foreground"
@@ -575,7 +575,7 @@ function FilterPanel({
             ))}
           </div>
         )}
-        <div role="radiogroup" aria-label="Tag match" className="mt-3 flex gap-4 text-[13px]">
+        <div role="radiogroup" aria-label="Tag match" className="mt-3 flex gap-4 text-sm">
           {(["all", "any"] as const).map((m) => (
             <label key={m} className="text-muted-foreground flex items-center gap-2">
               <input
@@ -609,10 +609,7 @@ function CheckGroup<T extends string>({
       <legend className="microcap">{legend}</legend>
       <div className="mt-2 space-y-1.5">
         {options.map((o) => (
-          <label
-            key={o.value}
-            className="text-muted-foreground flex items-center gap-2 text-[13px]"
-          >
+          <label key={o.value} className="text-muted-foreground flex items-center gap-2 text-sm">
             <input
               type="checkbox"
               checked={selected.includes(o.value)}

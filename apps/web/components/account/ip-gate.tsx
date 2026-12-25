@@ -33,11 +33,11 @@ export function IpGate({ children }: { children: React.ReactNode }) {
       aria-labelledby="ip-gate-title"
       className="border-border bg-card mx-auto mt-10 max-w-md rounded-xl border px-6 py-8 text-center"
     >
-      <Network size={28} strokeWidth={1.5} className="text-sage mx-auto" aria-hidden="true" />
-      <h1 id="ip-gate-title" className="text-foreground mt-4 text-[18px] font-semibold">
+      <Network size={28} strokeWidth={1.5} className="text-brand mx-auto" aria-hidden="true" />
+      <h1 id="ip-gate-title" className="text-foreground mt-4 text-lg font-semibold">
         Not available from this network
       </h1>
-      <p className="text-muted-foreground mt-2 text-[13.5px]">
+      <p className="text-muted-foreground mt-2 text-sm">
         <span className="text-foreground font-medium">{current.name}</span> can only be used from
         certain IP addresses, and yours isn’t one of them. Connect to your team’s network or VPN and
         try again.

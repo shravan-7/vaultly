@@ -228,7 +228,7 @@ function ImportForm({ vault }: { vault: Vault }) {
     <div className="mx-auto max-w-3xl">
       <Link
         href={`/vaults/${vault.id}`}
-        className="text-muted-foreground hover:text-foreground mb-6 inline-flex items-center gap-1.5 text-[13px] transition-colors"
+        className="text-muted-foreground hover:text-foreground mb-6 inline-flex items-center gap-1.5 text-sm transition-colors"
       >
         <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
         {vault.name}
@@ -248,9 +248,9 @@ function ImportForm({ vault }: { vault: Vault }) {
                 name={group}
                 checked={format === f.value}
                 onSelect={() => pickFormat(f.value)}
-                className={`rounded-lg border px-3 py-2.5 text-left text-[13px] transition-colors ${
+                className={`rounded-lg border px-3 py-2.5 text-left text-sm transition-colors ${
                   format === f.value
-                    ? "border-sage text-foreground bg-muted"
+                    ? "border-brand text-foreground bg-muted"
                     : "border-border text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -259,7 +259,7 @@ function ImportForm({ vault }: { vault: Vault }) {
             ))}
           </div>
           <div
-            className={`rounded-lg border border-dashed p-4 transition-colors ${dragging ? "border-sage bg-sage-wash" : "border-border"}`}
+            className={`rounded-lg border border-dashed p-4 transition-colors ${dragging ? "border-brand bg-brand-wash" : "border-border"}`}
           >
             <label htmlFor="import-file" className={labelStyles}>
               {spec.label} file
@@ -271,14 +271,14 @@ function ImportForm({ vault }: { vault: Vault }) {
               type="file"
               accept={spec.accept}
               onChange={(event) => void pickFile(event.target.files?.[0])}
-              className="text-muted-foreground file:border-border file:text-foreground hover:file:bg-muted mt-2 block w-full text-[13px] file:mr-3 file:rounded-lg file:border file:bg-transparent file:px-3 file:py-2"
+              className="text-muted-foreground file:border-border file:text-foreground hover:file:bg-muted mt-2 block w-full text-sm file:mr-3 file:rounded-lg file:border file:bg-transparent file:px-3 file:py-2"
             />
             {fileError ? (
               <p role="alert" className={fieldErrorStyles}>
                 {fileError}
               </p>
             ) : (
-              <p className="text-muted-foreground mt-2 text-[13px]">
+              <p className="text-muted-foreground mt-2 text-sm">
                 {dragging ? (
                   "Drop it to see what it holds."
                 ) : (
@@ -305,17 +305,17 @@ function ImportForm({ vault }: { vault: Vault }) {
                       ["variables", "A secret per variable", "Each an API key named after it."],
                     ] as const
                   ).map(([value, title, detail]) => (
-                    <label key={value} className="flex items-start gap-2.5 text-[13px]">
+                    <label key={value} className="flex items-start gap-2.5 text-sm">
                       <input
                         type="radio"
                         name="env-mode"
                         checked={envMode === value}
                         onChange={() => setEnvMode(value)}
-                        className="accent-foreground mt-0.5 size-4"
+                        className="accent-brand mt-0.5 size-4"
                       />
                       <span>
                         <span className="text-foreground block">{title}</span>
-                        <span className="text-faint block text-[13px]">{detail}</span>
+                        <span className="text-faint block text-sm">{detail}</span>
                       </span>
                     </label>
                   ))}
@@ -351,13 +351,13 @@ function ImportForm({ vault }: { vault: Vault }) {
               {fileName && <span className="tracking-normal normal-case">· {fileName}</span>}
             </h2>
             {planError ? (
-              <p role="alert" className="text-error font-mono text-[13px]">
+              <p role="alert" className="text-error text-sm">
                 {planError}
               </p>
             ) : !plan ? (
               <Loading className="border-border bg-card h-24 rounded-xl border" />
             ) : needsMapping ? (
-              <p className="text-muted-foreground text-[13px]">
+              <p className="text-muted-foreground text-sm">
                 Pick a type and the label column above to see what would be imported.
               </p>
             ) : (
@@ -393,12 +393,9 @@ function PlanView({ plan }: { plan: ImportPlan }) {
   return (
     <>
       {plan.planned.length === 0 ? (
-        <p className="text-muted-foreground text-[13px]">Nothing in this file can be imported.</p>
+        <p className="text-muted-foreground text-sm">Nothing in this file can be imported.</p>
       ) : (
-        <table
-          className="w-full border-collapse text-left text-[13px]"
-          aria-label="Secrets to import"
-        >
+        <table className="w-full border-collapse text-left text-sm" aria-label="Secrets to import">
           <thead>
             <tr className="microcap">
               <th className="py-2 pr-3 font-normal">Row</th>
@@ -416,7 +413,7 @@ function PlanView({ plan }: { plan: ImportPlan }) {
               ];
               return (
                 <tr key={p.row}>
-                  <td className="text-faint py-2 pr-3 align-top font-mono tabular-nums">{p.row}</td>
+                  <td className="text-faint py-2 pr-3 align-top tabular-nums">{p.row}</td>
                   <td className="text-foreground py-2 pr-3 align-top break-words">{p.label}</td>
                   <td className="py-2 pr-3 align-top">{spec.label}</td>
                   <td className="text-muted-foreground py-2 align-top break-words">
@@ -430,10 +427,10 @@ function PlanView({ plan }: { plan: ImportPlan }) {
       )}
       {plan.problems.length > 0 && (
         <div className="border-border bg-card rounded-xl border p-4">
-          <h3 className="text-foreground text-[13px] font-medium">
+          <h3 className="text-foreground text-sm font-medium">
             {plan.problems.length} won&apos;t be imported
           </h3>
-          <ul aria-label="Rows that won't be imported" className="mt-2 space-y-1.5 text-[13px]">
+          <ul aria-label="Rows that won't be imported" className="mt-2 space-y-1.5 text-sm">
             {plan.problems.map((p) => (
               <li key={`${p.row}:${p.label}`} className="flex gap-3">
                 <span className="text-faint w-10 shrink-0 font-mono tabular-nums">{p.row}</span>
@@ -560,12 +557,12 @@ function ColumnMapping({
           {columnSelect("map-tags", tags, setTags)}
         </div>
       </div>
-      <label className="text-muted-foreground flex items-center gap-2 text-[13px]">
+      <label className="text-muted-foreground flex items-center gap-2 text-sm">
         <input
           type="checkbox"
           checked={rest}
           onChange={() => setRest(!rest)}
-          className="accent-foreground size-4"
+          className="accent-brand size-4"
         />
         Keep every other column as a custom field
       </label>

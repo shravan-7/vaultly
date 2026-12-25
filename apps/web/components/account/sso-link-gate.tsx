@@ -55,11 +55,11 @@ export function SsoLinkGate({ children }: { children: React.ReactNode }) {
       aria-labelledby="sso-link-gate-title"
       className="border-border bg-card mx-auto mt-10 max-w-md rounded-xl border px-6 py-8 text-center"
     >
-      <KeyRound size={28} strokeWidth={1.5} className="text-sage mx-auto" aria-hidden="true" />
-      <h1 id="sso-link-gate-title" className="text-foreground mt-4 text-[18px] font-semibold">
+      <KeyRound size={28} strokeWidth={1.5} className="text-brand mx-auto" aria-hidden="true" />
+      <h1 id="sso-link-gate-title" className="text-foreground mt-4 text-lg font-semibold">
         Link {name} to continue
       </h1>
-      <p className="text-muted-foreground mt-2 text-[13.5px]">
+      <p className="text-muted-foreground mt-2 text-sm">
         This instance signs in through {name}. Link your account to it; from then on, sign in with
         &ldquo;Continue with {name}&rdquo; instead of your password.
       </p>

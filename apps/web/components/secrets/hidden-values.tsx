@@ -66,12 +66,12 @@ export function HiddenValues({
           >
             <dt className="microcap col-span-2 sm:col-span-1">{label}</dt>
             {open ? (
-              <dd className="text-foreground font-mono text-[13px] break-all whitespace-pre-wrap">
+              <dd className="text-foreground font-mono text-sm break-all whitespace-pre-wrap">
                 {field.oneTime && shown.value ? <OneTimeCode value={shown.value} /> : shown.value}
               </dd>
             ) : (
               <dd
-                className="text-faint font-mono text-[13px] tracking-[0.2em] tabular-nums"
+                className="text-faint font-mono text-sm tracking-[0.2em] tabular-nums"
                 aria-label="hidden"
               >
                 ••••••••••••

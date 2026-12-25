@@ -12,7 +12,7 @@ export const rowTone = (current: boolean) =>
 /** A count beside a destination: something there waits. */
 export function NavCount({ count, what }: { count: number; what: string }) {
   return (
-    <span className="bg-warning-wash text-warning ml-auto rounded-full px-1.5 font-mono text-[12px] leading-[18px] tabular-nums">
+    <span className="bg-warning-wash text-warning ml-auto rounded-full px-1.5 text-xs leading-[18px] tabular-nums">
       {count}
       <span className="sr-only"> {what}</span>
     </span>
@@ -49,10 +49,10 @@ export function NavRow({
       <Icon
         size={16}
         strokeWidth={1.75}
-        className={current ? "text-sage" : "text-faint group-hover:text-muted-foreground"}
+        className={current ? "text-brand" : "text-faint group-hover:text-muted-foreground"}
       />
       {collapsed && count > 0 && (
-        <span className="bg-sage-fill absolute -top-1 -right-1.5 size-2 rounded-full" />
+        <span className="bg-primary absolute -top-1 -right-1.5 size-2 rounded-full" />
       )}
     </span>
   );
@@ -60,7 +60,7 @@ export function NavRow({
     href,
     ...(onNavigate ? { onClick: onNavigate } : {}),
     "aria-current": current ? ("page" as const) : undefined,
-    className: `group flex h-11 items-center gap-2.5 rounded-lg text-[13.5px] font-medium transition-colors lg:h-[34px] ${
+    className: `group flex h-11 items-center gap-2.5 rounded-lg text-sm font-medium transition-colors lg:h-[34px] ${
       collapsed ? "justify-center" : "px-2.5"
     } ${rowTone(current)}`,
   };
@@ -84,7 +84,7 @@ export function NavRow({
       />
       <Tooltip.Portal>
         <Tooltip.Positioner side="right" sideOffset={8} className="z-50">
-          <Tooltip.Popup className="bg-panel border-border text-foreground shadow-card rounded-lg border px-2.5 py-1.5 text-[13px]">
+          <Tooltip.Popup className="bg-panel border-border text-foreground shadow-card rounded-lg border px-2.5 py-1.5 text-sm">
             {name}
           </Tooltip.Popup>
         </Tooltip.Positioner>

@@ -57,7 +57,7 @@ export function ShareLinksView() {
               {!enabled && (
                 <p
                   role="status"
-                  className="border-border bg-card mt-6 rounded-xl border px-4 py-3 text-[13px]"
+                  className="border-border bg-card mt-6 rounded-xl border px-4 py-3 text-sm"
                 >
                   Share links are turned off on this instance. No link can be created, and none of
                   these open while it stays off. You can still revoke them.

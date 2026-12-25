@@ -63,10 +63,10 @@ export function ChangePassword() {
   return (
     <section aria-labelledby="password-heading" className="border-border bg-card rounded-xl border">
       <header className="border-border border-b px-5 py-4">
-        <h2 id="password-heading" className="text-foreground text-[15px] font-semibold">
+        <h2 id="password-heading" className="text-foreground text-base font-semibold">
           {hasPassword ? "Change password" : "Set a password"}
         </h2>
-        <p className="text-muted-foreground mt-1 text-[13px]">
+        <p className="text-muted-foreground mt-1 text-sm">
           {hasPassword
             ? "Other devices are signed out, and we email you that it changed."
             : "You sign in with a provider today. A password lets you sign in without it."}

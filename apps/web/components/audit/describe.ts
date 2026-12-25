@@ -257,24 +257,9 @@ export function describeEntry(e: AuditEntry): string {
 
 const linksEnded = (n = 0) => (n ? ` · ${n} share link${n === 1 ? "" : "s"} revoked` : "");
 
-/**
- * Tone per action, as quiet color. Openings are the log's heartbeat
- * (sage, the record color); revocations and deletions are the irreversible
- * facts (error); creations are new things (lavender); edits stay neutral.
- * Never a dot — the color rides on words (DESIGN.md).
- */
-export function actionTone(action: string): "error" | "sage" | "lav" | "neutral" {
-  if (
-    action.endsWith(".revoked") ||
-    action.endsWith(".deleted") ||
-    action.endsWith(".purged") ||
-    action.endsWith(".unlock_failed")
-  ) {
-    return "error";
-  }
-  if (action.endsWith(".viewed")) return "sage";
-  if (action.endsWith(".created") || action.endsWith("restored")) return "lav";
-  return "neutral";
+/** Whether an entry is about something ended or refused, which the log shows in red. */
+export function isEnding(action: string): boolean {
+  return [".revoked", ".deleted", ".purged", ".unlock_failed"].some((end) => action.endsWith(end));
 }
 
 /** Where the entry's resource lives in the app, if it still can be opened. */

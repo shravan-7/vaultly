@@ -189,7 +189,7 @@ function Grants({ workspace, by }: { workspace: Workspace; by: GrantSort }) {
             ))}
           </select>
         </div>
-        <label className="text-muted-foreground flex items-center gap-2 pb-2 text-[13px]">
+        <label className="text-muted-foreground flex items-center gap-2 pb-2 text-sm">
           <input
             type="checkbox"
             checked={filters.expiring === "7d"}
@@ -221,7 +221,7 @@ function Grants({ workspace, by }: { workspace: Workspace; by: GrantSort }) {
           <div className="space-y-6">
             {full.length > 0 && (
               <div>
-                <h2 className="text-foreground text-[14px] font-semibold">Open every vault</h2>
+                <h2 className="text-foreground text-base font-semibold">Open every vault</h2>
                 <ul
                   aria-label="Open every vault"
                   className="border-border bg-card divide-border-subtle mt-2 divide-y rounded-xl border"
@@ -249,7 +249,7 @@ function Grants({ workspace, by }: { workspace: Workspace; by: GrantSort }) {
             ) : (
               <div>
                 {full.length > 0 && (
-                  <h2 className="text-foreground text-[14px] font-semibold">
+                  <h2 className="text-foreground text-base font-semibold">
                     {by === "person" ? "Open what they're granted" : "Vaults with grants"}
                   </h2>
                 )}
@@ -309,12 +309,12 @@ function Group({ group, by, open }: { group: GrantGroup; by: GrantSort; open: bo
                 {shownEmail(first.email)} · {first.role}
               </Person>
             ) : (
-              <span className="text-foreground block truncate text-[14px] font-medium">
+              <span className="text-foreground block truncate text-base font-medium">
                 {first.vaultName}
               </span>
             )}
           </span>
-          <span className="text-muted-foreground shrink-0 text-[13px]">
+          <span className="text-muted-foreground shrink-0 text-sm">
             {by === "person" ? count(other, "vault") : count(other, "person", "people")}
           </span>
         </summary>
@@ -370,20 +370,20 @@ export function GrantRow({
         {naming === "vault" ? (
           <Link
             href={`/vaults/${grant.vaultId}`}
-            className="text-foreground block truncate text-[14px] font-medium hover:underline"
+            className="text-foreground block truncate text-base font-medium hover:underline"
           >
             {grant.vaultName}
           </Link>
         ) : (
-          <p className="text-foreground truncate text-[14px] font-medium">{name}</p>
+          <p className="text-foreground truncate text-base font-medium">{name}</p>
         )}
-        <p className="text-muted-foreground truncate text-[13px]">
+        <p className="text-muted-foreground truncate text-sm">
           {naming === "person" && `${shownEmail(grant.email)} · `}granted by{" "}
           {grant.grantedByEmail || "someone"} {formatDate(grant.grantedAt)}
           {grant.accessRequestId ? ", by request" : ""}
         </p>
       </div>
-      <span className="text-muted-foreground font-mono text-[13px] tabular-nums">
+      <span className="text-muted-foreground text-sm tabular-nums">
         {grant.expiresAt ? accessEndsLabel(grant.expiresAt, now) : "Permanent"}
       </span>
       {grant.group ? (
@@ -430,7 +430,7 @@ function MyAccessList() {
   const now = useNow();
   return (
     <section aria-labelledby="my-access" className="mt-6">
-      <h2 id="my-access" className="text-foreground text-[15px] font-semibold">
+      <h2 id="my-access" className="text-foreground text-base font-semibold">
         My access
       </h2>
       <div className="mt-3">
@@ -439,13 +439,13 @@ function MyAccessList() {
         ) : mine.isLoadingError ? (
           <LoadError what="your access" onRetry={() => void mine.refetch()} />
         ) : mine.data.fullAccess ? (
-          <p className="text-muted-foreground border-border bg-card rounded-xl border px-5 py-6 text-[13.5px]">
+          <p className="text-muted-foreground border-border bg-card rounded-xl border px-5 py-6 text-sm">
             Your role opens every vault in this workspace.
           </p>
         ) : mine.data.grants.length === 0 ? (
-          <p className="text-muted-foreground border-border bg-card rounded-xl border px-5 py-6 text-[13.5px]">
+          <p className="text-muted-foreground border-border bg-card rounded-xl border px-5 py-6 text-sm">
             You haven&rsquo;t been granted any vaults yet. Any locked vault shows a{" "}
-            <Link href="/vaults" className="text-sage underline">
+            <Link href="/vaults" className="text-brand underline">
               Request access
             </Link>{" "}
             button in its page.
@@ -459,14 +459,14 @@ function MyAccessList() {
               <li key={g.vaultId} className="flex flex-wrap items-center gap-x-4 px-5 py-3">
                 <Link
                   href={`/vaults/${g.vaultId}`}
-                  className="text-foreground min-w-0 flex-1 truncate text-[14px] font-medium"
+                  className="text-foreground min-w-0 flex-1 truncate text-base font-medium"
                 >
                   {g.vaultName}
                 </Link>
                 {g.groups.length > 0 && (
-                  <span className="text-faint text-[13px]">Through {g.groups.join(", ")}</span>
+                  <span className="text-faint text-sm">Through {g.groups.join(", ")}</span>
                 )}
-                <span className="text-muted-foreground font-mono text-[13px] tabular-nums">
+                <span className="text-muted-foreground text-sm tabular-nums">
                   {g.expiresAt ? accessEndsLabel(g.expiresAt, now) : "Permanent"}
                 </span>
               </li>

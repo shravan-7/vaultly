@@ -105,19 +105,19 @@ function Share({
   return (
     <li className="py-3 first:pt-1">
       <div className="flex items-baseline justify-between gap-3">
-        <span className="text-foreground text-[14px] font-medium">{title}</span>
+        <span className="text-foreground text-base font-medium">{title}</span>
         {of > 0 && (
-          <span className="text-muted-foreground font-mono text-[13px] whitespace-nowrap tabular-nums">
-            <span className="text-foreground text-[17px]">{n}</span> of {of}
+          <span className="text-muted-foreground text-sm whitespace-nowrap tabular-nums">
+            <span className="text-foreground text-lg">{n}</span> of {of}
           </span>
         )}
       </div>
       {of > 0 && (
         <div aria-hidden="true" className="bg-muted mt-1.5 mb-1.5 h-1.5 rounded-full">
-          <div className="bg-sage h-1.5 rounded-full" style={{ width: `${(n / of) * 100}%` }} />
+          <div className="bg-brand h-1.5 rounded-full" style={{ width: `${(n / of) * 100}%` }} />
         </div>
       )}
-      <div className="text-muted-foreground flex flex-wrap justify-between gap-x-3 text-[13px]">
+      <div className="text-muted-foreground flex flex-wrap justify-between gap-x-3 text-sm">
         <span className="min-w-0 break-words">{of > 0 ? note : none}</span>
         {of > 0 && more}
       </div>
@@ -134,10 +134,10 @@ function ValueCheck({ checkedAt }: { checkedAt: string | null }) {
     const reused = report.secrets.filter((s) => s.reusedCount > 0).length;
     return (
       <li className="py-3" role="status">
-        <p className="text-foreground text-[14px] font-medium">
+        <p className="text-foreground text-base font-medium">
           {weak + reused === 0 ? "No weak or reused values" : `${weak} weak, ${reused} reused`}
         </p>
-        <div className="text-muted-foreground flex flex-wrap justify-between gap-x-3 text-[13px]">
+        <div className="text-muted-foreground flex flex-wrap justify-between gap-x-3 text-sm">
           {report.checked} checked, nothing kept
           <CardLink href="/secret-health">Open Health</CardLink>
         </div>
@@ -147,8 +147,8 @@ function ValueCheck({ checkedAt }: { checkedAt: string | null }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 py-3">
       <div>
-        <p className="text-foreground text-[14px] font-medium">Weak or reused values</p>
-        <p className="text-muted-foreground text-[13px]">
+        <p className="text-foreground text-base font-medium">Weak or reused values</p>
+        <p className="text-muted-foreground text-sm">
           {check.isLoadingError
             ? "The check didn't finish."
             : checkedAt

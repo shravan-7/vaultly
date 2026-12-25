@@ -56,10 +56,10 @@ export function TwoFactorSettings() {
     <section aria-labelledby="two-factor" className="border-border bg-card rounded-xl border">
       <header className="border-border flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
         <div>
-          <h2 id="two-factor" className="text-foreground text-[15px] font-semibold">
+          <h2 id="two-factor" className="text-foreground text-base font-semibold">
             Two-factor authentication
           </h2>
-          <p className="text-muted-foreground mt-0.5 text-[13px]">
+          <p className="text-muted-foreground mt-0.5 text-sm">
             A second step after your password: a passkey, or a code from an app or by email.
           </p>
         </div>
@@ -87,7 +87,7 @@ export function TwoFactorSettings() {
       </ul>
       {on && (
         <div className="border-border flex flex-wrap items-center gap-3 border-t px-5 py-4">
-          <p className="text-muted-foreground min-w-0 flex-1 text-[13px]">
+          <p className="text-muted-foreground min-w-0 flex-1 text-sm">
             {backupCodesLeft} of 10 backup codes left.
           </p>
           <button
@@ -149,8 +149,8 @@ export function TwoFactorSettings() {
 function StatusBadge({ on }: { on: boolean }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[13px] tabular-nums ${
-        on ? "border-sage-line text-sage" : "border-border text-muted-foreground"
+      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-sm tabular-nums ${
+        on ? "border-brand-line text-brand" : "border-border text-muted-foreground"
       }`}
     >
       {on ? (
@@ -183,10 +183,10 @@ function MethodRow({
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
       <span className="min-w-0 flex-1">
-        <span className="text-foreground block text-[14px]">
-          {name} <span className="text-faint text-[13px]">· {on ? "on" : "off"}</span>
+        <span className="text-foreground block text-base">
+          {name} <span className="text-faint text-sm">· {on ? "on" : "off"}</span>
         </span>
-        <span className="text-muted-foreground block text-[13px]">{description}</span>
+        <span className="text-muted-foreground block text-sm">{description}</span>
       </span>
       {on ? (
         <button type="button" className={buttonStyles.ghost} onClick={onDisable}>
@@ -293,7 +293,7 @@ function SetupDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
             <p className={labelStyles}>Setup key</p>
             <code
               aria-label="Setup key"
-              className="text-foreground mt-1.5 block font-mono text-[13px] break-all tabular-nums"
+              className="text-foreground mt-1.5 block font-mono text-sm break-all tabular-nums"
             >
               {setup.secret}
             </code>
@@ -414,7 +414,7 @@ export function BackupCodes({ codes, onDone }: { codes: string[]; onDone: () => 
         className="border-border bg-card grid grid-cols-2 gap-2 rounded-xl border p-4"
       >
         {codes.map((c) => (
-          <li key={c} className="text-foreground font-mono text-[13px] tabular-nums">
+          <li key={c} className="text-foreground font-mono text-sm tabular-nums">
             {c}
           </li>
         ))}

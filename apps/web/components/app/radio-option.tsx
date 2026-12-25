@@ -28,7 +28,7 @@ export function RadioOption({
   return (
     <label
       title={label}
-      className={`has-focus-visible:outline-sage relative has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-disabled:opacity-50 ${className}`}
+      className={`has-focus-visible:outline-brand relative has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-disabled:opacity-50 ${className}`}
     >
       <input
         type="radio"

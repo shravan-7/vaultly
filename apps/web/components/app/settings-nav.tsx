@@ -116,9 +116,7 @@ export function SettingsNav() {
         { label: "This workspace", sections: WORKSPACE.filter((s) => !s.needs || can(s.needs)) },
       ].map((group) => (
         <div key={group.label} className="flex gap-1 lg:flex-col lg:gap-0.5">
-          <p className="text-faint hidden px-3 pb-1 text-[12px] font-medium lg:block">
-            {group.label}
-          </p>
+          <p className="text-faint hidden px-3 pb-1 text-xs font-medium lg:block">{group.label}</p>
           {group.sections.map(({ href, label, icon: Icon }) => {
             const current = isCurrent(pathname, href);
             return (
@@ -127,7 +125,7 @@ export function SettingsNav() {
                 ref={current ? open : undefined}
                 href={href}
                 aria-current={current ? "page" : undefined}
-                className={`group flex h-9 shrink-0 items-center gap-2.5 rounded-sm px-3 text-[13px] font-medium whitespace-nowrap transition-colors ${
+                className={`group flex h-9 shrink-0 items-center gap-2.5 rounded-sm px-3 text-sm font-medium whitespace-nowrap transition-colors ${
                   current
                     ? "bg-muted text-foreground"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground"

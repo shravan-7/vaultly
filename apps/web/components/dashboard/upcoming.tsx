@@ -81,7 +81,7 @@ function Timeline({ data, textOf, now }: Parts) {
           const more = data.totals[lane.total] - placed.length;
           return (
             <div key={lane.kind} className="flex items-center py-2">
-              <div className="text-muted-foreground w-28 flex-none text-[13px]">
+              <div className="text-muted-foreground w-28 flex-none text-sm">
                 {lane.name}
                 {more > 0 && <span className="text-faint block">{more} more</span>}
               </div>
@@ -103,7 +103,7 @@ function Timeline({ data, textOf, now }: Parts) {
                     <Link
                       href={hrefOf(p.event)}
                       title={`${p.text}, ${formatShortDay(p.event.at)}`}
-                      className={`text-foreground flex h-full items-center gap-2 text-[13px] whitespace-nowrap underline-offset-4 hover:underline ${
+                      className={`text-foreground flex h-full items-center gap-2 text-sm whitespace-nowrap underline-offset-4 hover:underline ${
                         p.before ? "flex-row-reverse" : ""
                       }`}
                     >
@@ -124,7 +124,7 @@ function Timeline({ data, textOf, now }: Parts) {
         {[0, 7, 14, 21, 28].map((d) => (
           <span
             key={d}
-            className="text-faint absolute top-1.5 font-mono text-[12px] whitespace-nowrap"
+            className="text-faint absolute top-1.5 text-xs whitespace-nowrap"
             style={{ left: `${(d / TIMELINE_DAYS) * 100}%` }}
           >
             {d === 0 ? "Today" : formatShortDay(now + d * DAY)}
@@ -152,7 +152,7 @@ function Agenda({ data, textOf, now }: Parts) {
           />
         ))}
       </ul>
-      {more > 0 && <p className="text-muted-foreground pt-2 text-[13px]">and {more} more</p>}
+      {more > 0 && <p className="text-muted-foreground pt-2 text-sm">and {more} more</p>}
     </div>
   );
 }

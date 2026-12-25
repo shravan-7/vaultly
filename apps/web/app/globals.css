@@ -8,217 +8,142 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
+  --font-sans: var(--font-instrument-sans);
+  --font-mono: var(--font-jetbrains-mono);
+
   --color-background: var(--background);
+  --color-side: var(--side);
+  --color-panel: var(--panel);
+  --color-card: var(--card);
+  --color-input: var(--input);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-inter);
-  --font-mono: var(--font-geist-mono);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-faint: var(--faint);
+  --color-muted: var(--muted);
   --color-border: var(--border);
   --color-border-subtle: var(--border-subtle);
-  --color-input: var(--input);
   --color-field: var(--field);
-  --color-destructive: var(--error);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-accent-hover: var(--accent-hover);
-  --color-accent-active: var(--accent-active);
-  --color-accent-subtle: var(--accent-subtle);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-card-foreground: var(--card-foreground);
-  --color-card: var(--card);
-  --color-panel: var(--panel);
-  --color-faint: var(--faint);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-success: var(--success);
-  --color-warning: var(--warning);
-  --color-error: var(--error);
-  --color-info: var(--info);
-
-  /* The pastel accents — quiet by volume, exact in role. Sage leads
-     (primary actions, selection, focus); lavender supports (informational
-     marks). Washes and lines are the sanctioned alpha steps. */
-  --color-sage: var(--sage);
-  --color-sage-fill: var(--sage-fill);
-  --color-sage-fill-hover: var(--sage-fill-hover);
-  --color-sage-ink: var(--sage-ink);
-  --color-sage-wash: var(--sage-wash);
-  --color-sage-line: var(--sage-line);
-  --color-bar: var(--bar);
-  --color-sage-pill: var(--sage-pill);
-  --color-sage-pill-foreground: var(--sage-pill-foreground);
-  --color-sage-pill-hover: var(--sage-pill-hover);
-  --color-lav: var(--lav);
-  --color-lav-wash: var(--lav-wash);
-  --color-warning-wash: var(--warning-wash);
-  --color-error-wash: var(--error-wash);
   --color-backdrop: var(--backdrop);
 
-  /* Surfaces are crisp: 8px controls, 10px cards, 12px overlays. */
-  --radius-sm: 8px;
-  --radius-md: 8px;
-  --radius-lg: 10px;
-  --radius-xl: 12px;
-  --radius-2xl: 14px;
-  --radius-3xl: 18px;
-  --radius-4xl: 22px;
+  --color-brand: var(--brand);
+  --color-brand-wash: var(--brand-wash);
+  --color-brand-line: var(--brand-line);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-bar: var(--bar);
 
-  /* One shadow role: a soft lift for cards and popovers. */
+  --color-warning: var(--warning);
+  --color-warning-wash: var(--warning-wash);
+  --color-error: var(--error);
+  --color-error-wash: var(--error-wash);
+
+  /* 6px marks, 10px controls, 14px cards, 16px dialogs. */
+  --radius-xs: 3px;
+  --radius-sm: 8px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 16px;
+
+  /* One shadow, for what floats: menus, dialogs, toasts. */
   --shadow-card: var(--elev);
 }
 
+/* The whole type scale (DESIGN.md), in rem so it follows the reader's own
+   size. Small sizes take the line height around them. */
+@theme {
+  --text-*: initial;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-base: 0.9375rem;
+  --text-lg: 1.0625rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.35;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 1.25;
+  --text-3xl: 1.875rem;
+  --text-3xl--line-height: 1.15;
+  --text-4xl: 2.5rem;
+  --text-4xl--line-height: 1.1;
+}
+
 /*
- * Quiet Paper / Dark Pastel — world tokens. DESIGN.md is normative.
- * Dark: charcoal ground, pastel sage leads, lavender supports.
- * Light: quiet paper ground, deepened sage for AA text, same fills.
- * Status is color + quiet text, never dots or stamps (DESIGN.md).
+ * Daylight - the tokens. DESIGN.md is normative.
+ * One accent, blue, for what you can press and what's chosen. Amber waits,
+ * red is wrong or can't be undone. Everything else is ink on the ground.
  */
 :root {
-  /* Light — quiet paper. Warm ground (not lab-coat gray), accents that
-     carry enough chroma to read as color at low luminance, an ink pill
-     as the page's extreme object, and borders that bridge card→page
-     (lit edges) instead of outlining. */
   color-scheme: light;
-  --background: #f6f6f2;
-  --panel: #eaeae4;
+  --background: #ffffff;
+  --side: #fafbfc;
+  --panel: #ffffff;
   --card: #ffffff;
-  --card-foreground: #23282e;
-  --popover: #ffffff;
-  --popover-foreground: #23282e;
-  --foreground: #23282e;
-  --muted-foreground: #4d555e;
-  --faint: #606a73;
-  --muted: rgba(35, 40, 46, 0.07);
-  --accent: rgba(35, 40, 46, 0.05);
-  --accent-foreground: #23282e;
-  --border: rgba(35, 40, 46, 0.075);
-  --border-subtle: rgba(35, 40, 46, 0.045);
   --input: #ffffff;
-  /* A field's edge: seen on a white card, where --border isn't. */
-  --field: rgba(35, 40, 46, 0.2);
-  --ring: rgba(47, 106, 62, 0.75);
-  --focus-ring: var(--sage);
-  --backdrop: rgba(23, 26, 30, 0.35);
-  --selection-bg: #d9e6dc;
-  --selection-ink: #23282e;
-  --elev: 0 12px 32px -18px rgba(30, 28, 22, 0.13);
+  --foreground: #14161b;
+  --muted-foreground: #555b67;
+  --faint: #636a77;
+  --muted: rgba(20, 22, 27, 0.05);
+  --border: #e3e5ea;
+  --border-subtle: #eceef2;
+  --field: #c9cdd6;
 
-  /* Sage — lead color. #2f6a3e keeps the fill's hue but doubles the
-     chroma, so the lead reads green on paper instead of olive-gray;
-     the pastel fill stays for badges and quiet fields, and the pill
-     (below) is the primary action. */
-  --sage: #2f6a3e;
-  --sage-fill: #a8c5ab;
-  --sage-fill-hover: #9bbfa0;
-  --sage-ink: #17211a;
-  --sage-wash: rgba(47, 106, 62, 0.12);
-  --sage-line: rgba(47, 106, 62, 0.3);
-  /* A chart's marks: 3:1 on the card, which the fill isn't. */
-  --bar: #3a8f57;
+  --brand: #1d4ed8;
+  --brand-wash: #eaf0ff;
+  --brand-line: #b9cbfa;
+  --primary: #1d4ed8;
+  --primary-hover: #1a44bd;
+  --primary-foreground: #ffffff;
+  --bar: #1d4ed8;
 
-  /* Sage pill — the primary action, each theme's extreme object:
-     the darkest large element on paper, the lightest on charcoal.
-     Badges never use it; they stay pastel. */
-  --sage-pill: #1f3324;
-  --sage-pill-foreground: #cfe6d1;
-  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23cfe6d1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 6.5 2.5 2.5 4.5-5.5'/%3E%3C/svg%3E");
-  --dash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23cfe6d1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h6'/%3E%3C/svg%3E");
-  --sage-pill-hover: #2a4231;
+  --warning: #8f5200;
+  --warning-wash: #fdf1dc;
+  --error: #b3261e;
+  --error-wash: #fdecea;
 
-  /* Lavender — the quiet secondary, darkened one step from the fill's
-     hue so it holds AA on the rail and popovers, not only on cards. */
-  --lav: #675f9f;
-  --lav-wash: rgba(103, 95, 159, 0.09);
-
-  /* States only, never decoration (one color per meaning). */
-  --success: #2f6a3e;
-  --warning: #8a5a0c;
-  --error: #b0464e;
-  --info: #6f66ad;
-  --warning-wash: rgba(138, 90, 12, 0.12);
-  --error-wash: rgba(176, 70, 78, 0.1);
-
-  --primary: var(--sage-pill);
-  --primary-foreground: var(--sage-pill-foreground);
-  --secondary: var(--card);
-  --secondary-foreground: var(--foreground);
-  --destructive: var(--error);
-
-  /* Brand accent slots (consumed by .text-accent & friends). */
-  --accent-color: var(--sage);
-  --accent-hover: var(--sage-fill-hover);
-  --accent-active: var(--sage-fill);
-  --accent-subtle: var(--sage-wash);
-
-  --sidebar: var(--panel);
-  --sidebar-foreground: var(--foreground);
-  --sidebar-primary: var(--sage-fill);
-  --sidebar-primary-foreground: var(--sage-ink);
-  --sidebar-accent: var(--muted);
-  --sidebar-accent-foreground: var(--foreground);
-  --sidebar-border: var(--border);
-  --sidebar-ring: var(--ring);
+  --focus-ring: var(--brand);
+  --backdrop: rgba(15, 17, 21, 0.4);
+  --selection-bg: #cfdcff;
+  --selection-ink: #14161b;
+  --elev: 0 12px 32px -12px rgba(20, 22, 27, 0.18), 0 2px 6px -2px rgba(20, 22, 27, 0.08);
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 6.5 2.5 2.5 4.5-5.5'/%3E%3C/svg%3E");
+  --dash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h6'/%3E%3C/svg%3E");
 }
 
 .dark {
   color-scheme: dark;
-  /* Dark — charcoal ground, pastel accents */
-  --background: #101318;
-  --panel: #14171c;
-  --card: #181c22;
-  --card-foreground: #e9ebee;
-  --popover: #1c2127;
-  --popover-foreground: #e9ebee;
-  --foreground: #e9ebee;
-  --muted-foreground: #a0a8ae;
-  --faint: #8b939c;
-  --muted: rgba(233, 235, 240, 0.06);
-  --accent: rgba(233, 235, 240, 0.06);
-  --accent-foreground: #e9ebee;
-  --border: rgba(233, 235, 240, 0.075);
-  --border-subtle: rgba(233, 235, 240, 0.045);
+  --background: #0f1115;
+  --side: #13161a;
+  --panel: #191c22;
+  --card: #14171c;
   --input: #14171c;
-  --field: rgba(233, 235, 240, 0.16);
-  --ring: rgba(168, 197, 171, 0.5);
-  --focus-ring: rgba(168, 197, 171, 0.5);
+  --foreground: #eff1f5;
+  --muted-foreground: #a3a9b6;
+  --faint: #8e95a3;
+  --muted: rgba(239, 241, 245, 0.07);
+  --border: #272b33;
+  --border-subtle: #1f232a;
+  --field: #434956;
+
+  --brand: #8fb0ff;
+  --brand-wash: #1a2542;
+  --brand-line: #38508c;
+  --primary: #8fb0ff;
+  --primary-hover: #a6c0ff;
+  --primary-foreground: #0c1530;
+  --bar: #7299f5;
+
+  --warning: #f0be72;
+  --warning-wash: #33270f;
+  --error: #ff9d94;
+  --error-wash: #3a1a18;
+
   --backdrop: rgba(0, 0, 0, 0.6);
-  --selection-bg: var(--sage-fill);
-  --selection-ink: var(--sage-ink);
-  --elev: 0 14px 44px -18px rgba(0, 0, 0, 0.55);
-
-  --sage: #a8c5ab;
-  --sage-fill: #a8c5ab;
-  --sage-fill-hover: #b7d1ba;
-  --sage-ink: #131a14;
-  --sage-wash: rgba(168, 197, 171, 0.12);
-  --sage-line: rgba(168, 197, 171, 0.38);
-  --bar: #4f9f68;
-
-  /* The pill on charcoal is the pastel fill — the lightest large
-     object on screen, the mirror of light's ink pill. */
-  --sage-pill: var(--sage-fill);
-  --sage-pill-foreground: var(--sage-ink);
-  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23131a14' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 6.5 2.5 2.5 4.5-5.5'/%3E%3C/svg%3E");
-  --dash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23131a14' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h6'/%3E%3C/svg%3E");
-  --sage-pill-hover: var(--sage-fill-hover);
-
-  --lav: #b6aede;
-  --lav-wash: rgba(182, 174, 222, 0.11);
-
-  --success: #a8c5ab;
-  --warning: #d9ac62;
-  --error: #d98a90;
-  --info: #b6aede;
-  --warning-wash: rgba(217, 172, 98, 0.12);
-  --error-wash: rgba(217, 138, 144, 0.1);
+  --selection-bg: #2c4584;
+  --selection-ink: #ffffff;
+  --elev: 0 16px 44px -14px rgba(0, 0, 0, 0.65);
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%230c1530' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 6.5 2.5 2.5 4.5-5.5'/%3E%3C/svg%3E");
+  --dash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%230c1530' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h6'/%3E%3C/svg%3E");
 }
 
 @layer base {
@@ -229,7 +154,7 @@
   }
 
   body {
-    @apply bg-background text-foreground font-sans antialiased;
+    @apply bg-background text-foreground font-sans text-base antialiased;
   }
 
   html {
@@ -238,38 +163,34 @@
   }
 
   h1 {
-    font-size: clamp(2.25rem, 3.4vw, 3.6rem);
-    line-height: 1.06;
-    font-weight: 600;
+    @apply text-3xl font-semibold sm:text-4xl;
     letter-spacing: -0.03em;
     text-wrap: balance;
   }
 
   h2 {
-    font-size: clamp(1.875rem, 3.2vw, 2.25rem);
-    line-height: 1.12;
-    font-weight: 600;
-    letter-spacing: -0.02em;
+    @apply text-xl font-semibold;
+    letter-spacing: -0.01em;
     text-wrap: balance;
   }
 
   h3 {
-    @apply text-[17px] leading-snug font-semibold;
+    @apply text-lg leading-snug font-semibold;
   }
 
   h4 {
-    @apply text-[15px] font-medium;
+    @apply text-base font-semibold;
   }
 
   p {
-    @apply text-[15px] leading-relaxed;
+    @apply text-base;
     /* Body copy wraps for reading, and `pretty` keeps a lone word off
        the last line without the aggressive re-flow of `balance`. */
     text-wrap: pretty;
   }
 
   small {
-    @apply text-[13px] leading-relaxed;
+    @apply text-sm;
   }
 
   /* Mono for values, serials, and time — never for prose. */
@@ -279,8 +200,6 @@
     @apply font-mono;
   }
 
-  /* Selected text: the wash of the theme's lead on paper (quiet), the
-     pastel fill itself on charcoal (it glows there). */
   /* Chrome paints autofilled inputs in its own pale yellow; the theme
      says otherwise (the inset shadow covers the whole field). */
   input:-webkit-autofill,
@@ -324,14 +243,14 @@
       padding: 0.375rem;
       border: 1px solid var(--border);
       border-radius: 12px;
-      background: var(--popover);
-      color: var(--popover-foreground);
+      background: var(--panel);
+      color: var(--foreground);
       box-shadow: var(--elev);
     }
     option {
       padding: 0.5rem 0.625rem;
       border-radius: 8px;
-      font-size: 13px;
+      font-size: 14px;
     }
     option:hover,
     option:focus-visible {
@@ -339,8 +258,8 @@
       outline: none;
     }
     option:checked {
-      color: var(--sage);
-      font-weight: 500;
+      color: var(--brand);
+      font-weight: 600;
     }
     option:disabled {
       color: var(--faint);
@@ -371,8 +290,8 @@
     border-radius: 9999px;
   }
   input:is([type="checkbox"], [type="radio"]):is(:checked, :indeterminate) {
-    border-color: var(--sage-pill);
-    background-color: var(--sage-pill);
+    border-color: var(--primary);
+    background-color: var(--primary);
   }
   input[type="checkbox"]:checked {
     background-image: var(--tick);
@@ -430,42 +349,29 @@
 
   /* The caption: column heads and small labels, in plain small type. */
   .microcap {
-    font-size: 13px;
+    font-size: var(--text-sm);
     font-weight: 500;
-    color: var(--faint);
+    color: var(--muted-foreground);
   }
 
-  /* The sage mark: round pastel chip for avatars and initials. */
-  .sage-avatar {
+  /* Initials in a round chip. */
+  .avatar {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     border-radius: 9999px;
-    background: var(--sage-fill);
-    color: var(--sage-ink);
+    background: var(--brand-wash);
+    color: var(--brand);
     font-weight: 600;
   }
 
-  /* Quiet status labels — color carries the state, words carry the
-     meaning. No dots, no stamps. */
-  .status-bad {
-    display: inline-flex;
-    align-items: center;
-    color: var(--error);
-    font-size: 11px;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    font-weight: 500;
-  }
-
   /* The one authored motion moment: the reveal. A value fades in and
-     rises gently while a pastel dawn wash sweeps across it — nothing
-     else moves. */
-  .reveal-dawn {
-    animation: reveal-dawn 0.45s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+     rises gently while a blue wash crosses it once; nothing else moves. */
+  .reveal {
+    animation: reveal 0.45s cubic-bezier(0.2, 0.7, 0.3, 1) both;
   }
 
-  @keyframes reveal-dawn {
+  @keyframes reveal {
     from {
       opacity: 0;
       transform: translateY(4px);
@@ -476,21 +382,19 @@
     }
   }
 
-  /* The dawn itself: a translucent sage wash that crosses the opened
-     value once, then is gone. Applied to a positioned, overflow-hidden
-     container. */
-  .dawn-sweep::before {
+  /* The wash itself, applied to a positioned, overflow-hidden container. */
+  .reveal-sweep::before {
     content: "";
     position: absolute;
     inset: 0;
     pointer-events: none;
-    background: linear-gradient(90deg, transparent 0 35%, var(--sage-wash) 50%, transparent 65%);
+    background: linear-gradient(90deg, transparent 0 35%, var(--brand-wash) 50%, transparent 65%);
     opacity: 0;
     transform: translateX(-40%);
-    animation: dawn-sweep 0.8s ease-out 0.05s both;
+    animation: reveal-sweep 0.8s ease-out 0.05s both;
   }
 
-  @keyframes dawn-sweep {
+  @keyframes reveal-sweep {
     0% {
       opacity: 0;
       transform: translateX(-40%);
@@ -504,55 +408,6 @@
     }
   }
 
-  /* Brand accent helpers. */
-  .text-accent {
-    color: var(--accent-color);
-  }
-
-  .bg-accent {
-    background-color: var(--accent-color);
-  }
-
-  .border-accent {
-    border-color: var(--accent-color);
-  }
-
-  .text-success {
-    color: var(--success);
-  }
-
-  .bg-success {
-    background-color: var(--success);
-  }
-
-  .text-warning {
-    color: var(--warning);
-  }
-
-  .bg-warning {
-    background-color: var(--warning);
-  }
-
-  .text-error {
-    color: var(--error);
-  }
-
-  .bg-error {
-    background-color: var(--error);
-  }
-
-  .text-info {
-    color: var(--info);
-  }
-
-  .bg-info {
-    background-color: var(--info);
-  }
-
-  .shadow-card {
-    box-shadow: var(--elev);
-  }
-
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -564,49 +419,39 @@
   }
 }
 
-/* ── Print: the registry, on paper ──────────────────────────────────────
-   The audit log is the surface people print for a compliance binder.
-   Chrome retires (rail, top bar, toasts, skip link); wide tables come
-   out of their scroll boxes; and a dark-theme page prints as paper —
-   the quiet-paper tokens are forced, or the charcoal world would emit
-   near-white ink on white paper. */
+/* ── Print ──────────────────────────────────────────────────────────────
+   The audit log is the page people print for a compliance binder. The
+   sidebar, bars and toasts go, wide tables leave their scroll boxes, and a
+   dark-theme page prints with the light tokens, or it would be near-white
+   ink on white paper. */
 
 @media print {
   html.dark {
-    --background: #f6f6f2;
-    --panel: #e9e9e3;
+    --background: #ffffff;
+    --side: #fafbfc;
+    --panel: #ffffff;
     --card: #ffffff;
-    --card-foreground: #23282e;
-    --popover: #ffffff;
-    --popover-foreground: #23282e;
-    --foreground: #23282e;
-    --muted-foreground: #4d555e;
-    --faint: #636c75;
-    --muted: rgba(35, 40, 46, 0.05);
-    --accent: rgba(35, 40, 46, 0.05);
-    --accent-foreground: #23282e;
-    --border: rgba(35, 40, 46, 0.075);
-    --border-subtle: rgba(35, 40, 46, 0.045);
     --input: #ffffff;
-    --field: rgba(35, 40, 46, 0.2);
-    --sage: #2f6a3e;
-    --sage-fill: #a8c5ab;
-    --sage-fill-hover: #9bbfa0;
-    --sage-ink: #17211a;
-    --sage-wash: rgba(47, 106, 62, 0.12);
-    --sage-line: rgba(47, 106, 62, 0.3);
-    --bar: #3a8f57;
-    --sage-pill: #1f3324;
-    --sage-pill-foreground: #cfe6d1;
-    --sage-pill-hover: #2a4231;
-    --lav: #6f66ad;
-    --lav-wash: rgba(111, 102, 173, 0.09);
-    --success: #2f6a3e;
-    --warning: #8a5a0c;
-    --error: #b0464e;
-    --info: #6f66ad;
-    --warning-wash: rgba(138, 90, 12, 0.12);
-    --error-wash: rgba(176, 70, 78, 0.1);
+    --foreground: #14161b;
+    --muted-foreground: #555b67;
+    --faint: #636a77;
+    --muted: rgba(20, 22, 27, 0.05);
+    --border: #e3e5ea;
+    --border-subtle: #eceef2;
+    --field: #c9cdd6;
+
+    --brand: #1d4ed8;
+    --brand-wash: #eaf0ff;
+    --brand-line: #b9cbfa;
+    --primary: #1d4ed8;
+    --primary-hover: #1a44bd;
+    --primary-foreground: #ffffff;
+    --bar: #1d4ed8;
+
+    --warning: #8f5200;
+    --warning-wash: #fdf1dc;
+    --error: #b3261e;
+    --error-wash: #fdecea;
     --elev: none;
   }
 

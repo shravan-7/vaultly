@@ -12,8 +12,8 @@ import { Check, CircleAlert, Info, X } from "lucide-react";
  * auto-dismissing, dismissible, announced politely; errors announce
  * urgently.
  *
- * Ink discipline follows the world's red rule: success carries the
- * indigo check, errors stay neutral (they are corrections, not
+ * Ink discipline follows the world's red rule: success carries a
+ * check, errors stay neutral (they are corrections, not
  * irreversible facts). The day a destructive action confirms something
  * that cannot be undone, THAT toast may wear red.
  */
@@ -84,16 +84,16 @@ function ToastList() {
                     className="text-muted-foreground mt-0.5 shrink-0"
                   />
                   <div className="min-w-0 flex-1">
-                    <Toast.Title className="text-foreground text-[13px] leading-snug font-semibold">
+                    <Toast.Title className="text-foreground text-sm leading-snug font-semibold">
                       {t.title}
                     </Toast.Title>
                     {t.description ? (
-                      <Toast.Description className="text-muted-foreground mt-0.5 text-[13px] leading-relaxed">
+                      <Toast.Description className="text-muted-foreground mt-0.5 text-sm leading-relaxed">
                         {t.description}
                       </Toast.Description>
                     ) : null}
                     {t.actionProps && (
-                      <Toast.Action className="text-foreground mt-2 text-[13px] font-medium underline underline-offset-4" />
+                      <Toast.Action className="text-foreground mt-2 text-sm font-medium underline underline-offset-4" />
                     )}
                   </div>
                   <Toast.Close

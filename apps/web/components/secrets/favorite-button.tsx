@@ -40,7 +40,7 @@ export function FavoriteButton({
         size={14}
         strokeWidth={1.75}
         aria-hidden="true"
-        className={favorite ? "text-sage fill-current" : ""}
+        className={favorite ? "text-brand fill-current" : ""}
       />
       {!label && "Favorite"}
     </button>

@@ -62,11 +62,11 @@ export function Modal({
         >
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <Dialog.Title className="text-foreground text-[17px] font-semibold tracking-[-0.01em]">
+              <Dialog.Title className="text-foreground text-lg font-semibold tracking-[-0.01em]">
                 {title}
               </Dialog.Title>
               {description && (
-                <Dialog.Description className="text-muted-foreground mt-1.5 text-[13.5px] leading-relaxed">
+                <Dialog.Description className="text-muted-foreground mt-1.5 text-sm leading-relaxed">
                   {description}
                 </Dialog.Description>
               )}

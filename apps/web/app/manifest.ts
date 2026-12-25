@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Your team's secrets, on your own server.",
     start_url: "/",
     display: "standalone",
-    background_color: "#101318",
-    theme_color: "#a8c5ab",
+    background_color: "#ffffff",
+    theme_color: "#1d4ed8",
     icons: [
       {
         src: "/icon-192.png",

@@ -36,7 +36,7 @@ export function RequestAccess({ vaultId, vaultName }: { vaultId: string; vaultNa
   if (mine) {
     return (
       <div className="flex flex-wrap items-center justify-center gap-3">
-        <span className="text-muted-foreground text-[13px]">
+        <span className="text-muted-foreground text-sm">
           Requested. An owner or admin will decide.
         </span>
         <button

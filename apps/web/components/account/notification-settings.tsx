@@ -67,10 +67,10 @@ export function NotificationSettings() {
       className="border-border bg-card rounded-xl border"
     >
       <header className="border-border border-b px-5 py-4">
-        <h2 id="notifications-heading" className="text-foreground text-[15px] font-semibold">
+        <h2 id="notifications-heading" className="text-foreground text-base font-semibold">
           Email notifications
         </h2>
-        <p className="text-muted-foreground mt-1 text-[13px]">
+        <p className="text-muted-foreground mt-1 text-sm">
           Everything here always shows under the bell. Choose what also comes by email.
         </p>
       </header>
@@ -89,17 +89,17 @@ export function NotificationSettings() {
             return (
               <li key={kind} className="flex items-center justify-between gap-4 px-5 py-4">
                 <div className="min-w-0">
-                  <label htmlFor={id} className="text-foreground text-[14px] font-medium">
+                  <label htmlFor={id} className="text-foreground text-base font-medium">
                     {text.label}
                   </label>
-                  <p id={`${id}-hint`} className="text-muted-foreground mt-0.5 text-[13px]">
+                  <p id={`${id}-hint`} className="text-muted-foreground mt-0.5 text-sm">
                     {text.hint}
                   </p>
                 </div>
                 <input
                   id={id}
                   type="checkbox"
-                  className="accent-sage size-4 shrink-0"
+                  className="accent-brand size-4 shrink-0"
                   aria-describedby={`${id}-hint`}
                   checked={email}
                   disabled={required}

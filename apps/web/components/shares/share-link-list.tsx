@@ -57,7 +57,7 @@ export function ShareLinkList({
   if (isLoadingError) return <LoadError what="share links" onRetry={() => void refetch()} />;
   if (links.length === 0) {
     return (
-      <p className="text-muted-foreground border-border bg-card rounded-xl border px-5 py-5 text-[13.5px]">
+      <p className="text-muted-foreground border-border bg-card rounded-xl border px-5 py-5 text-sm">
         {emptyText}
       </p>
     );
@@ -75,17 +75,17 @@ export function ShareLinkList({
               {showSecret && (
                 <Link
                   href={`/vaults/${l.vaultId}/secrets/${l.secretId}`}
-                  className="text-foreground block truncate text-[14px] font-medium"
+                  className="text-foreground block truncate text-base font-medium"
                 >
                   {l.secretLabel}
                 </Link>
               )}
-              <p className="text-muted-foreground mt-0.5 text-[13px]">
+              <p className="text-muted-foreground mt-0.5 text-sm">
                 Version {l.versionNumber}
                 {l.creatorEmail && ` · by ${l.creatorName || l.creatorEmail}`} · made{" "}
                 {formatDateTime(l.createdAt)}
               </p>
-              <p className="text-muted-foreground mt-0.5 text-[13px]">
+              <p className="text-muted-foreground mt-0.5 text-sm">
                 {viewsLabel(l)}
                 {l.lastViewedAt && `, the last ${formatDateTime(l.lastViewedAt)}`} ·{" "}
                 {l.state === "active"

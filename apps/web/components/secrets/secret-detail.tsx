@@ -96,7 +96,7 @@ function SecretBody({ vault, secretId }: { vault: Vault; secretId: string }) {
   const back = (
     <Link
       href={`/vaults/${vault.id}`}
-      className="text-muted-foreground hover:text-foreground mb-5 inline-flex items-center gap-1.5 text-[13px] transition-colors lg:hidden"
+      className="text-muted-foreground hover:text-foreground mb-5 inline-flex items-center gap-1.5 text-sm transition-colors lg:hidden"
     >
       <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
       {vault.name}
@@ -276,7 +276,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
       {secret.status === "expired" && secret.expiresAt && (
         <div
           role="status"
-          className="border-border text-foreground mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed px-4 py-3 text-[13.5px]"
+          className="border-border text-foreground mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed px-4 py-3 text-sm"
         >
           <p>
             This secret expired on {formatDate(secret.expiresAt)}. It&apos;s still readable; rotate
@@ -297,7 +297,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
       {secret.expiringSoon && secret.expiresAt && (
         <div
           role="status"
-          className="border-warning/40 text-warning bg-warning-wash mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-[13.5px]"
+          className="border-warning/40 text-warning bg-warning-wash mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm"
         >
           <p className="text-foreground">
             Expires on {formatDate(secret.expiresAt)}. Extend or rotate it before then.
@@ -317,7 +317,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
       {overdue && secret.rotationDueAt && (
         <div
           role="status"
-          className="border-warning/40 bg-warning-wash mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-[13.5px]"
+          className="border-warning/40 bg-warning-wash mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm"
         >
           <p className="text-foreground">
             Due to change on {formatDate(secret.rotationDueAt)}. Give it a new value where it&apos;s
@@ -337,7 +337,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
       {trashed && (
         <p
           role="status"
-          className="border-border text-foreground mt-6 rounded-lg border border-dashed px-4 py-3 text-[13.5px]"
+          className="border-border text-foreground mt-6 rounded-lg border border-dashed px-4 py-3 text-sm"
         >
           This secret is in the trash. Restore it to edit it again.
         </p>
@@ -351,7 +351,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
                 Values {values ? "· shown" : "· hidden"}
               </h2>
               {!allowed("reveal_secrets") ? (
-                <span className="text-faint font-mono text-[13px] tabular-nums">
+                <span className="text-faint text-sm tabular-nums">
                   Viewers can&apos;t open values
                 </span>
               ) : values ? (

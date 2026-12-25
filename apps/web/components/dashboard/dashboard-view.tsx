@@ -108,7 +108,7 @@ function ForEveryoneElse({ workspace }: { workspace: Workspace }) {
       <button
         type="button"
         onClick={openCommandPalette}
-        className="border-border bg-card text-muted-foreground hover:bg-muted flex h-13 items-center gap-3 rounded-xl border px-4 text-left text-[15px] transition-colors lg:col-span-2"
+        className="border-border bg-card text-muted-foreground hover:bg-muted flex h-13 items-center gap-3 rounded-xl border px-4 text-left text-base transition-colors lg:col-span-2"
       >
         <Search size={17} strokeWidth={1.75} aria-hidden="true" />
         Find a secret or a vault
@@ -127,7 +127,7 @@ function Counts({ counts }: { counts: DashboardSummary }) {
   return (
     <ul
       aria-label="Counts"
-      className="text-muted-foreground mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[14px]"
+      className="text-muted-foreground mt-2 flex flex-wrap gap-x-5 gap-y-1 text-base"
     >
       <Count n={counts.secrets} one="secret" many="secrets" href="/vaults" />
       <Count n={counts.vaults} one="vault" many="vaults" href="/vaults" />
@@ -153,7 +153,7 @@ function Count({ n, one, many, href }: { n: number; one: string; many: string; h
   return (
     <li>
       <Link href={href} className="hover:text-foreground underline-offset-4 hover:underline">
-        <span className="text-foreground font-mono tabular-nums">{n}</span> {n === 1 ? one : many}
+        <span className="text-foreground tabular-nums">{n}</span> {n === 1 ? one : many}
       </Link>
     </li>
   );

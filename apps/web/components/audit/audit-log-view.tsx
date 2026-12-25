@@ -321,7 +321,7 @@ function Log() {
           <div role="region" aria-label="Audit log entries" className="space-y-6">
             {byDay(entries).map(({ day, entries: those }) => (
               <section key={day} aria-label={day}>
-                <h2 className="text-foreground mb-2 text-[14px] font-semibold">{day}</h2>
+                <h2 className="text-foreground mb-2 text-base font-semibold">{day}</h2>
                 <ul className="border-border bg-card divide-border-subtle divide-y rounded-xl border">
                   {those.map((e) => (
                     <Row key={e.id} entry={e} onOpen={() => setOpened(e)} />
@@ -355,7 +355,7 @@ function Log() {
           />
         )}
         {!hasNextPage && entries.length > 0 && (
-          <p className="microcap mt-5 text-center text-[13px]">End of the log</p>
+          <p className="microcap mt-5 text-center text-sm">End of the log</p>
         )}
       </div>
     </>
@@ -387,9 +387,9 @@ function period(days: number, now: number): [string, string] {
 }
 
 const chip = (on: boolean) =>
-  `inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[13px] font-medium transition-colors ${
+  `inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition-colors ${
     on
-      ? "border-sage-line bg-sage-wash text-sage"
+      ? "border-brand-line bg-brand-wash text-brand"
       : "border-border text-muted-foreground hover:text-foreground hover:bg-muted"
   }`;
 
@@ -410,21 +410,21 @@ function Row({ entry: e, onOpen }: { entry: AuditEntry; onOpen: () => void }) {
     .filter(Boolean)
     .join(" · ");
   return (
-    <li className="hover:bg-muted relative flex items-start gap-4 px-4 py-3 text-[14px] transition-colors sm:px-5">
+    <li className="hover:bg-muted relative flex items-start gap-4 px-4 py-3 text-base transition-colors sm:px-5">
       <time
         dateTime={e.createdAt}
-        className="text-faint w-16 shrink-0 text-[13px] leading-[1.6] tabular-nums"
+        className="text-faint w-16 shrink-0 text-sm leading-[1.6] tabular-nums"
       >
         {formatTime(e.createdAt)}
       </time>
       <div className="min-w-0 flex-1 leading-relaxed break-words">
         <EntryText entry={e} />
-        {detail && <p className="text-muted-foreground text-[13px]">{detail}</p>}
+        {detail && <p className="text-muted-foreground text-sm">{detail}</p>}
       </div>
       <button
         type="button"
         onClick={onOpen}
-        className="text-faint hover:text-foreground shrink-0 text-[13px] leading-[1.7] after:absolute after:inset-0"
+        className="text-faint hover:text-foreground shrink-0 text-sm leading-[1.7] after:absolute after:inset-0"
       >
         Details
       </button>

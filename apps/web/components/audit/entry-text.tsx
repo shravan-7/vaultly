@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useNameOf, withEmail } from "@/lib/audit/hooks";
 import type { AuditEntry } from "@/types";
-import { actionTone, resourceHref } from "./describe";
+import { isEnding, resourceHref } from "./describe";
 import { sentence } from "./sentence";
 
 /** An audit log entry as a sentence: who did what, to what. */
@@ -22,7 +22,7 @@ export function EntryText({ entry: e }: { entry: AuditEntry }) {
       <span className={e.actorId ? "text-foreground font-medium" : "text-muted-foreground italic"}>
         {nameOf(e.actorId, e.actorEmail)}
       </span>{" "}
-      <span className={actionTone(e.action) === "error" ? "text-error" : "text-muted-foreground"}>
+      <span className={isEnding(e.action) ? "text-error" : "text-muted-foreground"}>
         {said.before}
       </span>{" "}
       {said.names &&

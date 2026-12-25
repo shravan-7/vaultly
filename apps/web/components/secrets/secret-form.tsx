@@ -94,7 +94,7 @@ export function SecretForm({
     <div className="mx-auto max-w-3xl">
       <Link
         href={backHref}
-        className="text-muted-foreground hover:text-foreground mb-5 inline-flex items-center gap-1.5 text-[13px] transition-colors lg:hidden"
+        className="text-muted-foreground hover:text-foreground mb-5 inline-flex items-center gap-1.5 text-sm transition-colors lg:hidden"
       >
         <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
         {secret ? secret.label : vault.name}
@@ -159,8 +159,8 @@ function TypePicker({
                 <Icon size={16} strokeWidth={1.75} />
               </span>
               <span>
-                <span className="text-foreground block text-[14px] font-semibold">{label}</span>
-                <span className="text-muted-foreground mt-1 block text-[13px] leading-relaxed">
+                <span className="text-foreground block text-base font-semibold">{label}</span>
+                <span className="text-muted-foreground mt-1 block text-sm leading-relaxed">
                   {description}
                 </span>
               </span>
@@ -388,7 +388,7 @@ function SecretFields({
                 {errors.expiresOn.message}
               </p>
             ) : (
-              <p id="secret-expiry-hint" className="text-faint mt-1.5 text-[13px]">
+              <p id="secret-expiry-hint" className="text-faint mt-1.5 text-sm">
                 At the end of that day it&apos;s marked expired. It stays readable.
               </p>
             )}
@@ -411,7 +411,7 @@ function SecretFields({
                 </option>
               ))}
             </select>
-            <p id="secret-rotate-hint" className="text-faint mt-1.5 text-[13px]">
+            <p id="secret-rotate-hint" className="text-faint mt-1.5 text-sm">
               Counted from its last new value. When it&apos;s due, whoever looks after it is
               reminded. It keeps working.
             </p>
@@ -442,7 +442,7 @@ function SecretFields({
               })}
             />
           ))}
-          <p className="text-faint text-[13px]">
+          <p className="text-faint text-sm">
             Values are encrypted with AES-256-GCM before they&apos;re stored and only decrypted when
             someone reveals them.
           </p>
@@ -459,7 +459,7 @@ function SecretFields({
 
         <div className="bg-background border-border sticky bottom-0 z-20 -mx-1 flex flex-wrap items-center justify-end gap-3 border-t px-1 py-4">
           {formError && (
-            <p role="alert" className="text-error min-w-0 flex-1 basis-60 text-[13px]">
+            <p role="alert" className="text-error min-w-0 flex-1 basis-60 text-sm">
               {formError}
             </p>
           )}
@@ -630,7 +630,7 @@ export function ValueField({
         </p>
       ) : (
         field.hint && (
-          <p id={`${id}-hint`} className="text-faint mt-1.5 text-[13px]">
+          <p id={`${id}-hint`} className="text-faint mt-1.5 text-sm">
             {field.hint}
           </p>
         )
@@ -672,7 +672,7 @@ function CustomFieldsEditor({
     <fieldset className="border-border bg-card space-y-4 rounded-xl border p-5">
       <legend className={legendStyles}>Custom fields, encrypted</legend>
       {fields.length === 0 && (
-        <p className="text-faint text-[13px]">
+        <p className="text-faint text-sm">
           Anything this type doesn&apos;t have a place for: a PIN, a recovery code, an account
           number.
         </p>
@@ -789,12 +789,12 @@ function CustomFieldRow({
         )}
       </div>
       <div className="flex items-center gap-1 sm:pt-1.5">
-        <label className="text-muted-foreground flex items-center gap-2 px-2 text-[13px]">
+        <label className="text-muted-foreground flex items-center gap-2 px-2 text-sm">
           <input
             type="checkbox"
             disabled={disabled}
             {...hiddenRegistration}
-            className="accent-foreground size-4"
+            className="accent-brand size-4"
           />
           Hidden
         </label>

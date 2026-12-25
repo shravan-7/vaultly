@@ -54,8 +54,10 @@ export function ActivityChart({ className }: { className?: string }) {
               type="button"
               aria-pressed={days === period}
               onClick={() => setPeriod(days)}
-              className={`h-8 rounded-md px-2.5 text-[13px] font-medium transition-colors ${
-                days === period ? "bg-sage-wash text-sage" : "text-muted-foreground hover:bg-muted"
+              className={`h-8 rounded-md px-2.5 text-sm font-medium transition-colors ${
+                days === period
+                  ? "bg-brand-wash text-brand"
+                  : "text-muted-foreground hover:bg-muted"
               }`}
             >
               {days} days
@@ -82,14 +84,14 @@ export function ActivityChart({ className }: { className?: string }) {
                   aria-pressed={on}
                   onClick={() => setMeasure(m)}
                   className={`min-w-0 rounded-lg border px-3 py-2.5 text-left transition-colors ${
-                    on ? "border-sage-line bg-sage-wash" : "border-border hover:bg-muted"
+                    on ? "border-brand-line bg-brand-wash" : "border-border hover:bg-muted"
                   }`}
                 >
-                  <span className="text-muted-foreground block text-[13px]">{m.label}</span>
-                  <span className="text-foreground mt-0.5 block font-mono text-2xl leading-tight tracking-tight tabular-nums">
+                  <span className="text-muted-foreground block text-sm">{m.label}</span>
+                  <span className="text-foreground mt-0.5 block text-2xl leading-tight tracking-tight tabular-nums">
                     {total.toLocaleString()}
                   </span>
-                  <span className="text-muted-foreground mt-0.5 block text-[13px]">
+                  <span className="text-muted-foreground mt-0.5 block text-sm">
                     {changeSince(total, data.previous[m.key])}
                   </span>
                 </button>
@@ -114,7 +116,7 @@ function Bars({ days, measure }: { days: DashboardActivity["days"]; measure: Mea
 
   return (
     <>
-      <p className="text-muted-foreground mt-4 mb-3 text-[13px]">
+      <p className="text-muted-foreground mt-4 mb-3 text-sm">
         {shown
           ? `${shortDay(shown.date)}: ${shown.n === 0 ? `nothing ${measure.times}` : `${measure.times} ${times(shown.n)}`}`
           : most.n === 0
@@ -122,7 +124,7 @@ function Bars({ days, measure }: { days: DashboardActivity["days"]; measure: Mea
             : `Busiest day, ${shortDay(most.date)}: ${measure.times} ${times(most.n)}`}
       </p>
       <div aria-hidden="true" className="flex gap-2.5">
-        <div className="text-faint -my-2 flex h-43 flex-col justify-between text-right font-mono text-[12px] tabular-nums">
+        <div className="text-faint -my-2 flex h-43 flex-col justify-between text-right text-xs tabular-nums">
           <span>{top.toLocaleString()}</span>
           <span>{(top / 2).toLocaleString()}</span>
           <span>0</span>
@@ -153,7 +155,7 @@ function Bars({ days, measure }: { days: DashboardActivity["days"]; measure: Mea
               </div>
             ))}
           </div>
-          <div className="text-faint mt-1.5 flex justify-between font-mono text-[12px]">
+          <div className="text-faint mt-1.5 flex justify-between text-xs">
             <span>{first && shortDay(first.date)}</span>
             <span>{middle && shortDay(middle.date)}</span>
             <span>Today</span>

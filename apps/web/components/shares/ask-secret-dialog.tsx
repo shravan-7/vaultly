@@ -67,14 +67,14 @@ export function AskSecretDialog({ vault, onClose }: { vault: Vault; onClose: () 
         <div className="space-y-5">
           <div className="border-border-subtle flex items-center gap-2 rounded-sm border px-3 py-2.5">
             <code
-              className="text-foreground min-w-0 flex-1 font-mono text-[13px] break-all"
+              className="text-foreground min-w-0 flex-1 font-mono text-sm break-all"
               aria-label="Link"
             >
               {url}
             </code>
             <CopyButton value={url} what="link" />
           </div>
-          <p className="text-muted-foreground text-[13.5px]">
+          <p className="text-muted-foreground text-sm">
             We&apos;ll tell you when the secret comes. Until then the link is under Share links.
           </p>
           <div className="flex justify-end">
@@ -106,7 +106,7 @@ export function AskSecretDialog({ vault, onClose }: { vault: Vault; onClose: () 
                 {errors.label.message}
               </p>
             ) : (
-              <p id="ask-label-hint" className="text-faint mt-1.5 text-[13px]">
+              <p id="ask-label-hint" className="text-faint mt-1.5 text-sm">
                 They see this, and the secret gets it as its label.
               </p>
             )}

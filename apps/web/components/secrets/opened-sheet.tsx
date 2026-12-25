@@ -17,11 +17,11 @@ export interface OpenedValues {
 }
 
 /**
- * OpenedSheet - decrypted values under the pastel dawn
+ * OpenedSheet - the decrypted values
  *
  * The one authored motion moment in the product (DESIGN.md): the values
- * fade in while a translucent sage wash sweeps across them once. While
- * open, a thin sage line drains toward the re-seal — the parent owns the
+ * fade in while a blue wash crosses them once. While open, a thin line
+ * drains toward the re-seal — the parent owns the
  * timer; this sheet only draws it — and the open itself is already
  * recorded in the audit log, so the sheet says so. `note` is the quiet
  * line under the values. Surfaces without a re-seal timer (version
@@ -57,8 +57,8 @@ export function OpenedSheet({
     sealDeadline != null && remaining > 0 && remaining <= 10 ? "Values hide in ten seconds" : "";
 
   return (
-    <div className="reveal-dawn">
-      <dl className="border-border dawn-sweep bg-card divide-border-subtle relative divide-y overflow-hidden rounded-xl border">
+    <div className="reveal">
+      <dl className="border-border reveal-sweep bg-card divide-border-subtle relative divide-y overflow-hidden rounded-xl border">
         {spec.fields.map((field) => {
           const value = values[field.name] ?? "";
           return (
@@ -86,16 +86,12 @@ export function OpenedSheet({
             />
           </Fragment>
         ))}
-        {/* The countdown line: quiet sage, draining to the re-seal. The
+        {/* The countdown line: draining to the re-seal. The
             timer is queryable (role=timer) but not live; the one-time
             warning below speaks. */}
         {sealDeadline != null && (
           <div className="border-border-subtle flex items-center gap-3 border-t px-4 py-2.5">
-            <span
-              role="timer"
-              aria-live="off"
-              className="text-faint font-mono text-[13px] tabular-nums"
-            >
+            <span role="timer" aria-live="off" className="text-faint text-sm tabular-nums">
               {remaining > 0 ? `hides in ${remaining} s` : "hiding…"}
             </span>
             <span
@@ -103,7 +99,7 @@ export function OpenedSheet({
               className="bg-border h-[3px] flex-1 overflow-hidden rounded-full"
             >
               <span
-                className="bg-sage block h-full rounded-full transition-[width] duration-1000 ease-linear"
+                className="bg-brand block h-full rounded-full transition-[width] duration-1000 ease-linear"
                 style={{
                   width: `${
                     sealTotalMs ? Math.max(0, Math.min(100, (remaining * 1000) / sealTotalMs)) : 100
@@ -111,11 +107,11 @@ export function OpenedSheet({
                 }}
               />
             </span>
-            <span className="text-lav microcap">Logged in the audit log</span>
+            <span className="microcap">Logged in the audit log</span>
           </div>
         )}
       </dl>
-      <p className="text-muted-foreground mt-2 px-1 text-[13px]">{note}</p>
+      <p className="text-muted-foreground mt-2 px-1 text-sm">{note}</p>
       {sealWarning && (
         <p role="status" className="sr-only">
           {sealWarning}
@@ -130,7 +126,7 @@ function CodeRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="grid gap-1 px-4 py-3 sm:grid-cols-[160px_minmax(0,1fr)_auto] sm:items-start sm:gap-4">
       <dt className="microcap break-words sm:pt-1">{label}</dt>
-      <dd className="min-w-0 font-mono text-[13px] tabular-nums">
+      <dd className="min-w-0 font-mono text-sm tabular-nums">
         <OneTimeCode value={value} />
       </dd>
       <span className="justify-self-start">
@@ -169,7 +165,7 @@ function OpenedValue({
     <div className="grid gap-1 px-4 py-3 sm:grid-cols-[160px_minmax(0,1fr)_auto] sm:items-start sm:gap-4">
       <dt className="microcap break-words sm:pt-1">{label}</dt>
       <dd
-        className={`text-foreground min-w-0 font-mono text-[13px] break-all tabular-nums ${multiline ? "whitespace-pre-wrap" : ""}`}
+        className={`text-foreground min-w-0 font-mono text-sm break-all tabular-nums ${multiline ? "whitespace-pre-wrap" : ""}`}
       >
         {value === "" ? (
           <span className="text-faint">—</span>

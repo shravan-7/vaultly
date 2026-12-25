@@ -149,7 +149,7 @@ function SecretCrumbs({
 function Trail({ steps }: { steps: Step[] }) {
   return (
     <nav aria-label="Breadcrumb" className="min-w-0">
-      <ol className="flex min-w-0 items-center gap-1.5 text-[13.5px]">
+      <ol className="flex min-w-0 items-center gap-1.5 text-sm">
         {steps.map((step, i) => {
           const last = i === steps.length - 1;
           const text = step.label ?? (
@@ -168,7 +168,7 @@ function Trail({ steps }: { steps: Step[] }) {
               {step.color && (
                 <span
                   aria-hidden="true"
-                  className="size-2.5 shrink-0 rounded-[3px]"
+                  className="size-2.5 shrink-0 rounded-xs"
                   style={{ backgroundColor: step.color }}
                 />
               )}

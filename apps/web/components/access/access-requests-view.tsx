@@ -55,7 +55,7 @@ function RequestQueue({ workspace }: { workspace: Workspace }) {
   const queue = useAccessRequests({ status: "pending" });
   return (
     <section aria-labelledby="request-queue" className="mt-8">
-      <h2 id="request-queue" className="text-foreground text-[15px] font-semibold">
+      <h2 id="request-queue" className="text-foreground text-base font-semibold">
         Waiting for a decision
       </h2>
       <div className="mt-3">
@@ -96,7 +96,7 @@ function PendingRow({ request: r }: { request: AccessRequest }) {
           name={requesterName(r)}
           email={r.requesterEmail}
           marks={
-            <span className="text-muted-foreground truncate text-[14px]">
+            <span className="text-muted-foreground truncate text-base">
               asks for <span className="text-foreground font-medium">{r.vaultName}</span>
             </span>
           }
@@ -104,9 +104,7 @@ function PendingRow({ request: r }: { request: AccessRequest }) {
           {r.requesterEmail} · {relativeDays(r.createdAt)}
         </Person>
         {r.message && (
-          <p className="text-foreground mt-2 pl-11 text-[13px] whitespace-pre-line">
-            “{r.message}”
-          </p>
+          <p className="text-foreground mt-2 pl-11 text-sm whitespace-pre-line">“{r.message}”</p>
         )}
       </div>
       <div className="flex shrink-0 gap-2">
@@ -148,7 +146,7 @@ function Decisions() {
   if (decided.isPending || (decided.data && decided.data.length === 0)) return null;
   return (
     <section aria-labelledby="decisions" className="mt-10">
-      <h2 id="decisions" className="text-foreground text-[15px] font-semibold">
+      <h2 id="decisions" className="text-foreground text-base font-semibold">
         Decisions
       </h2>
       <div className="mt-3">
@@ -163,12 +161,12 @@ function Decisions() {
               {decided.data?.map((r) => (
                 <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
                   <div className="min-w-0 flex-1 basis-56">
-                    <p className="text-foreground text-[14px]">
+                    <p className="text-foreground text-base">
                       <span className="font-medium">{requesterName(r)}</span>{" "}
                       <span className="text-muted-foreground">asked for</span>{" "}
                       <span className="font-medium">{r.vaultName}</span>
                     </p>
-                    <p className="text-muted-foreground mt-0.5 text-[13px]">
+                    <p className="text-muted-foreground mt-0.5 text-sm">
                       {STATUS_LABEL[r.status === "rejected" ? "rejected" : "approved"]} by{" "}
                       {withEmail(
                         nameOf(r.reviewedBy, r.reviewerEmail || "someone"),
@@ -196,7 +194,7 @@ function Decisions() {
 
 function StatusMark({ status }: { status: AccessRequestStatus }) {
   return (
-    <Mark tone={status === "approved" ? "sage" : status === "rejected" ? "error" : "quiet"}>
+    <Mark tone={status === "approved" ? "brand" : status === "rejected" ? "error" : "quiet"}>
       {STATUS_LABEL[status]}
     </Mark>
   );
@@ -215,7 +213,7 @@ function MyRequests() {
   const withdraw = useWithdrawRequest();
   return (
     <section aria-labelledby="my-requests" className="mt-10">
-      <h2 id="my-requests" className="text-foreground text-[15px] font-semibold">
+      <h2 id="my-requests" className="text-foreground text-base font-semibold">
         My requests
       </h2>
       <div className="mt-3">
@@ -224,9 +222,9 @@ function MyRequests() {
         ) : mine.isLoadingError ? (
           <LoadError what="your requests" onRetry={() => void mine.refetch()} />
         ) : mine.data.length === 0 ? (
-          <p className="text-muted-foreground border-border bg-card rounded-xl border px-5 py-6 text-[13.5px]">
+          <p className="text-muted-foreground border-border bg-card rounded-xl border px-5 py-6 text-sm">
             You haven&rsquo;t asked for any vaults yet. Any locked vault shows a{" "}
-            <Link href="/vaults" className="text-sage underline">
+            <Link href="/vaults" className="text-brand underline">
               Request access
             </Link>{" "}
             button in its page.
@@ -240,8 +238,8 @@ function MyRequests() {
               {mine.data.map((r) => (
                 <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
                   <div className="min-w-0 flex-1">
-                    <p className="text-foreground text-[14px] font-medium">{r.vaultName}</p>
-                    <p className="text-faint mt-0.5 text-[13px]">
+                    <p className="text-foreground text-base font-medium">{r.vaultName}</p>
+                    <p className="text-faint mt-0.5 text-sm">
                       {describeMine(r)} · asked {relativeDays(r.createdAt)}
                     </p>
                   </div>

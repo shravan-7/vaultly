@@ -55,10 +55,10 @@ export function VaultAccessPanel({ vault }: { vault: Vault }) {
     <section aria-labelledby="vault-access" className="border-border bg-card rounded-xl border">
       <header className="border-border flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
         <div>
-          <h2 id="vault-access" className="text-foreground text-[15px] font-semibold">
+          <h2 id="vault-access" className="text-foreground text-base font-semibold">
             Access
           </h2>
-          <p className="text-muted-foreground mt-0.5 text-[13px]">
+          <p className="text-muted-foreground mt-0.5 text-sm">
             Owners and admins open every vault. Members and viewers need a grant, or a group that
             has one.
           </p>
@@ -78,7 +78,7 @@ export function VaultAccessPanel({ vault }: { vault: Vault }) {
         <ul className="divide-border-subtle divide-y" aria-label="People with access">
           {access.data.fullAccess.map((m) => (
             <AccessRow key={m.userId} name={personName(m)} email={m.email} role={m.role}>
-              <span className="text-faint text-[13px]">Full access</span>
+              <span className="text-faint text-sm">Full access</span>
             </AccessRow>
           ))}
           {access.data.grants.map((g) => (
@@ -88,7 +88,7 @@ export function VaultAccessPanel({ vault }: { vault: Vault }) {
               email={shownEmail(g.email)}
               role={g.role}
             >
-              <span className="text-muted-foreground font-mono text-[13px] tabular-nums">
+              <span className="text-muted-foreground text-sm tabular-nums">
                 {g.expiresAt ? accessEndsLabel(g.expiresAt, now) : "Permanent"}
               </span>
               {g.group ? (
@@ -116,7 +116,7 @@ export function VaultAccessPanel({ vault }: { vault: Vault }) {
             </AccessRow>
           ))}
           {access.data.grants.length === 0 && (
-            <li className="text-faint px-5 py-4 text-[13px]">
+            <li className="text-faint px-5 py-4 text-sm">
               No members or viewers have been granted this vault.
             </li>
           )}

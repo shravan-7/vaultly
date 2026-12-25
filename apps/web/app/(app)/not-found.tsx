@@ -26,12 +26,12 @@ export default function AppNotFound() {
             <FileQuestion size={18} strokeWidth={1.75} />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-muted-foreground text-[13px] leading-relaxed">
+            <p className="text-muted-foreground text-sm leading-relaxed">
               If you followed a share link or a vault reference here, ask the sender to re-issue it.
             </p>
             <Link
               href="/dashboard"
-              className="text-foreground border-border hover:bg-muted mt-5 inline-flex h-10 items-center rounded-sm border px-4 text-[13px] font-medium transition-colors"
+              className="text-foreground border-border hover:bg-muted mt-5 inline-flex h-10 items-center rounded-sm border px-4 text-sm font-medium transition-colors"
             >
               Back to dashboard
             </Link>

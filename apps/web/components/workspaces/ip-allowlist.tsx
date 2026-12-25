@@ -32,10 +32,10 @@ export function IPAllowlistSettings({
   return (
     <section aria-labelledby="ws-ips" className="border-border bg-card rounded-xl border">
       <header className="border-border border-b px-5 py-4">
-        <h2 id="ws-ips" className="text-foreground text-[15px] font-semibold">
+        <h2 id="ws-ips" className="text-foreground text-base font-semibold">
           IP allowlist
         </h2>
-        <p className="text-muted-foreground mt-1 max-w-[64ch] text-[13.5px] leading-relaxed">
+        <p className="text-muted-foreground mt-1 max-w-[64ch] text-sm leading-relaxed">
           Limit where this workspace can be used from. An empty list means anywhere. Share links
           still open from any address: they’re for people outside your team.
         </p>
@@ -130,7 +130,7 @@ function IPAllowlistForm({
           setServiceAccounts,
         )}
       </div>
-      <p id="ws-ips-help" className="text-faint text-[13px]">
+      <p id="ws-ips-help" className="text-faint text-sm">
         One address or range per line, like 203.0.113.0/24 or 2001:db8::/32. You’re connecting from{" "}
         <span className="text-foreground font-mono tabular-nums">
           {allowlist.yourIp || "an unknown address"}

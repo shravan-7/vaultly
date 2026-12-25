@@ -105,21 +105,21 @@ export function SignInMethods() {
   return (
     <section aria-labelledby="sign-in-methods" className="border-border bg-card rounded-xl border">
       <header className="border-border border-b px-5 py-4">
-        <h2 id="sign-in-methods" className="text-foreground text-[15px] font-semibold">
+        <h2 id="sign-in-methods" className="text-foreground text-base font-semibold">
           Sign-in methods
         </h2>
-        <p className="text-muted-foreground mt-0.5 text-[13px]">
+        <p className="text-muted-foreground mt-0.5 text-sm">
           Your password, and the accounts you can sign in with.
         </p>
       </header>
       <ul className="divide-border-subtle divide-y">
         <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
           <span className="min-w-0 flex-1">
-            <span className="text-foreground block text-[14px]">
+            <span className="text-foreground block text-base">
               Password{" "}
-              <span className="text-faint text-[13px]">· {hasPassword ? "set" : "not set"}</span>
+              <span className="text-faint text-sm">· {hasPassword ? "set" : "not set"}</span>
             </span>
-            <span className="text-muted-foreground block text-[13px]" aria-live="polite">
+            <span className="text-muted-foreground block text-sm" aria-live="polite">
               {hasPassword
                 ? "Sign in with your email and password."
                 : linkSent
@@ -176,15 +176,13 @@ function ProviderRow({
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
       <span className="min-w-0 flex-1">
-        <span className="text-foreground block text-[14px]">
-          {name}{" "}
-          <span className="text-faint text-[13px]">· {account ? "linked" : "not linked"}</span>
+        <span className="text-foreground block text-base">
+          {name} <span className="text-faint text-sm">· {account ? "linked" : "not linked"}</span>
         </span>
-        <span className="text-muted-foreground block text-[13px]">
+        <span className="text-muted-foreground block text-sm">
           {account ? (
             <>
-              Signs in as{" "}
-              <span className="text-foreground font-mono tabular-nums">{account.email}</span>.
+              Signs in as <span className="text-foreground tabular-nums">{account.email}</span>.
               {onlyWayIn &&
                 ` It's your only way in: set a password or link another account before unlinking it.`}
               {ssoLocked && ` This instance signs in through it, so it stays linked.`}

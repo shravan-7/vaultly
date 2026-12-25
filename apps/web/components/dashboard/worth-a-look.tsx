@@ -48,8 +48,8 @@ function Item({ title, why, children }: { title: string; why: string; children: 
   return (
     <li className="flex items-center justify-between gap-4 py-3">
       <div className="min-w-0">
-        <p className="text-foreground text-[14px] leading-snug font-medium break-words">{title}</p>
-        <p className="text-muted-foreground mt-0.5 text-[13px] break-words">{why}</p>
+        <p className="text-foreground text-base leading-snug font-medium break-words">{title}</p>
+        <p className="text-muted-foreground mt-0.5 text-sm break-words">{why}</p>
       </div>
       <span className="flex-none">{children}</span>
     </li>
@@ -70,7 +70,7 @@ function Unused({ insights: { unused, unusedTotal } }: { insights: DashboardInsi
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="text-sage text-[13px] font-medium underline underline-offset-4 hover:no-underline"
+        className="text-brand text-sm font-medium underline underline-offset-4 hover:no-underline"
       >
         See them
       </button>
@@ -87,7 +87,7 @@ function Unused({ insights: { unused, unusedTotal } }: { insights: DashboardInsi
         <ul className={cardList}>
           {unused.map((s) => (
             <li key={s.id} className="flex items-baseline justify-between gap-4 py-2.5">
-              <span className="min-w-0 text-[14px] break-words">
+              <span className="min-w-0 text-base break-words">
                 <Link
                   href={`/vaults/${s.vaultId}/secrets/${s.id}`}
                   className="text-foreground font-medium underline underline-offset-4 hover:no-underline"
@@ -96,9 +96,7 @@ function Unused({ insights: { unused, unusedTotal } }: { insights: DashboardInsi
                 </Link>{" "}
                 <span className="text-muted-foreground">{s.vaultName}</span>
               </span>
-              <span className="text-faint flex-none text-[13px]">
-                Added {formatDate(s.createdAt)}
-              </span>
+              <span className="text-faint flex-none text-sm">Added {formatDate(s.createdAt)}</span>
             </li>
           ))}
         </ul>

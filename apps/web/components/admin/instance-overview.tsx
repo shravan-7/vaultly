@@ -48,10 +48,10 @@ function Panel({
   return (
     <section aria-labelledby={id} className="border-border bg-card rounded-xl border">
       <header className="border-border border-b px-5 py-4">
-        <h2 id={id} className="text-foreground text-[15px] font-semibold">
+        <h2 id={id} className="text-foreground text-base font-semibold">
           {title}
         </h2>
-        <p className="text-muted-foreground mt-1 text-[13px]">{note}</p>
+        <p className="text-muted-foreground mt-1 text-sm">{note}</p>
       </header>
       {children}
     </section>
@@ -104,7 +104,7 @@ function Settings({ settings: s }: { settings: InstanceSettings }) {
         {rows.map(([label, value]) => (
           <div
             key={label}
-            className="grid gap-1 px-5 py-3 text-[13px] sm:grid-cols-[180px_minmax(0,1fr)]"
+            className="grid gap-1 px-5 py-3 text-sm sm:grid-cols-[180px_minmax(0,1fr)]"
           >
             <dt className="text-muted-foreground">{label}</dt>
             <dd className="text-foreground font-mono break-words">{value}</dd>
@@ -136,7 +136,7 @@ function Jobs({ jobs }: { jobs: JobHealth }) {
         title="Background jobs"
         note="Emails, exports and the daily clean-ups run in the worker."
       >
-        <p role="alert" className="text-error px-5 py-4 text-[13px]">
+        <p role="alert" className="text-error px-5 py-4 text-sm">
           {jobs.error}.
         </p>
       </Panel>
@@ -149,7 +149,7 @@ function Jobs({ jobs }: { jobs: JobHealth }) {
       title="Background jobs"
       note="Emails, exports and the daily clean-ups run in the worker."
     >
-      <div className="space-y-5 px-5 py-4 text-[13px]">
+      <div className="space-y-5 px-5 py-4 text-sm">
         <p role="status" className={jobs.workers.length === 0 ? "text-error" : "text-foreground"}>
           {jobs.workers.length === 0
             ? "No worker is running: emails and exports are waiting."
@@ -162,7 +162,7 @@ function Jobs({ jobs }: { jobs: JobHealth }) {
           tabIndex={0}
           className="overflow-x-auto"
         >
-          <table className="w-full text-left font-mono text-[13px] tabular-nums">
+          <table className="w-full text-left text-sm tabular-nums">
             <caption className="sr-only">Queues</caption>
             <thead className="text-faint">
               <tr>
@@ -208,7 +208,7 @@ function Jobs({ jobs }: { jobs: JobHealth }) {
         {jobs.schedules.length > 0 && (
           <ul className="space-y-1" aria-label="Scheduled jobs">
             {jobs.schedules.map((s) => (
-              <li key={s.task} className="text-muted-foreground text-[13px]" title={s.task}>
+              <li key={s.task} className="text-muted-foreground text-sm" title={s.task}>
                 <span className="text-foreground">{JOBS[s.task] ?? s.task}</span>{" "}
                 {scheduleText(s.spec)} · last {s.prevAt ? formatDateTime(s.prevAt) : "not yet"} ·
                 next {formatDateTime(s.nextAt)}

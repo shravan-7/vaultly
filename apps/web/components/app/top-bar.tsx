@@ -73,7 +73,7 @@ export function TopBar() {
         >
           {open ? <X size={18} strokeWidth={1.75} /> : <Menu size={18} strokeWidth={1.75} />}
         </button>
-        <span className="text-foreground min-w-0 flex-1 truncate text-[15px] font-semibold">
+        <span className="text-foreground min-w-0 flex-1 truncate text-base font-semibold">
           {place ?? "Vaultly"}
         </span>
         <button

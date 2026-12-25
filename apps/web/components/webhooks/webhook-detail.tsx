@@ -85,17 +85,17 @@ function WebhookPage({ webhook }: { webhook: WebhookDetail }) {
       <div>
         <Link
           href="/settings/webhooks"
-          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-[13px]"
+          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-sm"
         >
           <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
           Webhooks
         </Link>
         <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="text-foreground truncate text-[19px] font-semibold tracking-[-0.01em]">
+            <h2 className="text-foreground truncate text-xl font-semibold tracking-[-0.01em]">
               {webhook.name}
             </h2>
-            <p className="text-faint mt-1 font-mono text-[13px] break-all">
+            <p className="text-faint mt-1 font-mono text-sm break-all">
               {WEBHOOK_FORMATS[webhook.format]?.label ?? webhook.format} · {webhook.host}
             </p>
           </div>
@@ -116,7 +116,7 @@ function WebhookPage({ webhook }: { webhook: WebhookDetail }) {
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 id="webhook-state" className="text-foreground text-[15px] font-semibold">
+            <h3 id="webhook-state" className="text-foreground text-base font-semibold">
               State
             </h3>
             <p className="mt-1">
@@ -143,23 +143,23 @@ function WebhookPage({ webhook }: { webhook: WebhookDetail }) {
           </div>
         </div>
         {webhook.disabledReason && (
-          <p className="text-muted-foreground text-[13px]">
+          <p className="text-muted-foreground text-sm">
             {WHY_OFF[webhook.disabledReason]} Fix the receiver, send a test, then turn it on.
           </p>
         )}
         {webhook.enabled && webhook.failingSince && (
-          <p className="text-muted-foreground text-[13px]">
+          <p className="text-muted-foreground text-sm">
             Failing since {formatDateTime(webhook.failingSince)}. After three days Vaultly turns it
             off and tells the owner and admins.
           </p>
         )}
         <div>
-          <h4 className="text-foreground text-[13px] font-semibold">Events</h4>
+          <h4 className="text-foreground text-sm font-semibold">Events</h4>
           <ul className="mt-2 flex flex-wrap gap-1.5">
             {webhook.events.map((e) => (
               <li
                 key={e}
-                className="border-border text-muted-foreground rounded-sm border px-2 py-0.5 text-[13px]"
+                className="border-border text-muted-foreground rounded-sm border px-2 py-0.5 text-sm"
               >
                 {actionLabel(e)}
               </li>
@@ -167,14 +167,18 @@ function WebhookPage({ webhook }: { webhook: WebhookDetail }) {
           </ul>
         </div>
         {webhook.format === "json" && (
-          <p className="text-muted-foreground text-[13px]">
+          <p className="text-muted-foreground text-sm">
             Requests are signed.{" "}
-            <button type="button" className="text-sage underline" onClick={() => setRotating(true)}>
+            <button
+              type="button"
+              className="text-brand underline"
+              onClick={() => setRotating(true)}
+            >
               Replace the signing secret
             </button>
           </p>
         )}
-        <p className="text-faint font-mono text-[13px] tabular-nums">
+        <p className="text-faint text-sm tabular-nums">
           Created {formatDate(webhook.createdAt)}
           {webhook.createdByName ? ` by ${webhook.createdByName}` : ""}
         </p>
@@ -255,7 +259,7 @@ function RotateDialog({
       ) : (
         <div className="space-y-4">
           {rotateSecret.isError && (
-            <p role="alert" className="text-error text-[13px]">
+            <p role="alert" className="text-error text-sm">
               {getErrorMessage(rotateSecret.error)}
             </p>
           )}
@@ -279,7 +283,7 @@ function RotateDialog({
 }
 
 const STATUS = {
-  delivered: { label: "Delivered", style: "text-sage" },
+  delivered: { label: "Delivered", style: "text-brand" },
   failed: { label: "Failed", style: "text-error" },
   pending: { label: "Pending", style: "text-muted-foreground" },
 } as const;
@@ -293,15 +297,15 @@ function Deliveries({ webhook }: { webhook: WebhookDetail }) {
       className="border-border bg-card rounded-xl border"
     >
       <header className="border-border border-b px-5 py-4">
-        <h3 id="webhook-deliveries" className="text-foreground text-[15px] font-semibold">
+        <h3 id="webhook-deliveries" className="text-foreground text-base font-semibold">
           Deliveries
         </h3>
-        <p className="text-muted-foreground mt-1 text-[13px]">
+        <p className="text-muted-foreground mt-1 text-sm">
           The latest 50, kept for 30 days. A failed one is tried 8 times over about 11 hours.
         </p>
       </header>
       {webhook.deliveries.length === 0 ? (
-        <p className="text-muted-foreground px-5 py-6 text-[13.5px]">
+        <p className="text-muted-foreground px-5 py-6 text-sm">
           Nothing sent yet. Send a test to see that it arrives.
         </p>
       ) : (
@@ -335,19 +339,19 @@ function DeliveryRow({
   return (
     <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-5 py-3.5">
       <div className="min-w-0 flex-1">
-        <p className="text-foreground text-[14px] font-medium">
+        <p className="text-foreground text-base font-medium">
           {name}{" "}
-          <span className={`ml-1 text-[13px] font-normal ${STATUS[d.status].style}`}>
+          <span className={`ml-1 text-sm font-normal ${STATUS[d.status].style}`}>
             {STATUS[d.status].label}
           </span>
         </p>
-        <p className="text-faint mt-0.5 font-mono text-[13px] tabular-nums">
+        <p className="text-faint mt-0.5 text-sm tabular-nums">
           {formatDateTime(d.createdAt)} · {deliveryOutcome(d)}
         </p>
         {d.responseBody && (
           <details className="mt-2">
-            <summary className="text-muted-foreground cursor-pointer text-[13px]">Response</summary>
-            <pre className="bg-muted text-foreground mt-2 max-h-48 overflow-auto rounded-sm p-3 font-mono text-[13px] break-all whitespace-pre-wrap">
+            <summary className="text-muted-foreground cursor-pointer text-sm">Response</summary>
+            <pre className="bg-muted text-foreground mt-2 max-h-48 overflow-auto rounded-sm p-3 font-mono text-sm break-all whitespace-pre-wrap">
               {d.responseBody}
             </pre>
           </details>

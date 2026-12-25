@@ -35,7 +35,7 @@ export function VaultDetail({ vaultId }: { vaultId: string }) {
     <div className="mx-auto max-w-6xl">
       <Link
         href="/vaults"
-        className="text-muted-foreground hover:text-foreground mb-5 inline-flex items-center gap-1.5 text-[13px] transition-colors lg:hidden"
+        className="text-muted-foreground hover:text-foreground mb-5 inline-flex items-center gap-1.5 text-sm transition-colors lg:hidden"
       >
         <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
         Vaults
@@ -111,7 +111,7 @@ function VaultBody({ vault }: { vault: Vault }) {
           </>
         }
       />
-      <dl className="text-muted-foreground mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px]">
+      <dl className="text-muted-foreground mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
         <div className="flex items-center gap-2">
           <dt className="sr-only">Color</dt>
           <dd>

@@ -104,7 +104,7 @@ export function CreateWorkspaceDialog({
             {errors.name.message}
           </p>
         ) : (
-          <p id="workspace-slug" className="text-faint mt-2 font-mono text-[13px] tabular-nums">
+          <p id="workspace-slug" className="text-faint mt-2 font-mono text-sm tabular-nums">
             address · <span className="text-muted-foreground">{slugify(name || "")}</span>
           </p>
         )}

@@ -36,7 +36,7 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
         aria-hidden="true"
         className={`flex items-center gap-3 ${compact ? "size-11 justify-center" : "w-full p-2"}`}
       >
-        <span className="sage-avatar size-8 shrink-0 opacity-60" />
+        <span className="avatar size-8 shrink-0 opacity-60" />
         {!compact && <span className="bg-muted block h-3 w-24 animate-pulse rounded-sm" />}
       </div>
     );
@@ -72,12 +72,10 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
           compact ? "size-11 shrink-0 justify-center" : "min-h-11 w-full gap-2.5 px-2 py-1.5"
         }`}
       >
-        <span className="sage-avatar size-8 shrink-0 text-[12px] font-semibold tracking-[0.04em] uppercase">
-          {initials}
-        </span>
+        <span className="avatar size-8 shrink-0 text-xs font-semibold uppercase">{initials}</span>
         {!compact && (
           <>
-            <span className="text-foreground min-w-0 flex-1 truncate text-[13.5px] font-medium">
+            <span className="text-foreground min-w-0 flex-1 truncate text-sm font-medium">
               {name}
             </span>
             <Ellipsis
@@ -94,10 +92,8 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
           <Menu.Popup className="bg-panel border-border shadow-card w-60 rounded-lg border p-1.5">
             <Menu.Group>
               <Menu.GroupLabel className="px-3 pt-2 pb-2.5">
-                <span className="text-foreground block truncate text-[13px] font-medium">
-                  {name}
-                </span>
-                <span className="text-faint mt-0.5 block truncate font-mono text-[13px] tabular-nums">
+                <span className="text-foreground block truncate text-sm font-medium">{name}</span>
+                <span className="text-faint mt-0.5 block truncate text-sm tabular-nums">
                   {user.email}
                 </span>
               </Menu.GroupLabel>
@@ -115,7 +111,7 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
                     key={value}
                     value={value}
                     aria-label={label}
-                    className="text-muted-foreground data-[highlighted]:bg-muted data-[highlighted]:text-foreground data-[checked]:bg-sage-wash data-[checked]:text-sage flex h-7 flex-1 cursor-pointer items-center justify-center rounded-md transition-colors outline-none"
+                    className="text-muted-foreground data-[highlighted]:bg-muted data-[highlighted]:text-foreground data-[checked]:bg-brand-wash data-[checked]:text-brand flex h-7 flex-1 cursor-pointer items-center justify-center rounded-md transition-colors outline-none"
                   >
                     <Icon size={14} strokeWidth={1.75} aria-hidden="true" />
                   </Menu.RadioItem>
@@ -125,7 +121,7 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
               <Menu.Item
                 onClick={handleSignOut}
                 disabled={signingOut !== null}
-                className="text-muted-foreground hover:bg-muted hover:text-foreground data-[highlighted]:bg-muted data-[highlighted]:text-foreground flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-[13px] font-medium transition-colors outline-none data-[disabled]:cursor-default data-[disabled]:opacity-60"
+                className="text-muted-foreground hover:bg-muted hover:text-foreground data-[highlighted]:bg-muted data-[highlighted]:text-foreground flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors outline-none data-[disabled]:cursor-default data-[disabled]:opacity-60"
               >
                 <LogOut size={16} strokeWidth={1.75} aria-hidden="true" className="text-faint" />
                 {signingOut === "here" ? "Signing out" : "Sign out"}
@@ -133,7 +129,7 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
               <Menu.Item
                 onClick={handleSignOutEverywhere}
                 disabled={signingOut !== null}
-                className="text-muted-foreground hover:bg-muted hover:text-foreground data-[highlighted]:bg-muted data-[highlighted]:text-foreground flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-[13px] font-medium transition-colors outline-none data-[disabled]:cursor-default data-[disabled]:opacity-60"
+                className="text-muted-foreground hover:bg-muted hover:text-foreground data-[highlighted]:bg-muted data-[highlighted]:text-foreground flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors outline-none data-[disabled]:cursor-default data-[disabled]:opacity-60"
               >
                 <MonitorSmartphone
                   size={16}
@@ -146,7 +142,7 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
               <Menu.Separator className="bg-border mx-1 my-1.5 h-px" />
               <Menu.Item
                 render={<a href={sourceUrl} target="_blank" rel="noreferrer" />}
-                className="text-muted-foreground hover:bg-muted hover:text-foreground data-[highlighted]:bg-muted data-[highlighted]:text-foreground flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-[13px] font-medium transition-colors outline-none"
+                className="text-muted-foreground hover:bg-muted hover:text-foreground data-[highlighted]:bg-muted data-[highlighted]:text-foreground flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors outline-none"
               >
                 <Code2 size={16} strokeWidth={1.75} aria-hidden="true" className="text-faint" />
                 Source code

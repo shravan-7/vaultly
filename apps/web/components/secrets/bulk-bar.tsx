@@ -69,7 +69,7 @@ export function BulkBar({
       aria-label="Selected secrets"
       className="border-border bg-background sticky top-16 z-20 flex flex-wrap items-center gap-2 rounded-lg border px-4 py-2.5 lg:top-[72px]"
     >
-      <p role="status" className="text-foreground mr-auto text-[14px]">
+      <p role="status" className="text-foreground mr-auto text-base">
         {selected.length} selected
         {tooMany && ` · up to ${SECRET_BULK_MAX} at a time`}
         {!tooMany && mixed && " · some are in the trash, so untick those or the others"}
@@ -216,7 +216,7 @@ function TagsDialog({
         {present.length > 0 && (
           <fieldset>
             <legend className={labelStyles}>Remove</legend>
-            <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2 font-mono text-[13px]">
+            <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-sm">
               {present.map((tag) => (
                 <label key={tag} className="flex items-center gap-2">
                   <input

@@ -20,7 +20,7 @@ const SHOWN = 5;
 export function SecretFacts({ secret, overdue }: { secret: Secret; overdue: boolean }) {
   return (
     <Card title="Details">
-      <dl className="divide-border-subtle divide-y text-[13px]">
+      <dl className="divide-border-subtle divide-y text-sm">
         <Fact name="Type">{secretTypeSpec(secret.type).label}</Fact>
         {secret.environmentTag !== "other" && (
           <Fact name="Environment">
@@ -101,7 +101,7 @@ export function WhoCanOpen({ vault }: { vault: Vault }) {
             ))}
           </ul>
           {people.length > SHOWN && (
-            <p className="text-muted-foreground mt-3 text-[13px]">
+            <p className="text-muted-foreground mt-3 text-sm">
               and {count(people.length - SHOWN, "more person", "more people")}
             </p>
           )}
@@ -130,7 +130,7 @@ export function SecretActivity({ secretId }: { secretId: string }) {
       ) : (
         <ul className={cardList}>
           {recent.map((e) => (
-            <li key={e.id} className="py-2 text-[13px]">
+            <li key={e.id} className="py-2 text-sm">
               <p className="break-words">
                 <span className="text-foreground font-medium">
                   {nameOf(e.actorId, e.actorEmail)}

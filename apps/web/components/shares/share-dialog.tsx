@@ -171,14 +171,14 @@ export function ShareDialog({
         <div className="space-y-5">
           <div className="border-border-subtle flex items-center gap-2 rounded-sm border px-3 py-2.5">
             <code
-              className="text-foreground min-w-0 flex-1 font-mono text-[13px] break-all tabular-nums"
+              className="text-foreground min-w-0 flex-1 font-mono text-sm break-all tabular-nums"
               aria-label="Share link"
             >
               {url}
             </code>
             <CopyButton value={url} what="link" />
           </div>
-          <dl className="text-muted-foreground grid grid-cols-3 gap-3 font-mono text-[13px] tabular-nums">
+          <dl className="text-muted-foreground grid grid-cols-3 gap-3 text-sm tabular-nums">
             <div>
               <dt className={labelStyles}>Expires</dt>
               <dd className="text-foreground mt-1">{formatDateTime(created.expiresAt)}</dd>
@@ -219,7 +219,7 @@ export function ShareDialog({
                       name={group}
                       checked={field.value === t.value}
                       onSelect={() => field.onChange(t.value)}
-                      className={`flex h-10 items-center justify-center rounded-sm border font-mono text-[13px] tabular-nums transition-colors ${
+                      className={`flex h-10 items-center justify-center rounded-sm border text-sm tabular-nums transition-colors ${
                         field.value === t.value
                           ? "border-foreground text-foreground bg-muted"
                           : "border-border text-muted-foreground hover:border-border"
@@ -308,11 +308,11 @@ export function ShareDialog({
             <input
               type="checkbox"
               {...register("notifyOnView")}
-              className="accent-foreground mt-0.5 size-4"
+              className="accent-brand mt-0.5 size-4"
             />
-            <span className="text-muted-foreground text-[13px] leading-snug">
+            <span className="text-muted-foreground text-sm leading-snug">
               Email me when it&apos;s opened
-              <span className="text-faint block text-[13px]">
+              <span className="text-faint block text-sm">
                 At most one email every 5 minutes per link. It never contains the secret or the
                 link.
               </span>
@@ -361,7 +361,7 @@ function SummaryLine({ control }: { control: Control<FormValues> }) {
     ...(notifyOnView ? ["email on open"] : []),
   ].join(" · ");
   return (
-    <p className="text-muted-foreground font-mono text-[13px] tabular-nums" aria-live="polite">
+    <p className="text-muted-foreground text-sm tabular-nums" aria-live="polite">
       {summary}
     </p>
   );

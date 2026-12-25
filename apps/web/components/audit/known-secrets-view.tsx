@@ -125,9 +125,9 @@ function Secrets({ person }: { person: string }) {
   }
   return (
     <section aria-label="Secrets they know" className="mt-8">
-      <p role="status" className="text-foreground flex items-center gap-2 text-[14px]">
+      <p role="status" className="text-foreground flex items-center gap-2 text-base">
         {meta.toChange === 0 && (
-          <ShieldCheck size={16} strokeWidth={1.75} className="text-sage" aria-hidden="true" />
+          <ShieldCheck size={16} strokeWidth={1.75} className="text-brand" aria-hidden="true" />
         )}
         {meta.toChange === 0
           ? "Nothing left to change."
@@ -159,25 +159,25 @@ function Row({ secret: s, onMarkDone }: { secret: KnownSecret; onMarkDone?: () =
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 sm:px-5">
       <div className="min-w-0 flex-1 basis-56">
         {s.vaultTrashed ? (
-          <p className="text-foreground truncate text-[14px] font-medium">{s.label}</p>
+          <p className="text-foreground truncate text-base font-medium">{s.label}</p>
         ) : (
           <Link
             href={`/vaults/${s.vaultId}/secrets/${s.id}`}
-            className="text-foreground block truncate text-[14px] font-medium"
+            className="text-foreground block truncate text-base font-medium"
           >
             {s.label}
           </Link>
         )}
-        <p className="text-muted-foreground mt-0.5 truncate text-[13px]">
+        <p className="text-muted-foreground mt-0.5 truncate text-sm">
           {secretTypeSpec(s.type).label} in {s.vaultName}
           {s.vaultTrashed ? ", a vault in the trash" : s.trashed && ", in the trash"}
         </p>
       </div>
-      <p className="text-muted-foreground text-[13px]">
+      <p className="text-muted-foreground text-sm">
         Last had it <time dateTime={s.knownAt}>{formatDate(s.knownAt)}</time>
       </p>
       <span
-        className={`w-24 text-right text-[13px] font-medium ${settled ? "text-sage" : "text-warning"}`}
+        className={`w-24 text-right text-sm font-medium ${settled ? "text-brand" : "text-warning"}`}
       >
         {s.changed ? "Changed" : s.markedDone ? "Marked done" : "To change"}
       </span>

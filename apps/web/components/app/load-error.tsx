@@ -9,7 +9,7 @@ export function LoadError({ what, onRetry }: { what: string; onRetry: () => void
       role="alert"
       className="border-border bg-panel flex flex-wrap items-center justify-between gap-4 rounded-lg border p-5"
     >
-      <p className="text-muted-foreground flex items-center gap-2.5 text-[14px]">
+      <p className="text-muted-foreground flex items-center gap-2.5 text-base">
         {offline && (
           <WifiOff size={15} strokeWidth={1.75} aria-hidden="true" className="text-faint" />
         )}

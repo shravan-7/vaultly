@@ -96,7 +96,7 @@ export function ConfirmDialog({
           </div>
         )}
         {error && (
-          <p role="alert" className="text-error mt-4 font-mono text-[13px] tabular-nums">
+          <p role="alert" className="text-error mt-4 text-sm tabular-nums">
             {error}
           </p>
         )}

@@ -126,7 +126,7 @@ function Request({ code, onOther }: { code: string; onOther: () => void }) {
   if (outcome) {
     return (
       <div role="status" className="border-border bg-card space-y-3 rounded-xl border p-5">
-        <p className="text-foreground flex items-center gap-2 text-[15px] font-semibold">
+        <p className="text-foreground flex items-center gap-2 text-base font-semibold">
           {outcome === "approved" ? (
             <Check size={16} strokeWidth={2} aria-hidden="true" />
           ) : (
@@ -134,7 +134,7 @@ function Request({ code, onOther }: { code: string; onOther: () => void }) {
           )}
           {outcome === "approved" ? "The CLI is signed in" : "Sign-in denied"}
         </p>
-        <p className="text-muted-foreground text-[13.5px] leading-relaxed">
+        <p className="text-muted-foreground text-sm leading-relaxed">
           {outcome === "approved"
             ? "Return to your terminal. You can sign it out any time from Settings → Security."
             : "That terminal won't be signed in. If you didn't start it, nothing else is needed."}
@@ -158,10 +158,10 @@ function Request({ code, onOther }: { code: string; onOther: () => void }) {
     const gone = getErrorCode(request.error) === "not_found";
     return (
       <div className="border-border bg-card space-y-3 rounded-xl border p-5">
-        <p role="alert" className="text-foreground text-[15px] font-semibold">
+        <p role="alert" className="text-foreground text-base font-semibold">
           {gone ? `No sign-in is waiting for ${code}` : "Couldn't load the sign-in"}
         </p>
-        <p className="text-muted-foreground text-[13.5px] leading-relaxed">
+        <p className="text-muted-foreground text-sm leading-relaxed">
           {gone
             ? "It may have expired (codes last ten minutes) or been decided already. Run vaultly login again for a new code."
             : getErrorMessage(request.error)}
@@ -178,15 +178,15 @@ function Request({ code, onOther }: { code: string; onOther: () => void }) {
     <section aria-labelledby="device-request" className="border-border bg-card rounded-xl border">
       <header className="border-border flex items-center gap-3 border-b px-5 py-4">
         <TerminalSquare size={18} strokeWidth={1.75} aria-hidden="true" />
-        <h2 id="device-request" className="text-foreground text-[15px] font-semibold">
+        <h2 id="device-request" className="text-foreground text-base font-semibold">
           <span className="sr-only">Sign-in request from a client that reports itself as </span>
           {r.client}
         </h2>
-        <code className="text-muted-foreground ml-auto font-mono text-[13px] tracking-[0.15em]">
+        <code className="text-muted-foreground ml-auto font-mono text-sm tracking-[0.15em]">
           {r.userCode}
         </code>
       </header>
-      <dl className="grid grid-cols-2 gap-4 px-5 py-4 font-mono text-[13px] tabular-nums">
+      <dl className="grid grid-cols-2 gap-4 px-5 py-4 font-mono text-sm tabular-nums">
         <div>
           <dt className={labelStyles}>From</dt>
           <dd className="text-foreground mt-1">{r.ipAddress || "unknown"}</dd>
@@ -198,10 +198,7 @@ function Request({ code, onOther }: { code: string; onOther: () => void }) {
       </dl>
       <div className="border-border space-y-4 border-t px-5 py-4">
         {!r.sameIp && (
-          <p
-            role="note"
-            className="text-foreground flex items-start gap-2 text-[13.5px] leading-relaxed"
-          >
+          <p role="note" className="text-foreground flex items-start gap-2 text-sm leading-relaxed">
             <TriangleAlert
               size={15}
               strokeWidth={1.75}
@@ -212,7 +209,7 @@ function Request({ code, onOther }: { code: string; onOther: () => void }) {
             on another machine or network, that&apos;s expected; if not, deny it.
           </p>
         )}
-        <p className="text-muted-foreground text-[13.5px] leading-relaxed">
+        <p className="text-muted-foreground text-sm leading-relaxed">
           The client name is what the terminal says it is. Approve only if you ran{" "}
           <code className="font-mono">vaultly login</code> just now and your terminal shows{" "}
           <span className="font-mono">{r.userCode}</span>. Approving lets that terminal use your

@@ -27,7 +27,7 @@ export function MostOpened({ className }: { className?: string }) {
         <ol className="space-y-3 pt-1">
           {data.mostOpened.map((s) => (
             <li key={s.id}>
-              <div className="flex items-baseline justify-between gap-4 text-[14px]">
+              <div className="flex items-baseline justify-between gap-4 text-base">
                 <span className="min-w-0 truncate">
                   <Link
                     href={`/vaults/${s.vaultId}/secrets/${s.id}`}
@@ -35,11 +35,9 @@ export function MostOpened({ className }: { className?: string }) {
                   >
                     {s.label}
                   </Link>{" "}
-                  <span className="text-muted-foreground text-[13px]">{s.vaultName}</span>
+                  <span className="text-muted-foreground text-sm">{s.vaultName}</span>
                 </span>
-                <span className="font-mono text-[13px] tabular-nums">
-                  {s.opened.toLocaleString()}
-                </span>
+                <span className="text-sm tabular-nums">{s.opened.toLocaleString()}</span>
               </div>
               <div
                 aria-hidden="true"
@@ -71,7 +69,7 @@ export function VaultReach({ className }: { className?: string }) {
       ) : data.vaults.length === 0 ? (
         <CardNote>There are no vaults yet.</CardNote>
       ) : (
-        <table className="w-full table-fixed text-[13px]">
+        <table className="w-full table-fixed text-sm">
           <thead>
             <tr className="text-faint border-border-subtle border-b">
               <th scope="col" className="py-2 text-left font-normal">
@@ -96,7 +94,7 @@ export function VaultReach({ className }: { className?: string }) {
                   </Link>
                 </th>
                 {[v.people, v.services, v.secrets].map((n, i) => (
-                  <td key={i} className="py-2.5 text-right font-mono tabular-nums">
+                  <td key={i} className="py-2.5 text-right tabular-nums">
                     {n.toLocaleString()}
                   </td>
                 ))}

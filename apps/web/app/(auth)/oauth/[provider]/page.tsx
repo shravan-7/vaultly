@@ -74,7 +74,7 @@ export default function ProviderSignInPage() {
 
         <div aria-live="polite">
           {phase.kind === "working" && (
-            <p className="text-muted-foreground text-[13px]" aria-busy="true">
+            <p className="text-muted-foreground text-sm" aria-busy="true">
               Signing you in…
             </p>
           )}
@@ -89,12 +89,12 @@ export default function ProviderSignInPage() {
           )}
           {phase.kind === "failed" && (
             <>
-              <p role="alert" className="text-error text-[13px] leading-relaxed">
+              <p role="alert" className="text-error text-sm leading-relaxed">
                 {phase.message}
               </p>
               <Link
                 href="/signin"
-                className="bg-sage-pill text-sage-pill-foreground hover:bg-sage-pill-hover mt-6 inline-flex h-11 w-full items-center justify-center rounded-sm px-6 font-mono text-[13px] font-semibold tracking-wide tabular-nums transition-colors"
+                className="bg-primary text-primary-foreground hover:bg-primary-hover mt-6 inline-flex h-11 w-full items-center justify-center rounded-sm px-6 text-sm font-semibold tracking-wide tabular-nums transition-colors"
               >
                 Back to sign in
               </Link>

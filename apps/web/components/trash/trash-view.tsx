@@ -125,13 +125,13 @@ function TrashContents() {
         {chosen.length > 0 && <ChosenBar chosen={chosen} onClear={() => setTicked(new Set())} />}
       </div>
       {empty && (
-        <p className="text-muted-foreground text-[14px]" role="status">
+        <p className="text-muted-foreground text-base" role="status">
           Nothing in the trash matches.
         </p>
       )}
       {deletedVaults.length > 0 && (
         <section>
-          <h2 className="text-foreground mb-3 text-[16px] font-medium">Vaults</h2>
+          <h2 className="text-foreground mb-3 text-lg font-medium">Vaults</h2>
           <TrashList
             label="Deleted vaults"
             pick={pick}
@@ -148,7 +148,7 @@ function TrashContents() {
       )}
       {trashed.length > 0 && (
         <section>
-          <h2 className="text-foreground mb-3 text-[16px] font-medium">Secrets</h2>
+          <h2 className="text-foreground mb-3 text-lg font-medium">Secrets</h2>
           <TrashList
             label="Deleted secrets"
             pick={pick}
@@ -202,7 +202,7 @@ function ChosenBar({ chosen, onClear }: { chosen: Named[]; onClear: () => void }
       aria-label="Selected"
       className="border-border bg-background sticky top-16 z-20 flex flex-wrap items-center gap-2 rounded-lg border px-4 py-2.5 lg:top-[72px]"
     >
-      <p role="status" className="text-foreground mr-auto text-[14px]">
+      <p role="status" className="text-foreground mr-auto text-base">
         {chosen.length} selected
         {why && <span className="text-muted-foreground"> · {why}</span>}
       </p>

@@ -61,7 +61,7 @@ function ServiceAccounts() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <p className="text-muted-foreground max-w-xl text-[13.5px] leading-relaxed">
+        <p className="text-muted-foreground max-w-xl text-sm leading-relaxed">
           Each reads only the vaults you grant it, with its own tokens, and everything it does is in
           the audit log under its name.
         </p>
@@ -93,10 +93,10 @@ function AccountsTable({ accounts }: { accounts: ServiceAccount[] }) {
   return (
     <section aria-labelledby="sa-heading" className="border-border bg-card rounded-xl border">
       <header className="border-border flex items-baseline justify-between gap-2 border-b px-5 py-4">
-        <h2 id="sa-heading" className="text-foreground text-[15px] font-semibold">
+        <h2 id="sa-heading" className="text-foreground text-base font-semibold">
           Service accounts
         </h2>
-        <span className="text-faint font-mono text-[13px] tabular-nums">{accounts.length}</span>
+        <span className="text-faint text-sm tabular-nums">{accounts.length}</span>
       </header>
       <div
         role="region"
@@ -130,27 +130,27 @@ function AccountsTable({ accounts }: { accounts: ServiceAccount[] }) {
                 <td className="px-5 py-3.5">
                   <Link
                     href={`/settings/service-accounts/${sa.id}`}
-                    className="text-foreground text-[14px] font-medium hover:underline"
+                    className="text-foreground text-base font-medium hover:underline"
                   >
                     {sa.name}
                   </Link>
-                  <span className="text-faint mt-0.5 block font-mono text-[13px] tabular-nums">
+                  <span className="text-faint mt-0.5 block text-sm tabular-nums">
                     Created {formatDate(sa.createdAt)}
                     {sa.createdByName ? ` by ${sa.createdByName}` : ""}
                   </span>
                 </td>
                 <td className="px-5 py-3.5">
-                  <span className="border-border text-foreground rounded-sm border px-1.5 py-0.5 font-mono text-[12px] font-semibold tabular-nums">
+                  <span className="border-border text-foreground rounded-sm border px-1.5 py-0.5 text-xs font-semibold tabular-nums">
                     {SA_ROLE_LABEL[sa.role]}
                   </span>
                 </td>
-                <td className="text-muted-foreground px-5 py-3.5 font-mono text-[13px] tabular-nums">
+                <td className="text-muted-foreground px-5 py-3.5 text-sm tabular-nums">
                   {sa.vaultGrants}
                 </td>
-                <td className="text-muted-foreground px-5 py-3.5 font-mono text-[13px] tabular-nums">
+                <td className="text-muted-foreground px-5 py-3.5 text-sm tabular-nums">
                   {sa.liveTokens}
                 </td>
-                <td className="text-muted-foreground px-5 py-3.5 font-mono text-[13px] tabular-nums">
+                <td className="text-muted-foreground px-5 py-3.5 text-sm tabular-nums">
                   {sa.lastUsedAt ? formatDateTime(sa.lastUsedAt) : "never"}
                 </td>
               </tr>
@@ -261,7 +261,7 @@ function CreateServiceAccountDialog({
             <option value="reader">Reader</option>
             <option value="member">Member</option>
           </select>
-          <p className="text-muted-foreground mt-1.5 text-[13px]">
+          <p className="text-muted-foreground mt-1.5 text-sm">
             {SA_ROLE_LABEL[role]}: {SA_ROLE_HINT[role]}.
           </p>
         </div>

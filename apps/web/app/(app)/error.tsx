@@ -38,17 +38,17 @@ export default function AppError({
             <TriangleAlert size={18} strokeWidth={1.75} />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-muted-foreground text-[13px] leading-relaxed">
+            <p className="text-muted-foreground text-sm leading-relaxed">
               Try again. If it keeps failing, tell whoever runs this Vaultly
               {error.digest ? ", with this reference:" : "."}
             </p>
             {error.digest && (
-              <p className="text-faint mt-2 font-mono text-[13px] tabular-nums">{error.digest}</p>
+              <p className="text-faint mt-2 font-mono text-sm tabular-nums">{error.digest}</p>
             )}
             <button
               type="button"
               onClick={reset}
-              className="text-foreground border-border hover:bg-muted mt-5 inline-flex h-10 items-center gap-2 rounded-sm border px-4 text-[13px] font-medium transition-colors"
+              className="text-foreground border-border hover:bg-muted mt-5 inline-flex h-10 items-center gap-2 rounded-sm border px-4 text-sm font-medium transition-colors"
             >
               <RotateCcw size={15} strokeWidth={1.75} aria-hidden="true" />
               Try again

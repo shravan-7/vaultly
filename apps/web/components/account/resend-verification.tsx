@@ -18,7 +18,7 @@ export function ResendVerification({ className }: { className: string }) {
       <button type="button" onClick={resend} disabled={sending || waiting} className={className}>
         {sending ? "Sending…" : waiting ? `Resend in ${secondsLeft}s` : "Resend email"}
       </button>
-      <span role="status" aria-live="polite" className="text-muted-foreground text-[13px]">
+      <span role="status" aria-live="polite" className="text-muted-foreground text-sm">
         {error ?? (sent ? "Sent. Check your inbox." : "")}
       </span>
     </span>

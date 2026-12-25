@@ -105,16 +105,16 @@ export function AdminUsers() {
     <section aria-labelledby="admin-users-heading" className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 id="admin-users-heading" className="text-foreground text-[15px] font-semibold">
+          <h2 id="admin-users-heading" className="text-foreground text-base font-semibold">
             Users
           </h2>
-          <p className="text-muted-foreground mt-1 text-[13px]">
+          <p className="text-muted-foreground mt-1 text-sm">
             {data ? `${data.total} ${data.total === 1 ? "account" : "accounts"}` : "Accounts"} on
             this instance. Service accounts belong to their workspaces and aren&apos;t listed.
           </p>
         </div>
         {ssoName && (
-          <label className="text-muted-foreground flex items-center gap-2 text-[13px]">
+          <label className="text-muted-foreground flex items-center gap-2 text-sm">
             <input
               type="checkbox"
               checked={ssoUnlinked}
@@ -183,7 +183,7 @@ export function AdminUsers() {
       )}
 
       {pages > 1 && (
-        <div className="flex items-center justify-end gap-2 text-[13px]">
+        <div className="flex items-center justify-end gap-2 text-sm">
           <button
             type="button"
             className={buttonStyles.ghost}
@@ -192,7 +192,7 @@ export function AdminUsers() {
           >
             Previous
           </button>
-          <span className="text-muted-foreground font-mono tabular-nums">
+          <span className="text-muted-foreground tabular-nums">
             {page} / {pages}
           </span>
           <button
@@ -251,16 +251,16 @@ function UserRow({
       <details className="group min-w-0 flex-1">
         <summary className="hover:bg-muted flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 [&::-webkit-details-marker]:hidden">
           <div className="min-w-0 flex-1 basis-56">
-            <p className="text-foreground flex flex-wrap items-center gap-2 text-[14px] font-medium">
+            <p className="text-foreground flex flex-wrap items-center gap-2 text-base font-medium">
               <span className="truncate">{user.fullName || user.email}</span>
-              {user.isInstanceAdmin && <Mark tone="sage">Admin</Mark>}
+              {user.isInstanceAdmin && <Mark tone="brand">Admin</Mark>}
               {user.disabledAt && <Mark tone="error">Disabled</Mark>}
               {!user.emailVerified && <Mark tone="warning">Unverified</Mark>}
               {self && <Mark>You</Mark>}
             </p>
-            <p className="text-muted-foreground mt-0.5 truncate text-[13px]">{user.email}</p>
+            <p className="text-muted-foreground mt-0.5 truncate text-sm">{user.email}</p>
           </div>
-          <span className="text-muted-foreground text-[13px]">
+          <span className="text-muted-foreground text-sm">
             {user.lastSeenAt ? `seen ${relativeDays(user.lastSeenAt)}` : "never seen"}
           </span>
           <ChevronRight
@@ -270,7 +270,7 @@ function UserRow({
             className="text-faint shrink-0 transition-transform group-open:rotate-90"
           />
         </summary>
-        <dl className="text-muted-foreground grid grid-cols-1 gap-x-6 gap-y-1.5 px-5 pb-4 text-[13px] sm:grid-cols-2">
+        <dl className="text-muted-foreground grid grid-cols-1 gap-x-6 gap-y-1.5 px-5 pb-4 text-sm sm:grid-cols-2">
           <Fact label="Signs in with">
             {user.signInMethods
               .map((m) => (m === "password" ? "password" : providerName(m)))
@@ -302,7 +302,7 @@ function UserRow({
                     <Menu.Item
                       key={action}
                       onClick={() => onAction(action)}
-                      className={`data-[highlighted]:bg-muted flex h-9 cursor-default items-center rounded-sm px-3 text-[13px] outline-none ${
+                      className={`data-[highlighted]:bg-muted flex h-9 cursor-default items-center rounded-sm px-3 text-sm outline-none ${
                         action === "disable" || action === "reset"
                           ? "text-error"
                           : "text-foreground"

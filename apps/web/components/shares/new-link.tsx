@@ -93,18 +93,18 @@ function Choose({
               <li key={s.id}>
                 <button
                   type="button"
-                  className="hover:bg-muted block w-full px-3 py-2 text-left text-[14px]"
+                  className="hover:bg-muted block w-full px-3 py-2 text-left text-base"
                   onClick={() => onChoose(s)}
                 >
                   <span className="text-foreground block truncate">{s.label}</span>
-                  <span className="text-muted-foreground block truncate text-[13px]">
+                  <span className="text-muted-foreground block truncate text-sm">
                     {secretTypeSpec(s.type).label} in {s.vaultName}
                   </span>
                 </button>
               </li>
             ))}
             {secrets.length === 0 && (
-              <li className="text-muted-foreground px-3 py-2 text-[13px]">
+              <li className="text-muted-foreground px-3 py-2 text-sm">
                 {query.isPending ? "Looking…" : "Nothing matches."}
               </li>
             )}

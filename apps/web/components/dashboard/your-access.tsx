@@ -48,7 +48,7 @@ export function YourAccess() {
               key={r.id}
               title={r.vaultName}
               detail={`Asked ${relativeDays(r.createdAt)}`}
-              status={<Status tone="lav">waiting</Status>}
+              status={<Status tone="warning">waiting</Status>}
               actions={
                 <button
                   type="button"

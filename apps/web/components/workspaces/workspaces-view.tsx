@@ -94,19 +94,19 @@ function WorkspaceCard({
   return (
     <li
       aria-current={current ? "true" : undefined}
-      className={`bg-card flex min-w-0 flex-col rounded-xl border p-5 ${current ? "border-sage-line" : "border-border"}`}
+      className={`bg-card flex min-w-0 flex-col rounded-xl border p-5 ${current ? "border-brand-line" : "border-border"}`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-foreground truncate text-[15px] font-semibold">{ws.name}</h2>
-          <p className="text-faint mt-0.5 truncate font-mono text-[13px]">{ws.slug}</p>
+          <h2 className="text-foreground truncate text-base font-semibold">{ws.name}</h2>
+          <p className="text-faint mt-0.5 truncate font-mono text-sm">{ws.slug}</p>
         </div>
         <div className="flex shrink-0 gap-1.5">
-          {current && <Mark tone="sage">Current</Mark>}
+          {current && <Mark tone="brand">Current</Mark>}
           <Mark>{ws.role[0]?.toUpperCase() + ws.role.slice(1)}</Mark>
         </div>
       </div>
-      <p className="text-muted-foreground mt-4 text-[13.5px]">
+      <p className="text-muted-foreground mt-4 text-sm">
         {ws.ipAllowed === false
           ? "Not available from this network"
           : [
@@ -147,7 +147,7 @@ function DeletedWorkspaces() {
   if (!deleted.data?.length) return null;
   return (
     <section className="mt-10">
-      <h2 className="text-foreground mb-3 text-[16px] font-medium">Deleted workspaces</h2>
+      <h2 className="text-foreground mb-3 text-lg font-medium">Deleted workspaces</h2>
       <TrashList
         label="Deleted workspaces"
         items={deleted.data.map((ws) => ({

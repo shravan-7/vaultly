@@ -113,7 +113,7 @@ function ExpiringList({ tab }: { tab: Tab }) {
           aria-label="Selected secrets"
           className="border-border bg-background sticky top-16 z-20 mb-3 flex flex-wrap items-center gap-2 rounded-lg border px-4 py-2.5 lg:top-[72px]"
         >
-          <p role="status" className="text-foreground mr-auto text-[14px]">
+          <p role="status" className="text-foreground mr-auto text-base">
             {chosen.length} selected
           </p>
           <button
@@ -146,11 +146,11 @@ function ExpiringList({ tab }: { tab: Tab }) {
             <div className="min-w-0 flex-1 basis-48">
               <Link
                 href={`/vaults/${s.vaultId}/secrets/${s.id}`}
-                className="text-foreground block truncate text-[14px] font-medium"
+                className="text-foreground block truncate text-base font-medium"
               >
                 {s.label}
               </Link>
-              <p className="text-muted-foreground mt-0.5 truncate text-[13px]">
+              <p className="text-muted-foreground mt-0.5 truncate text-sm">
                 {secretTypeSpec(s.type).label} in {s.vaultName}
               </p>
             </div>
@@ -158,7 +158,7 @@ function ExpiringList({ tab }: { tab: Tab }) {
               <time
                 dateTime={s.expiresAt}
                 title={formatDate(s.expiresAt)}
-                className="text-warning text-[13px] tabular-nums"
+                className="text-warning text-sm tabular-nums"
               >
                 {tab.within === "expired" ? "expired" : "expires"} {relativeDays(s.expiresAt)}
               </time>

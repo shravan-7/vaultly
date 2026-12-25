@@ -14,13 +14,13 @@ import type { PasswordStrength } from "@/lib/auth/password-policy";
  */
 
 export const authInputClass =
-  "mt-2 w-full rounded-lg border border-field bg-card px-3 py-2.5 text-[13px] text-foreground transition-colors placeholder:text-faint focus:border-sage disabled:cursor-not-allowed disabled:opacity-50";
+  "mt-2 w-full rounded-lg border border-field bg-card px-3 py-2.5 text-sm text-foreground transition-colors placeholder:text-faint focus:border-brand disabled:cursor-not-allowed disabled:opacity-50";
 
 export const authLinkClass =
-  "decoration-sage-wash text-sage hover:text-foreground underline underline-offset-[4px] transition-colors";
+  "decoration-brand-wash text-brand hover:text-foreground underline underline-offset-[4px] transition-colors";
 
 export const authPrimaryClass =
-  "bg-sage-pill text-sage-pill-foreground hover:bg-sage-pill-hover inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-6 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50";
+  "bg-primary text-primary-foreground hover:bg-primary-hover inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-6 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50";
 
 interface AuthSheetProps {
   title: string;
@@ -44,17 +44,17 @@ export function AuthSheet({ title, subtitle, error, children, footer }: AuthShee
         </Link>
         <h1 className="text-foreground mt-8 text-2xl font-semibold tracking-[-0.02em]">{title}</h1>
         {subtitle && (
-          <p className="text-muted-foreground mt-2 text-[13px] leading-relaxed">{subtitle}</p>
+          <p className="text-muted-foreground mt-2 text-sm leading-relaxed">{subtitle}</p>
         )}
       </div>
       {error && (
-        <p role="alert" className="text-error mb-6 text-[13px] leading-relaxed">
+        <p role="alert" className="text-error mb-6 text-sm leading-relaxed">
           {error}
         </p>
       )}
       {children}
       {footer && (
-        <div className="text-muted-foreground border-border-subtle mt-6 border-t pt-5 text-center text-[13px]">
+        <div className="text-muted-foreground border-border-subtle mt-6 border-t pt-5 text-center text-sm">
           {footer}
         </div>
       )}
@@ -77,11 +77,11 @@ export function AuthField({
   return (
     <div>
       <label htmlFor={id}>
-        <span className="text-foreground block text-[13px] leading-snug font-medium">{label}</span>
+        <span className="text-foreground block text-sm leading-snug font-medium">{label}</span>
       </label>
       {children}
       {error && (
-        <p id={`${id}-error`} className="text-error mt-1.5 text-[13px]">
+        <p id={`${id}-error`} className="text-error mt-1.5 text-sm">
           {error}
         </p>
       )}
@@ -123,12 +123,12 @@ export const PasswordInput = forwardRef<
 /** The four-segment strength meter under a new password. */
 export function StrengthMeter({ strength }: { strength: PasswordStrength }) {
   return (
-    <div className="text-muted-foreground mt-2.5 flex items-center gap-2 text-[13px]">
+    <div className="text-muted-foreground mt-2.5 flex items-center gap-2 text-sm">
       <span className="flex gap-1" aria-hidden>
         {[1, 2, 3, 4].map((seg) => (
           <span
             key={seg}
-            className={`h-1.5 w-6 rounded-sm ${seg <= strength.met ? "bg-sage-fill" : "bg-faint"}`}
+            className={`h-1.5 w-6 rounded-sm ${seg <= strength.met ? "bg-primary" : "bg-faint"}`}
           />
         ))}
       </span>

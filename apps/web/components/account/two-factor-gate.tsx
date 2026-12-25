@@ -34,11 +34,11 @@ export function TwoFactorGate({ children }: { children: React.ReactNode }) {
       aria-labelledby="two-factor-gate-title"
       className="border-border bg-card mx-auto mt-10 max-w-md rounded-xl border px-6 py-8 text-center"
     >
-      <ShieldCheck size={28} strokeWidth={1.5} className="text-sage mx-auto" aria-hidden="true" />
-      <h1 id="two-factor-gate-title" className="text-foreground mt-4 text-[18px] font-semibold">
+      <ShieldCheck size={28} strokeWidth={1.5} className="text-brand mx-auto" aria-hidden="true" />
+      <h1 id="two-factor-gate-title" className="text-foreground mt-4 text-lg font-semibold">
         Turn on two-factor authentication
       </h1>
-      <p className="text-muted-foreground mt-2 text-[13.5px]">
+      <p className="text-muted-foreground mt-2 text-sm">
         As {as} of <span className="text-foreground font-medium">{current.name}</span>, you must
         turn on two-factor authentication to continue.
       </p>

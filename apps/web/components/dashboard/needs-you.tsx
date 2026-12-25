@@ -77,7 +77,7 @@ export function NeedsYou({ workspace, className }: { workspace: Workspace; class
           <DueRow key={s.id} secret={s} edits={edits} />
         ))}
         {dueTotal > due.length && (
-          <li className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 py-3 text-[13px]">
+          <li className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 py-3 text-sm">
             {dueTotal - due.length} more:
             <CardLink href="/vaults/expiring">Expiring</CardLink>
             {can(workspace.role, "reveal_secrets") && (

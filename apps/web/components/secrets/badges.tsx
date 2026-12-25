@@ -2,9 +2,9 @@ import { Mark } from "@/components/app/mark";
 import type { EnvironmentTag, SecretStatus } from "@/types";
 
 /**
- * Small labels for a secret's environment and status. Production is in
- * lavender because mistakes there cost the most; nothing here is red unless
- * it's gone. "Other" says nothing about a secret, so it isn't shown.
+ * Small labels for a secret's environment and status. Production stands
+ * out because mistakes there cost the most; nothing here is red unless it's
+ * gone. "Other" says nothing about a secret, so it isn't shown.
  */
 const ENV_LABEL: Record<EnvironmentTag, string | null> = {
   production: "Production",
@@ -15,7 +15,7 @@ const ENV_LABEL: Record<EnvironmentTag, string | null> = {
 
 export function EnvBadge({ env }: { env: EnvironmentTag }) {
   const label = ENV_LABEL[env];
-  return label && <Mark tone={env === "production" ? "lav" : "quiet"}>{label}</Mark>;
+  return label && <Mark tone={env === "production" ? "strong" : "quiet"}>{label}</Mark>;
 }
 
 /** A state, said in its color: expired warns, trashed is gone. */
@@ -26,7 +26,7 @@ export function StatusBadge({ status }: { status: SecretStatus }) {
 
 export function TagChip({ tag, onClick }: { tag: string; onClick?: () => void }) {
   const className =
-    "text-muted-foreground border-border inline-flex h-5 items-center rounded-md border px-1.5 text-[12px]";
+    "text-muted-foreground bg-muted inline-flex h-6 items-center rounded-md px-2 text-xs";
   if (!onClick) return <span className={className}>{tag}</span>;
   return (
     <button

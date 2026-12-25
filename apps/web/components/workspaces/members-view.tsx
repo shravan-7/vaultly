@@ -143,10 +143,10 @@ function MembersTable({
   return (
     <section aria-labelledby="members-heading" className="border-border bg-card rounded-xl border">
       <header className="border-border flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-4">
-        <h2 id="members-heading" className="text-foreground text-[15px] font-semibold">
+        <h2 id="members-heading" className="text-foreground text-base font-semibold">
           Members of {workspace.name}
         </h2>
-        <span className="text-faint text-[13px] tabular-nums">
+        <span className="text-faint text-sm tabular-nums">
           {members.length} {members.length === 1 ? "member" : "members"}
         </span>
         {manages && (
@@ -174,7 +174,7 @@ function MembersTable({
             />
           )}
           {manages && without > 0 && (
-            <label className="text-foreground flex items-center gap-2 text-[13px]">
+            <label className="text-foreground flex items-center gap-2 text-sm">
               <input
                 type="checkbox"
                 checked={withoutTwoFactor}
@@ -226,7 +226,7 @@ function MembersTable({
         </table>
       </div>
       {shown.length === 0 && (
-        <p className="text-muted-foreground px-5 py-6 text-[13.5px]">Nobody matches.</p>
+        <p className="text-muted-foreground px-5 py-6 text-sm">Nobody matches.</p>
       )}
       <ConfirmDialog
         open={removing !== null}
@@ -284,7 +284,7 @@ function MemberRow({
           email={member.email}
           marks={
             <>
-              {isYou && <Mark tone="sage">You</Mark>}
+              {isYou && <Mark tone="brand">You</Mark>}
               {/* Who has two-factor on, for those who manage members (Slice 4.5). */}
               {can(callerRole, "manage_members") && member.twoFactorEnabled && (
                 <Mark label="Two-factor authentication on">2FA</Mark>
@@ -295,7 +295,7 @@ function MemberRow({
           {member.email}
         </Person>
         {(member.groups?.length ?? 0) > 0 && (
-          <p className="text-muted-foreground mt-0.5 pl-11 text-[13px]">
+          <p className="text-muted-foreground mt-0.5 pl-11 text-sm">
             In {member.groups?.join(", ")}
           </p>
         )}
@@ -304,7 +304,7 @@ function MemberRow({
             (member.role === "member" || member.role === "viewer") && (
               <Link
                 href={`/access?userId=${member.userId}`}
-                className="text-sage mt-1 mr-3 inline-block text-[13px] underline"
+                className="text-brand mt-1 mr-3 inline-block text-sm underline"
                 aria-label={`${name}'s vault access`}
               >
                 Vault access
@@ -313,7 +313,7 @@ function MemberRow({
           {can(callerRole, "view_audit") && !isYou && (
             <Link
               href={knownSecretsHref(member.userId)}
-              className="text-sage mt-1 mr-3 inline-block text-[13px] underline"
+              className="text-brand mt-1 mr-3 inline-block text-sm underline"
               aria-label={`Secrets ${name} knows`}
             >
               Secrets they know
@@ -337,12 +337,12 @@ function MemberRow({
             ))}
           </select>
         ) : (
-          <Mark tone={member.role === "owner" ? "sage" : "quiet"}>{ROLE_LABEL[member.role]}</Mark>
+          <Mark tone={member.role === "owner" ? "brand" : "quiet"}>{ROLE_LABEL[member.role]}</Mark>
         )}
       </td>
       <td
         role="cell"
-        className="text-muted-foreground text-[13px] sm:px-5 sm:py-3.5"
+        className="text-muted-foreground text-sm sm:px-5 sm:py-3.5"
         title={`Joined ${formatDate(member.joinedAt)}`}
       >
         {!showActions ? (

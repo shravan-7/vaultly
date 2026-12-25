@@ -131,20 +131,20 @@ export default function LoginPage() {
             <h1 className="text-foreground mt-8 text-2xl font-semibold tracking-[-0.02em]">
               Open your vault
             </h1>
-            <p className="text-muted-foreground mt-2 text-[13px]">
+            <p className="text-muted-foreground mt-2 text-sm">
               Every opening is logged · access is revocable.
             </p>
           </div>
 
           {idled && !error && (
-            <p role="status" className="text-foreground mb-6 text-[13px] leading-relaxed">
+            <p role="status" className="text-foreground mb-6 text-sm leading-relaxed">
               You were signed out because nobody was using Vaultly. Sign in to carry on where you
               were.
             </p>
           )}
 
           {justReset && !error && (
-            <p role="status" className="text-foreground mb-6 text-[13px] leading-relaxed">
+            <p role="status" className="text-foreground mb-6 text-sm leading-relaxed">
               Password changed, and every device was signed out. Sign in with your new password.
             </p>
           )}
@@ -152,12 +152,12 @@ export default function LoginPage() {
           {/* Correction ink — a retryable error is a correction, not a
  record; red print on cream, never the irreversible stamp */}
           {error && (
-            <p role="alert" className="text-error mb-6 text-[13px] leading-relaxed">
+            <p role="alert" className="text-error mb-6 text-sm leading-relaxed">
               {error}
             </p>
           )}
           {oauthError && !error && (
-            <p role="alert" className="text-error mb-6 text-[13px] leading-relaxed">
+            <p role="alert" className="text-error mb-6 text-sm leading-relaxed">
               {oauthError}
             </p>
           )}
@@ -188,7 +188,7 @@ export default function LoginPage() {
             >
               <div>
                 <label htmlFor="email">
-                  <span className="text-foreground block text-[13px] leading-snug font-medium">
+                  <span className="text-foreground block text-sm leading-snug font-medium">
                     Email
                   </span>
                 </label>
@@ -206,11 +206,11 @@ export default function LoginPage() {
                     emailRef.current = el;
                     emailField.ref(el);
                   }}
-                  className="placeholder:text-faint border-field bg-card text-foreground focus:border-sage mt-2 w-full rounded-lg border px-3 py-2.5 text-[13px] transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                  className="placeholder:text-faint border-field bg-card text-foreground focus:border-brand mt-2 w-full rounded-lg border px-3 py-2.5 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                   placeholder="you@example.com"
                 />
                 {errors.email && (
-                  <p id="email-error" className="text-error mt-1.5 text-[13px]">
+                  <p id="email-error" className="text-error mt-1.5 text-sm">
                     {errors.email.message}
                   </p>
                 )}
@@ -219,13 +219,13 @@ export default function LoginPage() {
               <div>
                 <div className="flex items-baseline justify-between">
                   <label htmlFor="password">
-                    <span className="text-foreground block text-[13px] leading-snug font-medium">
+                    <span className="text-foreground block text-sm leading-snug font-medium">
                       Password
                     </span>
                   </label>
                   <Link
                     href="/forgot-password"
-                    className="decoration-sage-wash text-sage hover:text-foreground text-[13px] underline underline-offset-[4px] transition-colors"
+                    className="decoration-brand-wash text-brand hover:text-foreground text-sm underline underline-offset-[4px] transition-colors"
                   >
                     Forgot password?
                   </Link>
@@ -239,7 +239,7 @@ export default function LoginPage() {
                     aria-invalid={errors.password ? true : undefined}
                     aria-describedby={errors.password ? "password-error" : undefined}
                     {...register("password")}
-                    className="placeholder:text-faint border-field bg-card text-foreground focus:border-sage w-full rounded-lg border px-3 py-2.5 pr-14 text-[13px] transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                    className="placeholder:text-faint border-field bg-card text-foreground focus:border-brand w-full rounded-lg border px-3 py-2.5 pr-14 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                     placeholder="••••••••"
                   />
                   <button
@@ -257,7 +257,7 @@ export default function LoginPage() {
                   </button>
                 </div>
                 {errors.password && (
-                  <p id="password-error" className="text-error mt-1.5 text-[13px]">
+                  <p id="password-error" className="text-error mt-1.5 text-sm">
                     {errors.password.message}
                   </p>
                 )}
@@ -266,7 +266,7 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="bg-sage-pill text-sage-pill-foreground hover:bg-sage-pill-hover inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-6 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50"
+                className="bg-primary text-primary-foreground hover:bg-primary-hover inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-6 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50"
               >
                 {isLoading ? (
                   <>
@@ -298,7 +298,7 @@ export default function LoginPage() {
               type="button"
               onClick={() => void onPasskey()}
               disabled={isLoading}
-              className="border-field bg-card text-foreground hover:border-sage hover:bg-muted mt-3 inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border px-6 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50"
+              className="border-field bg-card text-foreground hover:border-brand hover:bg-muted mt-3 inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border px-6 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50"
             >
               <Fingerprint className="size-4" aria-hidden="true" />
               Sign in with a passkey
@@ -306,11 +306,11 @@ export default function LoginPage() {
           )}
           <ProviderButtons next={next} disabled={isLoading} />
 
-          <div className="text-muted-foreground border-border-subtle mt-6 border-t pt-5 text-center text-[13px]">
+          <div className="text-muted-foreground border-border-subtle mt-6 border-t pt-5 text-center text-sm">
             No vault yet?{" "}
             <Link
               href="/signup"
-              className="decoration-sage-wash text-sage hover:text-foreground underline underline-offset-[4px] transition-colors"
+              className="decoration-brand-wash text-brand hover:text-foreground underline underline-offset-[4px] transition-colors"
             >
               Start one
             </Link>
@@ -318,9 +318,7 @@ export default function LoginPage() {
         </div>
       </div>
 
-      <p className="text-muted-foreground mt-6 text-center text-[13px]">
-        Open source and self-hosted.
-      </p>
+      <p className="text-muted-foreground mt-6 text-center text-sm">Open source and self-hosted.</p>
     </div>
   );
 }

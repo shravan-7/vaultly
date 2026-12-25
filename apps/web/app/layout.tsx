@@ -1,16 +1,16 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
-import { Geist_Mono, Inter } from "next/font/google";
+import { Instrument_Sans, JetBrains_Mono } from "next/font/google";
 import { ClientRoot } from "@/components/providers/client-root";
 import "./globals.css";
 
-const inter = Inter({
-  variable: "--font-inter",
+const instrumentSans = Instrument_Sans({
+  variable: "--font-instrument-sans",
   subsets: ["latin"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const jetbrainsMono = JetBrains_Mono({
+  variable: "--font-jetbrains-mono",
   subsets: ["latin"],
 });
 
@@ -28,8 +28,8 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#101318" },
-    { media: "(prefers-color-scheme: light)", color: "#f6f6f2" },
+    { media: "(prefers-color-scheme: dark)", color: "#0f1115" },
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
   ],
 };
 
@@ -53,7 +53,7 @@ export default async function RootLayout({
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${geistMono.variable} h-full`}
+      className={`${instrumentSans.variable} ${jetbrainsMono.variable} h-full`}
       suppressHydrationWarning
     >
       <head>
@@ -62,7 +62,7 @@ export default async function RootLayout({
       <body className="flex min-h-full flex-col">
         <a
           href="#main"
-          className="bg-sage-fill text-sage-ink skip-link rounded-lg px-4 py-2.5 text-[13px] font-medium"
+          className="bg-primary text-primary-foreground skip-link rounded-lg px-4 py-2.5 text-sm font-medium"
         >
           Skip to content
         </a>

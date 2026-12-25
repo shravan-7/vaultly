@@ -32,7 +32,7 @@ export function SidebarVaults({ onNavigate }: { onNavigate?: (() => void) | unde
           href="/vaults"
           {...go}
           aria-current={onList ? "page" : undefined}
-          className={`flex h-11 flex-1 items-center rounded-lg px-2.5 text-[12.5px] font-medium transition-colors lg:h-7 ${
+          className={`flex h-11 flex-1 items-center rounded-lg px-2.5 text-xs font-medium transition-colors lg:h-7 ${
             onList ? rowTone(true) : "text-faint hover:bg-muted hover:text-foreground"
           }`}
         >
@@ -59,18 +59,18 @@ export function SidebarVaults({ onNavigate }: { onNavigate?: (() => void) | unde
                   href={`/vaults/${vault.id}`}
                   {...go}
                   aria-current={current ? "page" : undefined}
-                  className={`flex h-11 items-center gap-3 rounded-lg px-3 text-[13.5px] transition-colors lg:h-8 ${
+                  className={`flex h-11 items-center gap-3 rounded-lg px-3 text-sm transition-colors lg:h-8 ${
                     current ? "font-medium" : ""
                   } ${rowTone(current)}`}
                 >
                   <span
                     aria-hidden="true"
-                    className="size-2.5 shrink-0 rounded-[3px]"
+                    className="size-2.5 shrink-0 rounded-xs"
                     style={{ backgroundColor: vault.color }}
                   />
                   <span className="min-w-0 flex-1 truncate">{vault.name}</span>
                   {vault.secretCount !== undefined && (
-                    <span className="text-faint font-mono text-[12px] tabular-nums">
+                    <span className="text-faint text-xs tabular-nums">
                       {vault.secretCount}
                       <span className="sr-only">
                         {vault.secretCount === 1 ? " secret" : " secrets"}
@@ -87,7 +87,7 @@ export function SidebarVaults({ onNavigate }: { onNavigate?: (() => void) | unde
         <Link
           href="/vaults"
           {...go}
-          className="text-faint hover:bg-muted hover:text-foreground flex h-11 items-center rounded-lg px-3 text-[13px] transition-colors lg:h-8"
+          className="text-faint hover:bg-muted hover:text-foreground flex h-11 items-center rounded-lg px-3 text-sm transition-colors lg:h-8"
         >
           All vaults
         </Link>

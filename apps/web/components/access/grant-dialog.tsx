@@ -106,7 +106,7 @@ export function GrantDialog({
       ) : failed ? (
         <LoadError what="who and what to choose from" onRetry={() => void failed.refetch()} />
       ) : none ? (
-        <p className="text-muted-foreground text-[14px]">
+        <p className="text-muted-foreground text-base">
           {!person && persons.length === 0
             ? "There's nobody to add: owners and admins open every vault, and everyone else has access."
             : "There's no other vault to give."}
@@ -219,7 +219,7 @@ function Choose({
           const on = chosen.includes(c.id);
           return (
             <li key={c.id}>
-              <label className="hover:bg-muted flex cursor-pointer items-center gap-3 px-3 py-2 text-[14px]">
+              <label className="hover:bg-muted flex cursor-pointer items-center gap-3 px-3 py-2 text-base">
                 <input
                   type="checkbox"
                   checked={on}
@@ -231,9 +231,7 @@ function Choose({
                 <span className="min-w-0">
                   <span className="text-foreground block truncate">{c.name}</span>
                   {c.detail && (
-                    <span className="text-muted-foreground block truncate text-[13px]">
-                      {c.detail}
-                    </span>
+                    <span className="text-muted-foreground block truncate text-sm">{c.detail}</span>
                   )}
                 </span>
               </label>
@@ -241,7 +239,7 @@ function Choose({
           );
         })}
         {shown.length === 0 && (
-          <li className="text-muted-foreground px-3 py-2 text-[13px]">Nothing matches.</li>
+          <li className="text-muted-foreground px-3 py-2 text-sm">Nothing matches.</li>
         )}
       </ul>
     </fieldset>

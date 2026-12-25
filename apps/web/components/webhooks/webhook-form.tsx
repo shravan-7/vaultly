@@ -122,7 +122,7 @@ export function WebhookForm({
           </select>
           <p
             id="webhook-format-hint"
-            className="text-muted-foreground mt-2 text-[13px] leading-relaxed"
+            className="text-muted-foreground mt-2 text-sm leading-relaxed"
           >
             {format.hint}
           </p>
@@ -198,10 +198,10 @@ function EventPicker({
           const count = actions.filter((a) => chosen.has(a)).length;
           return (
             <div key={group} role="group" aria-label={group}>
-              <label className="text-foreground flex items-center gap-2.5 text-[13px] font-semibold">
+              <label className="text-foreground flex items-center gap-2.5 text-sm font-semibold">
                 <input
                   type="checkbox"
-                  className="accent-sage size-4 shrink-0"
+                  className="accent-brand size-4 shrink-0"
                   checked={count === actions.length}
                   ref={(el) => {
                     if (el) el.indeterminate = count > 0 && count < actions.length;
@@ -214,11 +214,11 @@ function EventPicker({
                 {actions.map((a) => (
                   <label
                     key={a}
-                    className="text-muted-foreground flex items-center gap-2.5 text-[13px]"
+                    className="text-muted-foreground flex items-center gap-2.5 text-sm"
                   >
                     <input
                       type="checkbox"
-                      className="accent-sage size-4 shrink-0"
+                      className="accent-brand size-4 shrink-0"
                       checked={chosen.has(a)}
                       onChange={(e) => set([a], e.target.checked)}
                     />

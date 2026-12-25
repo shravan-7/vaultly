@@ -20,7 +20,7 @@ export function PageHeader({ title, description, actions }: PageHeaderProps) {
       <div className="min-w-0">
         <h1 className="text-2xl font-semibold tracking-[-0.02em] text-balance">{title}</h1>
         {description && (
-          <p className="text-muted-foreground mt-1.5 max-w-[60ch] text-[14px] leading-relaxed">
+          <p className="text-muted-foreground mt-1.5 max-w-[60ch] text-base leading-relaxed">
             {description}
           </p>
         )}
