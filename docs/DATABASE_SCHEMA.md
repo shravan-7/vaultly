@@ -1186,6 +1186,49 @@ CREATE TABLE user_passkeys (
 
 `users.passkeys_enabled` says whether the account has any, so the owner and admin gate reads one row. The transactions that add and remove passkeys keep it, with the user's row locked.
 
+### 4.20 email_verification_tokens
+
+The links that confirm an email address. Each works once; the worker deletes used and expired ones.
+
+```sql
+CREATE TABLE email_verification_tokens (
+    id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id     UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    token_hash  TEXT        NOT NULL,   -- SHA-256 of the link's token; unique
+    expires_at  TIMESTAMPTZ NOT NULL,
+    used_at     TIMESTAMPTZ,            -- NULL: not used yet
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+```
+
+### 4.21 password_resets
+
+The links that reset a password (ADR-019), the same way.
+
+```sql
+CREATE TABLE password_resets (
+    id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id     UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    token_hash  TEXT        NOT NULL,   -- SHA-256 of the link's token; unique
+    expires_at  TIMESTAMPTZ NOT NULL,
+    used_at     TIMESTAMPTZ,            -- NULL: not used yet
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+```
+
+### 4.22 user_backup_codes
+
+What signs someone in without their second factor (Slice 4.2, ADR-049). A row is deleted when its code is used, and all of them when new ones are made or the last second factor goes.
+
+```sql
+CREATE TABLE user_backup_codes (
+    id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id     UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    code_hash   TEXT        NOT NULL,   -- unique
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+```
+
 ---
 
 ## 5. Materialized View
