@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/shravan-7/vaultly/internal/tracing"
@@ -36,6 +37,9 @@ func NewPool(ctx context.Context, databaseURL string, maxOpenConns int, connMaxL
 	config.MaxConns = int32(maxOpenConns)
 	config.MaxConnLifetime = connMaxLifetime
 	config.HealthCheckPeriod = 1 * time.Minute
+	if _, set := config.ConnConfig.RuntimeParams["jit"]; !set {
+		config.AfterConnect = withoutJIT
+	}
 	// Queries show in traces, when tracing is on (Slice 11.1).
 	config.ConnConfig.Tracer = tracing.Queries{}
 
@@ -50,6 +54,15 @@ func NewPool(ctx context.Context, databaseURL string, maxOpenConns int, connMaxL
 	}
 
 	return &Pool{Pool: pool}, nil
+}
+
+// withoutJIT stops Postgres from compiling queries it thinks are costly. Its
+// guess is far too high for our larger ones: compiling one took a second, and
+// running it a fifth of that. A jit in DATABASE_URL wins. It's set here and not on
+// connecting, as a pooler in between (PgBouncer) refuses settings it doesn't know.
+func withoutJIT(ctx context.Context, conn *pgx.Conn) error {
+	_, err := conn.Exec(ctx, "SET jit = off")
+	return err
 }
 
 // Close closes the database connection pool

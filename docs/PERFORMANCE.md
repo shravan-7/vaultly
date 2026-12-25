@@ -34,7 +34,7 @@ Sign-in is slow on purpose: it hashes the password with Argon2id, which takes 19
 
 ## What it found
 
-Two slow queries, both fixed. Before, with the same load (of which up to 87 requests a run weren't sent in time):
+Two slow queries and a setting, all fixed. Before, with the same load (of which up to 87 requests a run weren't sent in time):
 
 | | p50 before | p50 after | Alone, before | Alone, after |
 | --- | --- | --- | --- | --- |
@@ -46,11 +46,26 @@ Two slow queries, both fixed. Before, with the same load (of which up to 87 requ
    Only search's gain is far beyond the difference between runs. The other two also follow from less work per request.
 2. **Every request in a workspace** counted its secrets, because loading the workspace did. The counts are now read only where they're shown.
 
+3. **Postgres compiled queries it thought costly** (JIT), which took far longer than running them. Listing what someone who left knows took 1.3 s, most of it compiling. It now takes about 0.2 s. The dashboard does that for up to ten people. The API and the worker now turn it off for their connections; `?jit=on` in `DATABASE_URL` turns it back on.
+
+## With 50,000 secrets and a million audit entries
+
+25 December 2026, on the same laptop: one workspace with 100 vaults, 200 people and 20,000 share links, each query by itself, three times, for an owner and for a member.
+
+| | Time |
+| --- | --- |
+| The dashboard's counts, what's due and what's coming | 8–41 ms each |
+| Activity over 60 days, and unusual days | 109–224 ms each |
+| Secrets nobody opened in 90 days | 154–178 ms |
+| Vaults, sorted by the last change | 27–29 ms |
+| Share links | 24–121 ms |
+| What someone who left knows | 175–216 ms |
+
 ## What costs most now
 
 - **Search**, about 26 ms of Postgres's time each under this load. A term that matches thousands of secrets costs most: all of them are ranked to show the best 50. Terms under three characters can't use the index.
 - **Listing**, about 5 ms: it counts all the vault's secrets to show the total.
 
-- **The share links' list**, which the dashboard also counts, isn't in the load test. It checks for each link, old ones too, whether its creator still has access. With 21,000 links in one workspace, that check alone took 1.3 to 1.7 s, on a machine busy with other work.
+- **The share links' list**, which the dashboard also counts, isn't in the load test. It checks for each link, old ones too, whether its creator still has access.
 
-They grow with the number of secrets or links. Only the share links would need work, in a workspace with many thousands of them.
+They grow with the number of secrets or links.
