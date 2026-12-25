@@ -2293,7 +2293,7 @@ anything is revealed. The type's own fields come in their order, then the
 custom ones. `value` is `null` for what stays hidden: passwords, keys, notes,
 custom fields, and a value that doesn't look like what its field is for, such as
 a connection address as the `host`, or a `url` with a user, a query, a fragment
-or something like a token in its path.
+or any path but a sign-in page's.
 
 | Type | Shown |
 |------|-------|

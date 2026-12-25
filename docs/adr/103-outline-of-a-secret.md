@@ -21,7 +21,7 @@ offered to copy a value that wasn't there.
    every custom field, hidden or not. Nobody said a custom field is harmless.
 3. **A value is shown only when it looks like what its field is for.** People paste a whole connection address
    where the host goes, so a host has to be a host, a port a number, a public key a public key. A web address
-   may have no user, query or fragment, and its path only words and short numbers: a webhook's address opens
+   may have no user, query or fragment, and its path must be one of a sign-in page: a webhook's address opens
    something by itself. Anything else stays hidden, as before.
 4. **It needs `reveal_secrets`.** Viewers still see metadata only. Service account tokens can't use it; they read
    fields by name.

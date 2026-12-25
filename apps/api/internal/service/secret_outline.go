@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"net/netip"
 	"regexp"
 	"slices"
 	"strings"
@@ -69,13 +70,25 @@ func outline(t SecretType, fields SecretFields) ([]OutlineField, error) {
 // What each kind of field looks like when it holds only what it's for. People
 // paste whole addresses, password and all, where a host should go.
 var (
-	plainHost     = regexp.MustCompile(`^(\[[0-9A-Fa-f:.]+\]|[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*|[A-Za-z0-9]([A-Za-z0-9._-]{0,252}))(:[0-9]{1,5})?$`)
 	plainPort     = regexp.MustCompile(`^[0-9]{1,5}$`)
-	plainName     = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.$ -]{0,127}$`)
+	plainDatabase = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_$-]{0,62}$`)
 	plainWord     = regexp.MustCompile(`^[A-Za-z][A-Za-z_-]{0,31}$`)
-	plainPathPart = regexp.MustCompile(`^([A-Z]?[a-z]{1,15}|v?[0-9]{1,3})([._-]([A-Z]?[a-z]{1,15}|v?[0-9]{1,3})){0,4}$`)
+	hostLabel     = regexp.MustCompile(`^[A-Za-z0-9_]([A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?$`)
+	// A name without a dot is one on a local network. Those are short and in
+	// lower case; keys and tokens rarely are.
+	localHost     = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 	publicKeyLine = regexp.MustCompile(`^(ssh|ecdsa|sk-ssh|sk-ecdsa)-[A-Za-z0-9@.-]+ [A-Za-z0-9+/=]+( [^\r\n]*)?$`)
 )
+
+// plainPathParts are the parts of a sign-in page's path. Any other path may
+// open something by itself: a webhook's does, and an invitation's.
+var plainPathParts = map[string]bool{
+	"": true, "account": true, "accounts": true, "admin": true, "app": true, "auth": true, "console": true,
+	"dashboard": true, "en": true, "home": true, "index.html": true, "index.php": true, "log-in": true,
+	"login": true, "portal": true, "session": true, "sessions": true, "settings": true, "sign-in": true,
+	"sign_in": true, "signin": true, "sso": true, "ui": true, "user": true, "users": true, "web": true,
+	"wp-admin": true, "wp-login.php": true,
+}
 
 // looksPlain reports whether the value is only what its field is for. What
 // doesn't look like it stays hidden: it may carry a password or a token.
@@ -83,11 +96,11 @@ func looksPlain(name, value string) bool {
 	value = strings.TrimSpace(value)
 	switch name {
 	case fieldHost:
-		return plainHost.MatchString(value)
+		return isPlainHost(value)
 	case "port":
 		return plainPort.MatchString(value)
 	case "database":
-		return plainName.MatchString(value)
+		return plainDatabase.MatchString(value)
 	case "sslMode":
 		return plainWord.MatchString(value)
 	case "publicKey":
@@ -99,10 +112,29 @@ func looksPlain(name, value string) bool {
 	}
 }
 
+// isPlainHost reports whether the value is an IP address or a host's name, with
+// or without a port.
+func isPlainHost(value string) bool {
+	if _, err := netip.ParseAddr(value); err == nil {
+		return true
+	}
+	if _, err := netip.ParseAddrPort(value); err == nil {
+		return true
+	}
+	host, port, found := strings.Cut(value, ":")
+	if found && !plainPort.MatchString(port) {
+		return false
+	}
+	labels := strings.Split(host, ".")
+	if len(labels) == 1 {
+		return localHost.MatchString(host)
+	}
+	return len(host) <= 253 && !slices.ContainsFunc(labels, func(l string) bool { return !hostLabel.MatchString(l) })
+}
+
 // isPlainAddress reports whether a web address is only a place. A user, a
-// query or a fragment may hold a password, and so may the path: a webhook's or
-// an invitation's address opens something by itself. So the path may only be
-// made of words and short numbers.
+// query or a fragment may hold a password, and so may a path, but for a sign-in
+// page's.
 func isPlainAddress(address string) bool {
 	if rest, ok := strings.CutPrefix(address, "https://"); ok {
 		address = rest
@@ -110,11 +142,11 @@ func isPlainAddress(address string) bool {
 		address = rest
 	}
 	host, path, _ := strings.Cut(address, "/")
-	if !plainHost.MatchString(host) {
+	if !isPlainHost(host) {
 		return false
 	}
 	for part := range strings.SplitSeq(path, "/") {
-		if part != "" && !plainPathPart.MatchString(part) {
+		if !plainPathParts[strings.ToLower(part)] {
 			return false
 		}
 	}
