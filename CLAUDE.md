@@ -2,7 +2,7 @@
 
 Open-source (AGPL-3.0-only), self-hosted credential and secret sharing for teams.
 
-**Tech Stack:** Go 1.26 (API; exact version in `apps/api/go.mod`), Next.js 16 (Web), PostgreSQL 17, Redis 7.4
+**Tech Stack:** Go 1.26 (API; exact version in `apps/api/go.mod`), React 19 with Vite (Web), PostgreSQL 17, Redis 7.4
 
 **Purpose:** Teams can securely store, share, and monitor access to sensitive credentials with AES-256-GCM encryption, role-based permissions, and full audit logging.
 

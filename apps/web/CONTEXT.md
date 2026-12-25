@@ -2,48 +2,31 @@
 
 ## Overview
 
-The Web service (`apps/web/`) is a Next.js 16 frontend using TypeScript, React 19, and the App Router. It provides both public pages (sign-in, share link viewer) and an authenticated application shell for managing secrets, vaults, and workspace settings.
+The Web service (`apps/web/`) is a single-page app in TypeScript and React 19, built to static files by Vite and served by Caddy (ADR-104). It has public pages (sign-in, share link viewer) and an authenticated application shell for managing secrets, vaults, and workspace settings.
 
-**Key tech:** Next.js 16, React 19, TypeScript, TanStack Query, Zustand, React Hook Form, Zod
+**Key tech:** React 19, Vite, TanStack Router and Query, TypeScript, Zustand, React Hook Form, Zod
 
 ---
 
-## Route Structure (App Router)
+## Routes
 
-```
-app/
-├── (auth)/               # Sign-in, sign-up, password reset, return from a provider
-├── (app)/                # Signed in: sidebar and top bar
-│   ├── dashboard/
-│   ├── vaults/           # Vaults, their secrets, imports and exports
-│   ├── share-links/
-│   ├── access/           # Who can open which vault
-│   ├── access-requests/
-│   ├── audit-log/
-│   ├── workspaces/
-│   ├── settings/         # Profile, security, members, webhooks, service accounts, …
-│   ├── admin/            # Instance admins only
-│   └── device/           # Approve a CLI sign-in
-├── share/[token]/        # A share link, no account needed
-├── invite/               # Accept an invitation
-├── verify-email/, confirm-email/
-└── healthz/route.ts      # Health check
-```
+`app/router.tsx` lists every page: its address, title and component. Four layouts in `app/layouts/` go around them:
 
-`/` has no page: `proxy.ts` sends it to the dashboard, or to sign-in.
+- **auth** — Sign-in, sign-up, password reset, return from a provider: a centered form
+- **public** — What an emailed or shared link leads to (`/share`, `/send`, `/invite`, `/verify-email`, `/confirm-email`): no account needed, and no referrer sent
+- **app** — Signed in: sidebar and top bar. `settings` and `admin` have a layout of their own inside it
 
-### Route Groups
+`/` has no page: it leads to the dashboard, or to sign-in.
 
-- **`(auth)`** — Authentication pages, centered card layout
-- **`(app)`** — Protected application shell, requires authentication
+Components don't import the router. They use `<Link>` (`components/link.tsx`) and `lib/navigation.ts`; only a page
+whose address has a parameter reads it with TanStack Router's typed `useParams`.
 
 ---
 
 ## Data Fetching Strategy
 
 The browser fetches everything: TanStack Query for caching, one Axios client
-(`services/`) for the API. Server Components render layouts and never hold a
-token or a secret. The share link page calls the public API with `fetch`,
+(`services/`) for the API. The web server only has files. The share link page calls the public API with `fetch`,
 uncached. Views that others can change are also refreshed live (below).
 
 ---
@@ -75,18 +58,17 @@ interceptors — is internal. See [ADR 012](../../docs/adr/012-web-session-modul
    terminal → clear session and redirect to `/signin`. Login/register 401s are
    surfaced to the caller, not recovered.
 
-### Edge proxy (`proxy.ts`)
+### Before a page opens (`app/session.ts`)
 
-`proxy.ts` runs on the Edge runtime and does a **refresh-cookie presence check
-only** — it does not validate or decode any token, and does not call the API.
-It gates routes: authenticated users are redirected away from `/signin`/`/signup`;
-unauthenticated users are redirected away from protected routes. Real session
-enforcement happens client-side (above) and at the API.
+No script can read the refresh cookie, so an app page first asks the API to renew the session. Refused, it leads to
+`/signin?next=…` (path and query only: what follows a `#` can be a token). No answer, the page opens and
+`<SessionBootstrap>` keeps asking. `/signin` and `/signup` send someone signed in on, and ask nothing in a browser
+nobody has signed in with (`vaultly.signed-in` in local storage says so; it opens nothing).
 
 ### OAuth
 
 The API runs the whole flow (ADR-053): "Continue with Google" links to it, and it
-redirects back to `/oauth/[provider]`.
+redirects back to `/oauth/$provider`.
 
 ---
 
@@ -171,15 +153,9 @@ corners are CSS variables in `app/globals.css`.
 
 ## Environment Variables
 
-Prefix conventions:
-
-- `NEXT_PUBLIC_*` — Exposed to browser (safe values only)
-- `*` (no prefix) — Server-side only (secrets)
-
-Key variables:
-
-- `NEXT_PUBLIC_API_URL` — Go API base URL
-- `SOURCE_URL` — where the "Source code" links point (read at run time)
+- `VITE_API_URL` — the API's address, built into the files. `VITE_` variables are public
+- `SOURCE_URL` — where the "Source code" links point; the web server reads it when it starts and answers it in `/config.json`
+- `CONNECT_SRC` — the API's origin, for the Content-Security-Policy, when it isn't the web app's own
 
 ---
 
@@ -203,15 +179,16 @@ npm test
 
 ## Related ADRs
 
-- [ADR 004 — Next.js 15 over Vite](../../docs/adr/004-nextjs-15-over-vite.md)
 - [ADR 006 — Share Link Access](../../docs/adr/006-share-link-no-account-required.md)
 - [ADR 012 — Web Session module](../../docs/adr/012-web-session-module.md)
+- [ADR 104 — The web app as files](../../docs/adr/104-the-web-app-as-files.md)
 
 ---
 
 ## External Documentation References
 
-- [Next.js App Router](https://nextjs.org/docs/app)
+- [Vite](https://vite.dev/guide/)
+- [TanStack Router](https://tanstack.com/router/latest)
 - [TanStack Query](https://tanstack.com/query/latest)
 - [React Hook Form](https://react-hook-form.com)
 - [Zod](https://zod.dev)

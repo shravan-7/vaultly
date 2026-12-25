@@ -214,7 +214,7 @@ OAuth sign-in stores no provider tokens (ADR-053, ADR-054, ADR-072).
 | Format           | Cryptographically random opaque token (32 bytes from `crypto/rand`, hex-encoded) |
 | TTL              | 7 days (configurable via `JWT_REFRESH_TOKEN_TTL_DAYS`)                           |
 | Storage (server) | bcrypt hash stored in `refresh_tokens` table                                     |
-| Storage (client) | `HttpOnly; Secure; SameSite=Strict` cookie managed by Next.js middleware         |
+| Storage (client) | `HttpOnly; Secure; SameSite=Strict` cookie, set and cleared by the API           |
 | Rotation         | Rotated on every use — old token immediately revoked on redemption               |
 | Client IP        | Requesting IP recorded on the row for audit (`ip_address`); malformed/empty values stored as NULL, never failing the request |
 
@@ -657,17 +657,17 @@ User passwords are hashed with **Argon2id** (OWASP Password Storage Cheat Sheet 
 
 ### 7.1 Browser Headers
 
-The web app sets these on every page itself (Slice 7.1), so they hold behind any reverse proxy. Caddy adds HSTS; on Kubernetes the ingress controller does.
+The web server sets these on every page itself (`apps/web/Caddyfile`), so they hold behind any reverse proxy. Caddy adds HSTS; on Kubernetes the ingress controller does.
 
 | Header | Value | Why |
 | ------ | ----- | --- |
-| `Content-Security-Policy` | `script-src 'nonce-…' 'strict-dynamic'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'self'`, `frame-ancestors 'none'`, `connect-src 'self'` (plus the API's origin when it's elsewhere) | An injected script has no nonce and doesn't run. `proxy.ts` makes a fresh 128-bit nonce for every request, so every page renders per request. Styles allow inline: React writes `style` attributes, and style can't run code |
+| `Content-Security-Policy` | `script-src 'self'`, `style-src 'self'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'self'`, `frame-ancestors 'none'`, `connect-src 'self'` (plus `CONNECT_SRC`, the API's origin when it's elsewhere) | Every script and style is a file of the app, so nothing inline runs, whoever wrote it (ADR-104). React sets `style` from script, which the policy allows |
 | `X-Frame-Options` | `DENY` | No framing (clickjacking), for browsers without `frame-ancestors`; the share page included |
 | `Permissions-Policy` | camera, microphone, geolocation, payment, USB and the rest off | The app uses none of them |
-| `Referrer-Policy` | `strict-origin-when-cross-origin` | Paths, which can hold a share token, never leave the site; the share page sends none at all |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` | Paths, which can hold a share token, never leave the site. The pages a link with a token leads to (share, send, invite, email and password links) send none at all |
 | `X-Content-Type-Options` | `nosniff` | No MIME sniffing |
 
-`next dev` adds `'unsafe-eval'` for React's debugging aids; production builds never do.
+The development server (`npm run dev`) sends none of these; the browser tests run against the real ones.
 
 ---
 

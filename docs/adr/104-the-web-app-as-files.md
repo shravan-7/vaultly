@@ -38,7 +38,15 @@ there, and made a nonce. Every operator ran it, and took its security updates.
 
 Measured against the 0.8.0 image, which was built from the same pages:
 
-@@TABLE@@
+| | 0.8.0 (Next.js) | Files |
+|---|---|---|
+| Image, and to download | 212 MB, 83 MB | 62 MB, 26 MB |
+| Memory: idle, after use | 58 MB, 105 MB | 15 MB, 50 MB |
+| Scripts: sign-in, a vault | 341 KB, 472 KB | 272 KB, 308 KB |
+| Slow connection: sign-in can be used | 2.6 s | 2.2 s |
+| Slow connection: a vault's data is asked for | 3.3 s | 2.8 s |
+
+(Slow: 1.6 Mbit/s, 150 ms a round trip, a processor four times slower. Medians, on one computer.)
 
 - Nothing of a page can be read before its scripts run. On a slow connection the logo shows first, where the
   sign-in form used to; the form could not be used until the scripts had loaded either.
@@ -48,6 +56,9 @@ Measured against the 0.8.0 image, which was built from the same pages:
   `NEXT_PUBLIC_API_URL`) and runs it with `CONNECT_SRC`.
 - Until 0.8.0, `docker-compose.yml` checked the web container's health with `node`. The image has a two-line
   stand-in, so a deployment that keeps its old file still starts.
+
+- Code that many pages share is bundled into three files. Left to itself Vite made 179 small ones, and the
+  vault page then took 4.8 s on that slow connection.
 
 ## Why not put the files in the Go API
 

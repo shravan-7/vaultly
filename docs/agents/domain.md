@@ -15,7 +15,7 @@ Architectural Decision Records are tracked in `docs/adr/`. Each ADR is a separat
 - `docs/adr/001-sqlc-over-gorm.md`
 - `docs/adr/002-secret-encryption-single-blob.md`
 - `docs/adr/003-worker-shared-codebase.md`
-- `docs/adr/004-nextjs-15-over-vite.md`
+- `docs/adr/004-nextjs-15-over-vite.md` (superseded by 104)
 - `docs/adr/005-free-plan-no-credit-card.md`
 - `docs/adr/006-share-link-no-account-required.md`
 - `docs/adr/007-plan-limit-materialized-view.md`

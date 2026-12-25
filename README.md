@@ -4,7 +4,7 @@ Open-source, self-hosted secret sharing for teams.
 
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 [![Go](https://img.shields.io/badge/Go-1.26-00ADD8?style=flat&logo=go)](https://go.dev/)
-[![Next.js](https://img.shields.io/badge/Next.js-16-black?style=flat&logo=next.js)](https://nextjs.org/)
+[![React](https://img.shields.io/badge/React-19-149ECA?style=flat&logo=react&logoColor=white)](https://react.dev/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-336791?style=flat&logo=postgresql)](https://www.postgresql.org/)
 [![CI](https://github.com/shravan-7/vaultly/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/shravan-7/vaultly/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/shravan-7/vaultly/badge)](https://scorecard.dev/viewer/?uri=github.com/shravan-7/vaultly)
@@ -102,7 +102,7 @@ instance holds.
 ```mermaid
 graph LR
     B["Browser"]
-    N["Next.js web app"]
+    N["Web app — React, static files"]
     A["Go API — chi"]
     P["PostgreSQL"]
     R["Redis"]
@@ -118,7 +118,7 @@ graph LR
     WK --> M
 ```
 
-The browser loads pages from the Next.js server and calls the API; the
+The browser loads the web app, which is static files, and calls the API; the
 worker sends email and runs scheduled jobs
 (expiry warnings, grant expiry, clean-up). Details:
 [ARCHITECTURE.md](docs/ARCHITECTURE.md).

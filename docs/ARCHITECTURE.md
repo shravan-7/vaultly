@@ -14,7 +14,7 @@
 5. [Worker & Background Jobs](#5-worker--background-jobs)
 6. [Live Updates](#6-live-updates)
 7. [Tenant Isolation Strategy](#7-tenant-isolation-strategy)
-8. [Next.js Frontend Architecture](#8-nextjs-frontend-architecture)
+8. [Web App Architecture](#8-web-app-architecture)
 9. [Data Flow: Secret Create](#9-data-flow-secret-create)
 10. [Data Flow: Secret View (Reveal)](#10-data-flow-secret-view-reveal)
 11. [Data Flow: Access Request Approval](#11-data-flow-access-request-approval)
@@ -27,9 +27,9 @@
 
 ```mermaid
 graph TD
-    subgraph Client["Browser Client — Next.js 16 · React · TypeScript"]
-        SC["Server Components"]
-        CC["Client Components"]
+    subgraph Client["Browser Client — React · TypeScript"]
+        CC["Pages and components"]
+        TQ["TanStack Query"]
     end
 
     subgraph API["Go API Server — :8080"]
@@ -66,7 +66,7 @@ graph TD
 | `worker`   | Go            | `cmd/worker/main.go` | None         | Background job consumer + cron scheduler |
 | `migrate`  | Go            | `cmd/migrate/main.go` | None        | One-shot, as the DB owner: migrations and the app role (ADR-057) |
 | `caddy`    | Caddy         | `deploy/Caddyfile`   | `80`, `443`  | HTTPS, routes `/api/*` to `api`, the rest to `web` |
-| `web`      | Next.js       | `app/` (App Router)  | `3000`       | Frontend — SSR + client SPA              |
+| `web`      | TypeScript    | `app/main.tsx`       | `3000`       | The web app: static files behind Caddy   |
 | `postgres` | PostgreSQL 17 | —                    | `5432`       | Primary relational database              |
 | `redis`    | Redis 7.4     | —                    | `6379`       | Job queue, cache, ephemeral state        |
 
@@ -276,52 +276,45 @@ SELECT * FROM secrets WHERE type = 'api_key'  -- missing workspace_id — forbid
 
 ---
 
-## 8. Next.js Frontend Architecture
+## 8. Web App Architecture
+
+A single-page app: Vite builds it to files, and the `web` image serves them with Caddy (ADR-104).
 
 ```
-apps/web/app/
-├── (auth)/               # Sign-in, sign-up, password reset, return from a provider
-├── (app)/                # Signed in: sidebar, and a bar over each page
-│   ├── dashboard/
-│   ├── vaults/           # Vaults, their secrets, imports and exports
-│   ├── share-links/
-│   ├── access/           # Who can open which vault
-│   ├── access-requests/
-│   ├── audit-log/
-│   ├── workspaces/
-│   ├── settings/         # Profile, security, members, webhooks, service accounts, …
-│   ├── admin/            # Instance admins only
-│   └── device/           # Approve a CLI sign-in
-├── share/[token]/        # A share link, no account needed
-├── invite/               # Accept an invitation
-├── verify-email/, confirm-email/
-└── healthz/route.ts      # Health check
+apps/web/
+├── index.html            # The one page, with the logo until the app is ready
+├── app/
+│   ├── main.tsx          # Starts the app
+│   ├── router.tsx        # Every page: address, title, component, who may open it
+│   ├── session.ts        # Asks for the session before a page opens
+│   ├── layouts/          # Around the pages: app, sign-in, public links, settings, admin
+│   └── pages/            # Pages that aren't just a component of components/
+├── components/, hooks/, lib/, services/
+└── Caddyfile             # The web server: headers, caching, /healthz, /config.json
 ```
 
-`/` has no page: `proxy.ts` sends it to the dashboard, or to sign-in.
+`/` has no page: it leads to the dashboard, or to sign-in.
 
 ### Data Fetching Strategy
 
 The browser fetches everything: TanStack Query for caching, one Axios client (`services/`) for
-the API. Server Components render the layout and pass settings such as the source link; they
-never hold a token or a secret. The share link page calls the public API with `fetch`, uncached.
+the API. The web server never sees a token or a secret. It passes one setting to the browser, the
+source link, in `/config.json`.
 
-### Authentication Flow (Next.js side)
+### Authentication Flow (web)
 
 ```mermaid
 flowchart TD
-    NAV(["Open /vaults"]) --> COOKIE{"proxy.ts: refresh\ncookie present?"}
-    COOKIE -- "no" --> LOGIN(["Redirect to /signin?next=…"])
-    COOKIE -- "yes" --> PAGE["Page loads, without data"]
-    PAGE --> TOKEN{"Access token in memory,\nnot about to expire?"}
-    TOKEN -- "yes" --> CALL(["API call"])
-    TOKEN -- "no" --> REFRESH["POST /auth/refresh\nfrom the browser"]
-    REFRESH -- "new token" --> CALL
-    REFRESH -- "refused" --> LOGIN
+    NAV(["Open /vaults"]) --> TOKEN{"Access token in memory,\nnot about to expire?"}
+    TOKEN -- "yes" --> PAGE["The page opens"] --> CALL(["API calls"])
+    TOKEN -- "no" --> REFRESH["POST /auth/refresh"]
+    REFRESH -- "new token" --> PAGE
+    REFRESH -- "refused" --> LOGIN(["/signin?next=…"])
+    REFRESH -- "no answer" --> OFFLINE["The page opens without data,\nand asks again"]
 ```
 
-`proxy.ts` only checks that the cookie is there, so signed-out people don't see an empty page
-first. The API enforces the session (ADR-012).
+The API enforces the session (ADR-012); asking first only keeps signed-out people from seeing an
+empty page.
 
 ---
 

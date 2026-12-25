@@ -9,7 +9,7 @@ Thank you for your interest in contributing to Vaultly. This document outlines t
 Vaultly is a monorepo containing:
 
 - **apps/api** — Go backend service (REST API + background worker)
-- **apps/web** — Next.js 16 frontend application
+- **apps/web** — the web app (React, built by Vite)
 - **docs/** — Project documentation (architecture, API spec, security design, decisions)
 
 ---
@@ -127,7 +127,7 @@ make build-api
 make build-worker
 ```
 
-### Frontend (Next.js)
+### Frontend (React)
 
 1. **Make your changes** in `apps/web/`
 2. **Run type checking**
