@@ -74,6 +74,9 @@ type secretSchema struct {
 	// knowing the secret (ADR-087). An SSH key's passphrase opens nothing
 	// without the key.
 	secret []string
+	// plain names the fields that say what a secret is for and open nothing:
+	// whoever may reveal it sees them without revealing it (ADR-103).
+	plain []string
 }
 
 // Field names shared by several secret types.
@@ -82,6 +85,7 @@ const (
 	fieldPassword    = "password"
 	fieldNotes       = "notes"
 	fieldHost        = "host"
+	fieldURL         = "url"
 	fieldEnvironment = "environment"
 	fieldContent     = "content"
 	fieldKey         = "key"
@@ -92,16 +96,17 @@ const (
 )
 
 var secretSchemas = map[SecretType]secretSchema{
-	SecretTypePassword:     {fields: []string{fieldUsername, fieldPassword, fieldOneTimeKey, "url", fieldNotes}, required: []string{fieldPassword}, secret: []string{fieldPassword}},
-	SecretTypeAPIKey:       {fields: []string{"service", fieldKey, fieldEnvironment, fieldNotes}, required: []string{fieldKey}, secret: []string{fieldKey}},
-	SecretTypeEnvFile:      {fields: []string{fieldEnvironment, fieldContent}, required: []string{fieldContent}, secret: []string{fieldContent}},
-	SecretTypeSSHKey:       {fields: []string{fieldPrivateKey, "publicKey", "passphrase", fieldHost, fieldUsername}, required: []string{fieldPrivateKey}, secret: []string{fieldPrivateKey}},
-	SecretTypeDBCredential: {fields: []string{fieldHost, "port", "database", fieldUsername, fieldPassword, "sslMode", fieldNotes}, required: []string{fieldHost, fieldPassword}, secret: []string{fieldPassword}},
+	SecretTypePassword:     {fields: []string{fieldUsername, fieldPassword, fieldOneTimeKey, fieldURL, fieldNotes}, required: []string{fieldPassword}, secret: []string{fieldPassword}, plain: []string{fieldUsername, fieldURL}},
+	SecretTypeAPIKey:       {fields: []string{"service", fieldKey, fieldEnvironment, fieldNotes}, required: []string{fieldKey}, secret: []string{fieldKey}, plain: []string{"service", fieldEnvironment}},
+	SecretTypeEnvFile:      {fields: []string{fieldEnvironment, fieldContent}, required: []string{fieldContent}, secret: []string{fieldContent}, plain: []string{fieldEnvironment}},
+	SecretTypeSSHKey:       {fields: []string{fieldPrivateKey, "publicKey", "passphrase", fieldHost, fieldUsername}, required: []string{fieldPrivateKey}, secret: []string{fieldPrivateKey}, plain: []string{"publicKey", fieldHost, fieldUsername}},
+	SecretTypeDBCredential: {fields: []string{fieldHost, "port", "database", fieldUsername, fieldPassword, "sslMode", fieldNotes}, required: []string{fieldHost, fieldPassword}, secret: []string{fieldPassword}, plain: []string{fieldHost, "port", "database", fieldUsername, "sslMode"}},
 	SecretTypeSecureNote:   {fields: []string{fieldContent}, required: []string{fieldContent}, secret: []string{fieldContent}},
 }
 
 // Secret is a secret's metadata. Its values are never part of it: they are
-// decrypted on explicit reveal only (SecretService.Reveal).
+// decrypted on explicit reveal (SecretService.Reveal), or, for what isn't
+// secret, by SecretService.Outline.
 type Secret struct {
 	ID             uuid.UUID
 	VaultID        uuid.UUID

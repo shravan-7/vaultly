@@ -2282,6 +2282,45 @@ its metadata when one field was read.
 
 ---
 
+### GET /vaults/:vault_id/secrets/:id/outline
+
+**Role:** owner, admin, member (`reveal_secrets`)
+**Tokens:** no
+
+Which fields of the current version are filled in, and the values of those
+that aren't secret (ADR-103), so that a page can say whose login it is before
+anything is revealed. The type's own fields come in their order, then the
+custom ones. `value` is `null` for what stays hidden: passwords, keys, notes,
+custom fields, and an address with a user, a query or a fragment in it.
+
+| Type | Shown |
+|------|-------|
+| `password` | `username`, `url` |
+| `api_key` | `service`, `environment` |
+| `env_file` | `environment` |
+| `ssh_key` | `publicKey`, `host`, `username` |
+| `db_credential` | `host`, `port`, `database`, `username`, `sslMode` |
+| `secure_note` | nothing |
+
+Sent with `Cache-Control: no-store`. It isn't a reveal, so it isn't in the
+audit log.
+
+**Response `200`:**
+
+```json
+{
+  "data": [
+    { "name": "username", "custom": false, "value": "ops@example.com" },
+    { "name": "password", "custom": false, "value": null },
+    { "name": "Recovery code", "custom": true, "value": null }
+  ]
+}
+```
+
+**Errors:** `not_found`, `forbidden`
+
+---
+
 ### PATCH /vaults/:vault_id/secrets/:id
 
 **Tokens:** yes (Slice 8.1)

@@ -16,24 +16,18 @@ import {
   type SecretFilters,
   type SecretSort,
 } from "@/lib/secrets/filters";
-import {
-  useRevealField,
-  useSecrets,
-  useWorkspaceTags,
-  type ListedSecret,
-} from "@/lib/secrets/hooks";
-import { SECRET_TYPES, mainField, secretTypeSpec } from "@/lib/secrets/types";
+import { useSecrets, useWorkspaceTags, type ListedSecret } from "@/lib/secrets/hooks";
+import { SECRET_TYPES, secretTypeSpec } from "@/lib/secrets/types";
 import { useAllVaults } from "@/lib/vaults/hooks";
 import { useCan } from "@/lib/workspace/permissions";
 import { ENVIRONMENT_TAGS, type Secret, type Vault } from "@/types";
 import { AskSecretButton } from "@/components/shares/ask-secret-dialog";
 import { ShareDialog } from "@/components/shares/share-dialog";
-import { CopyButton } from "@/components/app/copy-button";
 import { useShareLinksEnabled } from "@/lib/shares/hooks";
 import { EnvBadge, StatusBadge, TagChip } from "./badges";
 import { BulkBar } from "./bulk-bar";
+import { CopySecret } from "./copy-secret";
 import { FavoriteButton } from "./favorite-button";
-import { fieldError } from "./hidden-values";
 import { NewSecret } from "./new-secret";
 import { SaveFilterButton, SavedFiltersMenu } from "./saved-filters";
 import { Loading } from "@/components/app/loading";
@@ -508,24 +502,14 @@ function SecretRow({
   );
 }
 
-/** Copy the main value or share the secret, without opening its page. */
+/** Copy its values or share the secret, without opening its page. */
 function RowActions({ secret }: { secret: Secret }) {
   const allowed = useCan();
   const sharingOn = useShareLinksEnabled();
   const [sharing, setSharing] = useState(false);
-  const { mutateAsync: revealField } = useRevealField(secret.vaultId, secret.id);
-  const main = mainField(secretTypeSpec(secret.type));
   return (
     <>
-      {allowed("reveal_secrets") && (
-        <CopyButton
-          secret
-          value={() => revealField(main.name)}
-          what={`${main.label.toLowerCase()} of ${secret.label}`}
-          explain={fieldError}
-          className="hover:bg-background"
-        />
-      )}
+      {allowed("reveal_secrets") && <CopySecret secret={secret} className="hover:bg-background" />}
       {secret.status === "active" && allowed("share_secrets") && sharingOn && (
         <button
           type="button"

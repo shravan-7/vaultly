@@ -19,6 +19,7 @@ import { ShowMore } from "@/components/app/show-more";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { GrantDialog } from "./grant-dialog";
 import { ChangeAccessDialog } from "@/components/vaults/vault-access";
+import { saveFile } from "@/lib/download";
 import { accessEndsLabel, useNow } from "@/lib/access/expiry";
 import { useGrants, useMyAccess } from "@/lib/access/review";
 import { getErrorMessage } from "@/lib/api-errors";
@@ -131,12 +132,7 @@ function Grants({ workspace, by }: { workspace: Workspace; by: GrantSort }) {
     setExporting(true);
     try {
       const blob = await vaultAccessService.exportCsv(filters);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `vault-access-${new Date().toISOString().slice(0, 10)}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
+      saveFile(blob, `vault-access-${new Date().toISOString().slice(0, 10)}.csv`);
     } catch (err) {
       toast.error("Couldn't export", getErrorMessage(err));
     } finally {

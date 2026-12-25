@@ -66,6 +66,13 @@ export const SECRET_MAX_CUSTOM_FIELDS = 20;
 export const CUSTOM_FIELD_NAME_MAX = 64;
 
 /** A secret as a shortcut names it (ADR-091). */
+/** A filled-in field before the secret is opened; `value` is null when it's hidden. */
+export interface OutlineField {
+  name: string;
+  custom: boolean;
+  value: string | null;
+}
+
 export interface SecretAtHand {
   id: string;
   vaultId: string;

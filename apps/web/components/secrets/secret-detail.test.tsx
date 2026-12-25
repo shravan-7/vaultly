@@ -26,6 +26,7 @@ vi.mock("@/lib/secrets/hooks", () => {
     useTrashSecret: () => mutation,
     useRestoreSecret: () => mutation,
     useSecret: vi.fn(),
+    useSecretOutline: () => ({ data: undefined, isLoading: false }),
     useFindSecret: () => ({ data: foundIn ? { vaultId: foundIn } : undefined, isPending: false }),
   };
 });
@@ -244,7 +245,7 @@ describe("a new version under an open page", () => {
 
     show(2);
     page.rerender(<SecretDetail vaultId="v1" secretId="s1" />);
-    expect(screen.getByText(/^Values are hidden/)).toBeVisible();
+    expect(screen.getByText(/^Secret values are hidden/)).toBeVisible();
     expect(screen.getByTestId("link")).toHaveTextContent(link ?? "none");
   });
 });

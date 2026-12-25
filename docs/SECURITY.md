@@ -162,6 +162,8 @@ If the key isn't configured or `gcm.Open` returns an error, the service layer re
 
 Decryption happens only for an explicit reveal (`GET …/secrets/:id?reveal=true`). Like every API response, it carries `Cache-Control: no-store` (§7); every other secret response has `"fields": null`. The web app keeps revealed values in component state only (never the query cache) and re-seals them after a minute.
 
+One route decrypts without a reveal: `GET …/secrets/:id/outline` (ADR-103). It says which fields are filled in, and gives the values of those that open nothing by themselves: usernames, hosts, ports, database names, public keys, and web addresses without a user, a query or a fragment. It needs the same permission as a reveal, refuses tokens, and isn't audited, because nothing in it has to change when someone leaves. Passwords, keys, notes and custom fields come without their value. **Don't keep a secret in a username or host field**: people who may open the secret see it there without a record.
+
 ### 2.5 What Is and Is Not Encrypted
 
 | Field                                              | Encrypted | Reason                                                          |

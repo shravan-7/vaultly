@@ -12,15 +12,17 @@ vi.mock("@/lib/clipboard", () => ({
 }));
 
 import { secretTypeSpec } from "@/lib/secrets/types";
+import type { OutlineField } from "@/types";
 import { HiddenValues } from "./hidden-values";
 
-const draw = (canOpen = true) =>
+const draw = (canOpen = true, outline?: OutlineField[]) =>
   render(
     <HiddenValues
       vaultId="v1"
       secretId="s1"
       spec={secretTypeSpec("password")}
       canOpen={canOpen}
+      outline={outline}
       hideAfterMs={1000}
     />,
   );
@@ -49,6 +51,25 @@ describe("HiddenValues", () => {
     expect(revealField).toHaveBeenCalledOnce();
     act(() => void vi.advanceTimersByTime(1000));
     expect(screen.queryByText("password-value")).toBeNull();
+  });
+
+  it("shows what isn't secret, and only the fields that are filled in", () => {
+    draw(true, [
+      { name: "username", custom: false, value: "ops" },
+      { name: "password", custom: false, value: null },
+      { name: "url", custom: false, value: "example.com/login" },
+      { name: "Recovery code", custom: true, value: null },
+    ]);
+    expect(screen.getByText("ops")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Show Username" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Open website" })).toHaveAttribute(
+      "href",
+      "https://example.com/login",
+    );
+    expect(screen.queryByText("Notes")).toBeNull();
+    expect(screen.getByRole("button", { name: "Copy Recovery code" })).toBeVisible();
+    expect(screen.getAllByLabelText("hidden")).toHaveLength(2);
+    expect(revealField).not.toHaveBeenCalled();
   });
 
   it("offers neither to someone who can't open values", () => {

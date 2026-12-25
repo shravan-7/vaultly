@@ -34,6 +34,9 @@ test("one field is copied without being shown, and leaves the clipboard", async 
   await page.clock.install();
   await page.goto(`/vaults/${vaultId}/secrets/${id}`);
 
+  // Whose login it is shows without opening anything, and copies as plain text.
+  await expect(page.getByText("admin", { exact: true })).toBeVisible();
+  await expect(page.getByText("Notes", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Copy Password" }).click();
   await expect.poll(clipboard).toBe("pw-9f2c");
   await expect(page.getByText("pw-9f2c")).toHaveCount(0);
@@ -41,7 +44,7 @@ test("one field is copied without being shown, and leaves the clipboard", async 
   // Shown alone: the other fields stay hidden.
   await page.getByRole("button", { name: "Show Password" }).click();
   await expect(page.getByText("pw-9f2c")).toBeVisible();
-  await expect(page.getByText("admin", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("hidden")).toHaveCount(0);
 
   await page.clock.runFor(61_000);
   await expect(page.getByText("pw-9f2c")).toHaveCount(0);
@@ -52,6 +55,30 @@ test("one field is copied without being shown, and leaves the clipboard", async 
   await page.goto("/audit-log");
   const rows = page.getByRole("region", { name: "Audit log entries" }).getByRole("listitem");
   await expect(rows.filter({ hasText: "password only" })).toHaveCount(2);
+});
+
+test("a database credential is copied as one line from the list", async ({ page, request }) => {
+  const clipboard = await readClipboard(page);
+  const email = await registerUser(request);
+  const ws = await seedWorkspace(request, email, "Acme");
+  const vaultId = await seedVault(request, email, ws, "Production");
+  const token = await apiToken(request, email);
+  const res = await request.post(`${API_BASE}/vaults/${vaultId}/secrets`, {
+    headers: { Authorization: `Bearer ${token}`, "X-Workspace-ID": ws },
+    data: {
+      type: "db_credential",
+      label: "Orders",
+      fields: { host: "db.internal", port: "5432", username: "app", password: "p@ss" },
+    },
+  });
+  expect(res.status()).toBe(201);
+  await signInForFeatureTest(page, email);
+  await page.goto("/secrets");
+
+  await page.getByRole("button", { name: "More to copy from Orders" }).click();
+  await page.getByRole("menuitem", { name: "Copy connection string" }).click();
+  await expect.poll(clipboard).toBe("postgresql://app:p%40ss@db.internal:5432");
+  await expect(page).toHaveURL(/\/secrets$/);
 });
 
 test("a session nobody uses ends, and signing in comes back to the page", async ({

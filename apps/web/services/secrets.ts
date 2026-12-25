@@ -17,6 +17,7 @@ import type {
   CustomField,
   ImportPlan,
   ImportRequest,
+  OutlineField,
 } from "@/types";
 
 export interface SecretListParams {
@@ -187,6 +188,14 @@ export const secretService = {
       params: { field },
     });
     return response.data.data?.fields?.[field] ?? "";
+  },
+
+  /** The filled-in fields, with the values that aren't secret (ADR-103). */
+  async outline(vaultId: string, id: string): Promise<OutlineField[]> {
+    const response = await apiClient.get<ApiResponse<OutlineField[]>>(
+      `${base(vaultId)}/${id}/outline`,
+    );
+    return response.data.data as OutlineField[];
   },
 
   async create(vaultId: string, input: SecretInput): Promise<Secret> {

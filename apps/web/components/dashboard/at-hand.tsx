@@ -3,10 +3,9 @@
 import { useId } from "react";
 import Link from "next/link";
 import { LoadError } from "@/components/app";
-import { CopyButton } from "@/components/app/copy-button";
 import { Loading } from "@/components/app/loading";
-import { fieldError } from "@/components/secrets/hidden-values";
-import { useRevealField, useSecretsAtHand } from "@/lib/secrets/hooks";
+import { CopySecret } from "@/components/secrets/copy-secret";
+import { useSecretsAtHand } from "@/lib/secrets/hooks";
 import { secretTypeSpec } from "@/lib/secrets/types";
 import type { SecretAtHand } from "@/types";
 
@@ -66,11 +65,7 @@ function Row({
 }
 
 function Item({ secret: s, mayCopy }: { secret: SecretAtHand; mayCopy: boolean }) {
-  const { mutateAsync: revealField } = useRevealField(s.vaultId, s.id);
   const spec = secretTypeSpec(s.type);
-  // The one value that is the secret. A file, a key pair or a note has none to
-  // paste somewhere, so it has no button.
-  const field = spec.fields.find((f) => f.required && f.sensitive && !f.multiline);
   const Icon = spec.icon;
   return (
     <li className="border-border bg-card hover:border-field relative flex min-w-0 items-center gap-3 rounded-xl border py-3 pr-2 pl-3.5 transition-colors">
@@ -90,14 +85,10 @@ function Item({ secret: s, mayCopy }: { secret: SecretAtHand; mayCopy: boolean }
         </Link>
         <span className="text-muted-foreground block truncate text-sm">{s.vaultName}</span>
       </span>
-      {mayCopy && field && (
-        <CopyButton
-          secret
-          value={() => revealField(field.name)}
-          what={`${field.label.toLowerCase()} of ${s.label}`}
-          explain={fieldError}
-          className="relative z-10"
-        />
+      {mayCopy && (
+        <span className="relative z-10">
+          <CopySecret secret={s} />
+        </span>
       )}
     </li>
   );

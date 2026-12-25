@@ -15,6 +15,7 @@ import {
   fieldStyles,
   labelStyles,
 } from "@/components/app/styles";
+import { saveFile } from "@/lib/download";
 import { ME_QUERY_KEY, TWO_FACTOR_KEY, useTwoFactorStatus } from "@/lib/account/hooks";
 import { adoptSession } from "@/lib/auth";
 import { useMe } from "@/lib/account/hooks";
@@ -423,14 +424,7 @@ export function BackupCodes({ codes, onDone }: { codes: string[]; onDone: () => 
         <button
           type="button"
           className={buttonStyles.outline}
-          onClick={() => {
-            const url = URL.createObjectURL(new Blob([text + "\n"], { type: "text/plain" }));
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = "vaultly-backup-codes.txt";
-            a.click();
-            URL.revokeObjectURL(url);
-          }}
+          onClick={() => saveFile(text + "\n", "vaultly-backup-codes.txt")}
         >
           <Download size={17} strokeWidth={1.75} aria-hidden="true" />
           Download

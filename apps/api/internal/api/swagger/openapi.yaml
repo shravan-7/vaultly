@@ -3561,6 +3561,41 @@ paths:
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/vaults/{id}/secrets/{sid}/outline:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, description: Vault id., schema: { type: string, format: uuid } }
+      - { name: sid, in: path, required: true, description: Secret id., schema: { type: string, format: uuid } }
+    get:
+      tags: [Secrets]
+      operationId: outlineSecret
+      summary: Which fields a secret has, and the values that aren't secret
+      description: |
+        The filled-in fields of the current version (ADR-103): the type's own in their order, then the
+        custom ones. A username, a host or a website comes with its value; a password, a key, notes and
+        custom fields have `value: null`, as does an address that has a user, a query or a fragment in
+        it. Needs `reveal_secrets`. Not recorded in the audit log. Sent with `Cache-Control: no-store`.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The fields.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/OutlineField" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /api/v1/vaults/{id}/secrets/{sid}/extend:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -6813,6 +6848,13 @@ components:
         name: { type: string, minLength: 1, maxLength: 64, description: "One line; unique on the secret ignoring case, and not one of the type's own field names." }
         value: { type: string, maxLength: 65536 }
         hidden: { type: boolean }
+    OutlineField:
+      type: object
+      required: [name, custom, value]
+      properties:
+        name: { type: string }
+        custom: { type: boolean, description: "A field the user named, not one of the type's own." }
+        value: { type: [string, "null"], description: "null when it's hidden." }
     CustomFields:
       type: [array, "null"]
       maxItems: 20
