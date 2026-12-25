@@ -9,9 +9,9 @@ import { useSecretsAtHand } from "@/lib/secrets/hooks";
 import { secretTypeSpec } from "@/lib/secrets/types";
 import type { SecretAtHand } from "@/types";
 
-/** Two rows of favorites on a wide screen, and one of what was opened. */
-const FAVORITES = 8;
-const RECENT = 4;
+/** Numbers that fill whole rows of two and of three. */
+const FAVORITES = 12;
+const RECENT = 6;
 
 /** Favorites and what you opened last (ADR-091), each a copy away. */
 export function AtHand({ mayCopy }: { mayCopy: boolean }) {

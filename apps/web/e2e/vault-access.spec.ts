@@ -36,7 +36,7 @@ test("an admin grants a member a vault, then revokes it and the member is locked
   await signInForFeatureTest(memberPage, member);
   await memberPage.goto("/vaults");
   await expect(memberPage.getByRole("listitem").filter({ hasText: "Production" })).toContainText(
-    "No access",
+    "Request access",
   );
   await memberPage.goto(`/vaults/${vault}`);
   await expect(memberPage.getByText("You don't have access to Production")).toBeVisible();

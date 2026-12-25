@@ -13,8 +13,9 @@ import {
   toast,
 } from "@/components/app";
 import { useSession } from "@/lib/auth";
-import { formatDate, formatDateTime, relativeDays } from "@/lib/format";
+import { formatDate, relativeDays } from "@/lib/format";
 import { providerName } from "@/services/oauth";
+import { When } from "@/components/app/when";
 import { useProviderInfo } from "@/components/auth/provider-buttons";
 import { adminService, type AdminUser } from "@/services/admin";
 import { AdminLoadError } from "./admin-frame";
@@ -272,9 +273,7 @@ function UserRow({
               .join(", ") || "nothing yet"}
           </Fact>
           <Fact label="Two-factor">{factors.length > 0 ? factors.join(", ") : "off"}</Fact>
-          <Fact label="Last seen">
-            {user.lastSeenAt ? formatDateTime(user.lastSeenAt) : "never"}
-          </Fact>
+          <Fact label="Last seen">{user.lastSeenAt ? <When at={user.lastSeenAt} /> : "never"}</Fact>
           <Fact label="Joined">{formatDate(user.createdAt)}</Fact>
           <Fact label="Workspaces">
             {user.workspaces.length > 0 ? user.workspaces.join(", ") : "none"}

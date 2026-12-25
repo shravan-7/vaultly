@@ -2,10 +2,20 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { FileUp, KeyRound, Search, Share2, SlidersHorizontal, Star, X } from "lucide-react";
+import {
+  ArrowDown,
+  FileUp,
+  KeyRound,
+  Search,
+  Share2,
+  SlidersHorizontal,
+  Star,
+  X,
+} from "lucide-react";
+import { When } from "@/components/app/when";
 import { EmptyState, Kbd, LoadError, buttonStyles, fieldStyles } from "@/components/app";
 import { useUrlState } from "@/hooks/use-url-state";
-import { formatDate, relativeDays } from "@/lib/format";
+import { relativeDays } from "@/lib/format";
 import {
   STATUS_FILTERS,
   hasFilters,
@@ -128,6 +138,25 @@ export function SecretList({ vault }: { vault?: Vault }) {
   };
   const filtered = hasFilters(filters) || state.vaultId !== "" || state.favorites;
   const newButton = canCreate && <NewSecret vault={vault} />;
+
+  // A heading sorts by its column, each the one way that's useful.
+  // Without a search, last changed is what "" means.
+  const heading = (label: string, column: SecretSort) => {
+    const by = column === "updated" && !filters.q.trim() ? "" : column;
+    const chosen = sort === by;
+    return (
+      <button
+        type="button"
+        aria-pressed={chosen}
+        aria-label={`Sort by ${label.toLowerCase()}`}
+        onClick={() => setState({ ...state, sort: by })}
+        className={`hover:text-foreground inline-flex items-center gap-1 ${chosen ? "text-foreground" : ""}`}
+      >
+        {label}
+        {chosen && <ArrowDown size={13} strokeWidth={2} aria-hidden="true" />}
+      </button>
+    );
+  };
 
   // Load the next page when the end of the list scrolls into view.
   const sentinel = useRef<HTMLDivElement>(null);
@@ -344,8 +373,8 @@ export function SecretList({ vault }: { vault?: Vault }) {
             <div
               className={`bg-muted text-muted-foreground border-border border-b text-sm font-medium xl:col-span-full xl:grid xl:grid-cols-subgrid ${canSelect ? "" : "max-xl:hidden"}`}
             >
-              <div className="py-3 pr-3 pl-4 sm:pl-5">
-                {canSelect ? (
+              <div className="flex items-center gap-3.5 py-3 pr-3 pl-4 sm:pl-5">
+                {canSelect && (
                   <label className="flex w-fit items-center gap-3.5">
                     <input
                       type="checkbox"
@@ -366,19 +395,15 @@ export function SecretList({ vault }: { vault?: Vault }) {
                     <span aria-hidden="true" className="xl:hidden">
                       Select all shown
                     </span>
-                    <span aria-hidden="true" className="max-xl:hidden">
-                      Name
-                    </span>
                   </label>
-                ) : (
-                  <span aria-hidden="true">Name</span>
                 )}
+                <span className="max-xl:hidden">{heading("Name", "name")}</span>
               </div>
-              {["Tags", "Expiry", "Changed"].map((name) => (
-                <span key={name} aria-hidden="true" className="px-3 py-3 max-xl:hidden">
-                  {name}
-                </span>
-              ))}
+              <span aria-hidden="true" className="px-3 py-3 max-xl:hidden">
+                Tags
+              </span>
+              <span className="px-3 py-3 max-xl:hidden">{heading("Expiry", "expiry")}</span>
+              <span className="px-3 py-3 max-xl:hidden">{heading("Changed", "updated")}</span>
             </div>
             <ul className="divide-border divide-y xl:col-span-full xl:grid xl:grid-cols-subgrid">
               {secrets.map((secret) => (
@@ -487,7 +512,7 @@ function SecretRow({
             `${secret.status === "expired" ? "expired" : "expires"} ${relativeDays(expires)}`}
         </span>
         <span className="text-muted-foreground text-sm whitespace-nowrap max-xl:hidden xl:px-3">
-          {formatDate(secret.updatedAt)}
+          <When at={secret.updatedAt} />
         </span>
       </div>
       <div className="relative z-10 flex justify-end pr-2 sm:pr-3">

@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API_BASE } from "./env";
 import {
   apiToken,
@@ -22,14 +22,23 @@ const asOwner = async (request: APIRequestContext, owner: string) => ({
   Authorization: `Bearer ${await apiToken(request, owner)}`,
 });
 
+/** Opens a page and waits until it hears changes: that page, not the one before it. */
+async function openLive(page: Page, path: string) {
+  let there = false;
+  const live = page.waitForResponse(
+    (r) => there && r.url().endsWith("/events") && r.status() === 200,
+  );
+  await page.goto(path, { waitUntil: "commit" });
+  there = true;
+  await live;
+}
+
 test("others' changes and notifications appear by themselves", async ({ page, request }) => {
   const owner = await registerUser(request);
   const ws = await seedWorkspace(request, owner, "Live Co");
   const admin = await joinWorkspace(request, owner, ws, "admin");
   await signInForFeatureTest(page, admin);
-  const live = page.waitForResponse((r) => r.url().endsWith("/events") && r.status() === 200);
-  await page.goto("/vaults");
-  await live;
+  await openLive(page, "/vaults");
   await expect(page.getByRole("link", { name: /Brand new/ })).toHaveCount(0);
 
   await seedVault(request, owner, ws, "Brand new");
@@ -43,7 +52,7 @@ test("others' changes and notifications appear by themselves", async ({ page, re
   await expect(page.getByRole("button", { name: "Notifications, 1 unread" })).toBeVisible(SOON);
   // A member opens only what they're granted (Slice 3.1).
   await expect(page.getByRole("listitem").filter({ hasText: "Brand new" })).toContainText(
-    "No access",
+    "Request access",
     SOON,
   );
 });
@@ -53,9 +62,7 @@ test("someone removed is told at once, on a page they left alone", async ({ page
   const ws = await seedWorkspace(request, owner, "Leaving Co");
   const member = await joinWorkspace(request, owner, ws, "member");
   await signInForFeatureTest(page, member);
-  const live = page.waitForResponse((r) => r.url().endsWith("/events") && r.status() === 200);
-  await page.goto("/vaults");
-  await live;
+  await openLive(page, "/vaults");
 
   const removed = await request.delete(
     `${API_BASE}/workspaces/${ws}/members/${await userId(request, member)}`,

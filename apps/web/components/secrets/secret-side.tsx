@@ -2,12 +2,13 @@
 
 import type { ReactNode } from "react";
 import { LoadError, Person } from "@/components/app";
+import { When } from "@/components/app/when";
 import { Loading } from "@/components/app/loading";
 import { sentence } from "@/components/audit/sentence";
 import { Section, MoreLink, Note, rowList } from "@/components/app/section";
 import { auditLogHref } from "@/lib/audit/filters";
-import { useAuditLog, useNameOf } from "@/lib/audit/hooks";
-import { count, formatDate, formatDateTime } from "@/lib/format";
+import { useAuditLog, useNameOf, useTellingEmail } from "@/lib/audit/hooks";
+import { count, formatDate } from "@/lib/format";
 import { secretTypeSpec } from "@/lib/secrets/types";
 import { shownEmail } from "@/lib/service-accounts/identity";
 import { useVaultAccess } from "@/lib/vaults/hooks";
@@ -41,7 +42,9 @@ export function SecretFacts({ secret, overdue }: { secret: Secret; overdue: bool
         {secret.rotationDueAt && !overdue && (
           <Fact name="Change by">{formatDate(secret.rotationDueAt)}</Fact>
         )}
-        <Fact name="Last changed">{formatDateTime(secret.updatedAt)}</Fact>
+        <Fact name="Last changed">
+          <When at={secret.updatedAt} />
+        </Fact>
         <Fact name="Created">{formatDate(secret.createdAt)}</Fact>
         {secret.tags.length > 0 && (
           <Fact name="Tags">
@@ -115,6 +118,7 @@ export function WhoCanOpen({ vault }: { vault: Vault }) {
 export function SecretActivity({ secretId }: { secretId: string }) {
   const { data, isPending, isLoadingError, refetch } = useAuditLog({ resourceId: secretId });
   const nameOf = useNameOf();
+  const tellingEmail = useTellingEmail();
   const recent = (data?.pages[0]?.entries ?? []).slice(0, SHOWN);
   return (
     <Section
@@ -132,17 +136,18 @@ export function SecretActivity({ secretId }: { secretId: string }) {
           {recent.map((e) => (
             <li key={e.id} className="py-3 text-base">
               <p className="break-words">
-                <span className="text-foreground font-semibold">
+                <span
+                  title={e.actorId ? shownEmail(e.actorEmail) : undefined}
+                  className="text-foreground font-semibold"
+                >
                   {nameOf(e.actorId, e.actorEmail)}
                 </span>{" "}
                 <span className="text-muted-foreground">
                   {sentence(e).before} it{sentence(e).after}
                 </span>
               </p>
-              <time dateTime={e.createdAt} className="text-muted-foreground text-sm">
-                {formatDateTime(e.createdAt)}
-              </time>
-              {e.actorId && (
+              <When at={e.createdAt} className="text-muted-foreground text-sm" />
+              {tellingEmail(e.actorId, e.actorEmail) && (
                 <span className="text-muted-foreground text-sm break-words">
                   {" "}
                   · {shownEmail(e.actorEmail)}

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { LockKeyhole } from "lucide-react";
+import { When } from "@/components/app/when";
 import { ConfirmDialog, LoadError, Mark, buttonStyles, toast } from "@/components/app";
 import { ShowMore } from "@/components/app/show-more";
 import { count, formatDateTime, relativeDays } from "@/lib/format";
@@ -78,11 +79,16 @@ export function ShareLinkList({
               <p className="text-muted-foreground mt-0.5 text-sm">
                 Version {l.versionNumber}
                 {l.creatorEmail && ` · by ${l.creatorName || l.creatorEmail}`} · made{" "}
-                {formatDateTime(l.createdAt)}
+                <When at={l.createdAt} />
               </p>
               <p className="text-muted-foreground mt-0.5 text-sm">
                 {viewsLabel(l)}
-                {l.lastViewedAt && `, the last ${formatDateTime(l.lastViewedAt)}`} ·{" "}
+                {l.lastViewedAt && (
+                  <>
+                    , the last <When at={l.lastViewedAt} />
+                  </>
+                )}{" "}
+                ·{" "}
                 {l.state === "active"
                   ? `expires ${relativeDays(l.expiresAt)}`
                   : `expiry ${formatDateTime(l.expiresAt)}`}

@@ -18,9 +18,10 @@ import {
   labelStyles,
   toast,
 } from "@/components/app";
+import { When } from "@/components/app/when";
 import { RequirePermission } from "@/components/app/require-permission";
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { useServiceAccountActions, useServiceAccounts } from "@/lib/service-accounts/hooks";
 import type { ServiceAccount, ServiceAccountRole } from "@/types";
 import { Loading } from "@/components/app/loading";
@@ -148,7 +149,7 @@ function AccountsTable({ accounts }: { accounts: ServiceAccount[] }) {
                   {sa.liveTokens}
                 </td>
                 <td className="text-muted-foreground px-5 py-3.5 text-sm tabular-nums">
-                  {sa.lastUsedAt ? formatDateTime(sa.lastUsedAt) : "never"}
+                  {sa.lastUsedAt ? <When at={sa.lastUsedAt} /> : "never"}
                 </td>
               </tr>
             ))}

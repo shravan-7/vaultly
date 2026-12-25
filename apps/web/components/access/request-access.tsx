@@ -22,7 +22,16 @@ import { Loading } from "@/components/app/loading";
  * request is pending the control reads "Requested" and offers to withdraw.
  * Someone who asked before (their access expired, say) "Requests again".
  */
-export function RequestAccess({ vaultId, vaultName }: { vaultId: string; vaultName: string }) {
+export function RequestAccess({
+  vaultId,
+  vaultName,
+  inRow = false,
+}: {
+  vaultId: string;
+  vaultName: string;
+  /** In a list: quieter, and the vault's page is where to withdraw. */
+  inRow?: boolean;
+}) {
   const requests = useAllMyRequests();
   const withdraw = useWithdrawRequest();
   const [open, setOpen] = useState(false);
@@ -30,6 +39,9 @@ export function RequestAccess({ vaultId, vaultName }: { vaultId: string; vaultNa
   const mine = forVault.find((r) => r.status === "pending");
   const askedBefore = forVault.length > 0;
 
+  if (inRow && (requests.isPending || mine)) {
+    return <span className="text-muted-foreground text-sm">{mine ? "Requested" : ""}</span>;
+  }
   if (requests.isPending) {
     return <Loading className="bg-muted h-9 w-36 rounded-sm" />;
   }
@@ -59,7 +71,12 @@ export function RequestAccess({ vaultId, vaultName }: { vaultId: string; vaultNa
   }
   return (
     <>
-      <button type="button" className={buttonStyles.primary} onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        className={inRow ? buttonStyles.outline : buttonStyles.primary}
+        aria-label={inRow ? `Request access to ${vaultName}` : undefined}
+        onClick={() => setOpen(true)}
+      >
         <Send size={17} strokeWidth={1.75} aria-hidden="true" />
         {askedBefore ? "Request again" : "Request access"}
       </button>
