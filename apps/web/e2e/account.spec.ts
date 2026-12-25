@@ -51,7 +51,7 @@ test("change the password, then sign in with the new one", async ({ browser, pag
   await other.locator("#email").fill(email);
   await other.locator("#password").fill(PASSWORD);
   await other.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(other.getByRole("alert")).toBeVisible();
+  await expect(other.getByText("Invalid email or password.")).toBeVisible();
   await other.locator("#password").fill(NEW_PASSWORD);
   await other.getByRole("button", { name: "Sign in", exact: true }).click();
   await other.waitForURL("**/dashboard");
