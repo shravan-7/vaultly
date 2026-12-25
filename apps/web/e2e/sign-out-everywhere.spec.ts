@@ -50,7 +50,8 @@ test("sign out everywhere ends the session on every device", async ({ browser, r
   // commits (both seen in CI).
   await pageB.reload({ waitUntil: "commit" }).catch(ignoreOwnRedirect);
   await expect.poll(() => trafficB.refreshes).toEqual([401]);
-  await expect(pageB).toHaveURL(/\/signin$/);
+  // With the page to come back to, when the app hears of it before the reload.
+  await expect(pageB).toHaveURL(/\/signin(\?next=%2Fdashboard)?$/);
 
   await deviceA.close();
   await deviceB.close();
