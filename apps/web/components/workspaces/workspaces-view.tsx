@@ -129,7 +129,7 @@ function WorkspaceCard({
         <Link
           href="/settings/workspace"
           onClick={onSwitch}
-          className={buttonStyles.ghost}
+          className={buttonStyles.outline}
           aria-label={`Settings for ${ws.name}`}
         >
           <Settings2 size={17} strokeWidth={1.75} aria-hidden="true" />

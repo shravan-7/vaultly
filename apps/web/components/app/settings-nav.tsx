@@ -99,13 +99,15 @@ export function SettingsTitle() {
 export function SettingsNav() {
   const pathname = usePathname();
   const can = useCan();
+  const workspace = WORKSPACE.filter((s) => !s.needs || can(s.needs));
   const open = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
     // Only sideways: the page itself stays where it is.
     const link = open.current;
     const strip = link?.closest("nav");
     if (link && strip) strip.scrollLeft = link.offsetLeft - strip.offsetLeft - 24;
-  }, [pathname]);
+    // Again once the role is known and its sections are there.
+  }, [pathname, workspace.length]);
 
   return (
     <nav
@@ -114,7 +116,7 @@ export function SettingsNav() {
     >
       {[
         { label: "Your account", sections: YOURS },
-        { label: "This workspace", sections: WORKSPACE.filter((s) => !s.needs || can(s.needs)) },
+        { label: "This workspace", sections: workspace },
       ].map((group) => (
         <div key={group.label} className="flex gap-1 lg:flex-col lg:gap-0.5">
           <p className="text-muted-foreground hidden px-3 pb-1.5 text-sm font-medium lg:block">
