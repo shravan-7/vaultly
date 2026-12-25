@@ -38,7 +38,7 @@ test("the sidebar opens a vault, and the bar leads back up", async ({ page, requ
   await expect(vaults.getByRole("link", { name: /^Payments/ })).toBeVisible();
 });
 
-test("the pages of an area are tabs, by role", async ({ page, request }) => {
+test("the pages of an area are tabs, by role", async ({ page, browser, request }) => {
   const owner = await registerUser(request);
   const ws = await seedWorkspace(request, owner, "Areas");
   const viewer = await joinWorkspace(request, owner, ws, "viewer");
@@ -54,11 +54,13 @@ test("the pages of an area are tabs, by role", async ({ page, request }) => {
   await tabs.getByRole("link", { name: "Trash" }).click();
   await expect(page.getByRole("heading", { name: "Trash", level: 1 })).toBeVisible();
 
-  await page.context().clearCookies();
-  await signInForFeatureTest(page, viewer);
-  await page.goto("/vaults/expiring");
-  await expect(tabs.getByRole("link", { name: "Expiring" })).toBeVisible();
-  await expect(tabs.getByRole("link", { name: "Trash" })).toHaveCount(0);
+  const theirs = await browser.newPage();
+  await signInForFeatureTest(theirs, viewer);
+  await theirs.goto("/vaults/expiring");
+  const theirTabs = theirs.getByRole("navigation", { name: "Review" });
+  await expect(theirTabs.getByRole("link", { name: "Expiring" })).toBeVisible();
+  await expect(theirTabs.getByRole("link", { name: "Trash" })).toHaveCount(0);
+  await theirs.close();
 });
 
 test("on a phone the menu has all of the sidebar", async ({ page, request }) => {
