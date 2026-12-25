@@ -93,7 +93,9 @@ export function OpenedSheet({
   return (
     <div>
       {sealDeadline == null ? (
-        <div className="border-border bg-card reveal overflow-hidden rounded-xl border">{rows}</div>
+        <div className="border-brand bg-card reveal overflow-hidden rounded-2xl border-[1.5px]">
+          {rows}
+        </div>
       ) : (
         <ValuesPanel
           open

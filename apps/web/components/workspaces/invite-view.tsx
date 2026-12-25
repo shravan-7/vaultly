@@ -72,7 +72,7 @@ export function InviteView() {
           <Logo size={30} />
         </Link>
       </div>
-      <div className="bg-panel border-border rounded-sm border p-8" aria-live="polite">
+      <div aria-live="polite">
         {token === null ? (
           <p className="text-muted-foreground text-base" aria-busy="true">
             Opening your invitation…
@@ -93,7 +93,7 @@ function SignedOut() {
   return (
     <>
       <UserPlus size={22} strokeWidth={1.75} className="text-brand" aria-hidden="true" />
-      <h1 className="text-foreground mt-4 text-xl font-semibold">You&apos;re invited to Vaultly</h1>
+      <h1 className="mt-4 text-3xl">You&apos;re invited to Vaultly</h1>
       <p className="text-muted-foreground mt-2 text-base">
         Sign in, or create an account, with the email address the invitation was sent to.
         You&apos;ll come back here to accept it.
@@ -114,7 +114,7 @@ function Dead({ detail }: { detail?: string }) {
   return (
     <>
       <CircleX size={22} strokeWidth={1.75} className="text-muted-foreground" aria-hidden="true" />
-      <h1 className="text-foreground mt-4 text-xl font-semibold">This invite doesn&apos;t work</h1>
+      <h1 className="mt-4 text-3xl">This invite doesn&apos;t work</h1>
       <p className="text-muted-foreground mt-2 text-base">
         {detail ??
           "It was already used, canceled or replaced by a newer one, it expired, or the link was copied incompletely. Ask whoever invited you to send it again."}
@@ -164,7 +164,7 @@ function Invitation({ token }: { token: string }) {
   if (!v.forYou) {
     return (
       <>
-        <h1 className="text-foreground text-xl font-semibold">This invite is for someone else</h1>
+        <h1 className="text-3xl">This invite is for someone else</h1>
         <p className="text-muted-foreground mt-2 text-base">
           It was sent to <span className="text-foreground tabular-nums">{v.maskedEmail}</span>, and
           you&apos;re signed in as <span className="text-foreground tabular-nums">{me.email}</span>.
@@ -205,7 +205,7 @@ function Invitation({ token }: { token: string }) {
   return (
     <>
       <UserPlus size={22} strokeWidth={1.75} className="text-brand" aria-hidden="true" />
-      <h1 className="text-foreground mt-4 text-xl font-semibold">Join {v.workspaceName}</h1>
+      <h1 className="mt-4 text-3xl">Join {v.workspaceName}</h1>
       <p className="text-muted-foreground mt-2 text-base">
         {v.inviterName} invited you to join as {ROLE_LABEL[v.role]}. The invitation expires{" "}
         {formatDateTime(v.expiresAt)}.
@@ -221,7 +221,7 @@ function Invitation({ token }: { token: string }) {
           {accepting ? "Joining…" : "Accept invitation"}
         </button>
       ) : (
-        <div className="border-brand-line bg-brand-wash mt-6 rounded-sm border p-4">
+        <div className="bg-brand-wash mt-6 rounded-xl p-5">
           <p className="text-foreground text-sm">
             Verify your email address first: open the link we emailed to{" "}
             <span className="tabular-nums">{me.email}</span>, then come back.

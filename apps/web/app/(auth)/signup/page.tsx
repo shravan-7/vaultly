@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { buttonStyles, fieldStyles, labelStyles } from "@/components/app/styles";
 import { z } from "@/lib/zod";
 import { Check, X, Eye, EyeOff } from "lucide-react";
 import { authService } from "@/services/auth";
@@ -13,7 +14,15 @@ import { getErrorDetails, getErrorMessage } from "@/lib/api-errors";
 import { getPasswordStrength, newPasswordSchema } from "@/lib/auth/password-policy";
 import { Logo } from "@/components/logo";
 import { ProviderButtons } from "@/components/auth/provider-buttons";
-import { StrengthMeter } from "@/components/auth/auth-sheet";
+import {
+  StrengthMeter,
+  authErrorClass,
+  authLinkClass,
+  authNoteClass,
+  authPrimaryClass,
+  authToggleClass,
+  authInputClass,
+} from "@/components/auth/auth-sheet";
 import { safeNextPath, useLocationValue } from "@/lib/use-location";
 
 const registerSchema = z
@@ -32,9 +41,6 @@ const registerSchema = z
   });
 
 type RegisterForm = z.infer<typeof registerSchema>;
-
-const inputClass =
-  "mt-2 w-full rounded-lg border border-field bg-card px-3 py-2.5 text-sm text-foreground transition-colors placeholder:text-faint focus:border-brand disabled:cursor-not-allowed disabled:opacity-50";
 
 export default function SignupPage() {
   const [error, setError] = useState<string | null>(null);
@@ -118,21 +124,13 @@ export default function SignupPage() {
     return (
       <div>
         <div>
-          <div
-            role="status"
-            className="bg-card border-border rounded-xl border px-6 py-10 text-center sm:px-8"
-          >
-            <h1 className="text-foreground text-2xl font-semibold tracking-[-0.02em]">
-              Check your email
-            </h1>
-            <p className="text-muted-foreground mx-auto mt-3 max-w-[38ch] text-sm leading-relaxed">
+          <div role="status" className="text-center">
+            <h1 className="text-3xl">Check your email</h1>
+            <p className="text-muted-foreground mx-auto mt-3 max-w-[38ch] text-base leading-relaxed">
               Your account is ready. We sent a verification link to your address: open it, then sign
               in.
             </p>
-            <Link
-              href={signinHref}
-              className="bg-primary text-primary-foreground hover:bg-primary-hover mt-6 inline-flex h-11 items-center justify-center rounded-lg px-6 text-sm font-medium transition-colors"
-            >
+            <Link href={signinHref} className={`${buttonStyles.primary} mt-6`}>
               Continue to sign in
             </Link>
           </div>
@@ -145,18 +143,13 @@ export default function SignupPage() {
     return (
       <div>
         <div>
-          <div className="bg-card border-border rounded-xl border px-6 py-10 text-center sm:px-8">
-            <h1 className="text-foreground text-2xl font-semibold tracking-[-0.02em]">
-              Sign-up is closed
-            </h1>
-            <p className="text-muted-foreground mx-auto mt-3 max-w-[40ch] text-sm leading-relaxed">
+          <div className="text-center">
+            <h1 className="text-3xl">Sign-up is closed</h1>
+            <p className="text-muted-foreground mx-auto mt-3 max-w-[40ch] text-base">
               This Vaultly instance isn&apos;t taking new accounts. Ask whoever runs it to create
               one for you, or to invite you to a workspace.
             </p>
-            <Link
-              href={signinHref}
-              className="bg-primary text-primary-foreground hover:bg-primary-hover mt-6 inline-flex h-11 items-center justify-center rounded-lg px-6 text-sm font-medium transition-colors"
-            >
+            <Link href={signinHref} className={`${buttonStyles.primary} mt-6`}>
               Sign in instead
             </Link>
           </div>
@@ -179,9 +172,8 @@ export default function SignupPage() {
 
   return (
     <div>
-      {/* The opened sheet */}
       <div>
-        <div className="bg-card border-border rounded-xl border px-6 py-8 sm:px-8">
+        <div>
           {/* Brand + header */}
           <div className="mb-8">
             <Link
@@ -191,26 +183,22 @@ export default function SignupPage() {
             >
               <Logo size={36} />
             </Link>
-            <h1 className="text-foreground mt-8 text-2xl font-semibold tracking-[-0.02em]">
-              Create your account
-            </h1>
-            <p className="text-muted-foreground mt-2 text-sm">
+            <h1 className="mt-8 text-3xl">Create your account</h1>
+            <p className="text-muted-foreground mt-2.5 text-base">
               An account of your own on this Vaultly.
             </p>
           </div>
 
           {(invitedHere || notice) && (
-            <p role="note" className="text-foreground mb-6 text-sm leading-relaxed">
+            <p role="note" className={authNoteClass}>
               {invitedHere
                 ? "You're here to join a workspace: create the account your invitation was sent to, and the invite continues from here."
                 : notice}
             </p>
           )}
 
-          {/* Correction ink — a retryable error is a correction, not a
- record; red print on cream, never the irreversible stamp */}
           {error && (
-            <p role="alert" className="text-error mb-6 text-sm leading-relaxed">
+            <p role="alert" className={authErrorClass}>
               {error}
             </p>
           )}
@@ -219,9 +207,7 @@ export default function SignupPage() {
           <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-5">
             <div>
               <label htmlFor="fullName">
-                <span className="text-foreground block text-sm leading-snug font-medium">
-                  Full name
-                </span>
+                <span className={labelStyles}>Full name</span>
               </label>
               <input
                 id="fullName"
@@ -231,7 +217,7 @@ export default function SignupPage() {
                 aria-invalid={errors.fullName ? true : undefined}
                 aria-describedby={errors.fullName ? "fullName-error" : undefined}
                 {...register("fullName")}
-                className={inputClass}
+                className={authInputClass}
                 placeholder="Jane Doe"
               />
               {errors.fullName && (
@@ -243,9 +229,7 @@ export default function SignupPage() {
 
             <div>
               <label htmlFor="email">
-                <span className="text-foreground block text-sm leading-snug font-medium">
-                  Email
-                </span>
+                <span className={labelStyles}>Email</span>
               </label>
               <input
                 id="email"
@@ -255,7 +239,7 @@ export default function SignupPage() {
                 aria-invalid={errors.email ? true : undefined}
                 aria-describedby={errors.email ? "email-error" : undefined}
                 {...register("email")}
-                className={inputClass}
+                className={authInputClass}
                 placeholder="you@example.com"
               />
               {errors.email && (
@@ -267,11 +251,9 @@ export default function SignupPage() {
 
             <div>
               <label htmlFor="password">
-                <span className="text-foreground block text-sm leading-snug font-medium">
-                  Password
-                </span>
+                <span className={labelStyles}>Password</span>
               </label>
-              <div className="relative">
+              <div className="relative mt-2">
                 <input
                   id="password"
                   type={showPassword ? "text" : "password"}
@@ -280,20 +262,20 @@ export default function SignupPage() {
                   aria-invalid={errors.password ? true : undefined}
                   aria-describedby={errors.password ? "password-error" : undefined}
                   {...register("password")}
-                  className={`${inputClass} pr-14`}
+                  className={`${fieldStyles} pr-14`}
                   placeholder="••••••••"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   disabled={isLoading}
-                  className="text-muted-foreground hover:text-foreground absolute top-1/2 right-2 flex size-11 -translate-y-1/2 items-center justify-center transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                  className={authToggleClass}
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? (
-                    <EyeOff className="size-4" strokeWidth={2} />
+                    <EyeOff size={18} strokeWidth={1.75} />
                   ) : (
-                    <Eye className="size-4" strokeWidth={2} />
+                    <Eye size={18} strokeWidth={1.75} />
                   )}
                 </button>
               </div>
@@ -322,11 +304,9 @@ export default function SignupPage() {
 
             <div>
               <label htmlFor="confirmPassword">
-                <span className="text-foreground block text-sm leading-snug font-medium">
-                  Confirm password
-                </span>
+                <span className={labelStyles}>Confirm password</span>
               </label>
-              <div className="relative">
+              <div className="relative mt-2">
                 <input
                   id="confirmPassword"
                   type={showConfirmPassword ? "text" : "password"}
@@ -335,20 +315,20 @@ export default function SignupPage() {
                   aria-invalid={errors.confirmPassword ? true : undefined}
                   aria-describedby={errors.confirmPassword ? "confirmPassword-error" : undefined}
                   {...register("confirmPassword")}
-                  className={`${inputClass} pr-14`}
+                  className={`${fieldStyles} pr-14`}
                   placeholder="••••••••"
                 />
                 <button
                   type="button"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                   disabled={isLoading}
-                  className="text-muted-foreground hover:text-foreground absolute top-1/2 right-2 flex size-11 -translate-y-1/2 items-center justify-center transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                  className={authToggleClass}
                   aria-label={showConfirmPassword ? "Hide password" : "Show password"}
                 >
                   {showConfirmPassword ? (
-                    <EyeOff className="size-4" strokeWidth={2} />
+                    <EyeOff size={18} strokeWidth={1.75} />
                   ) : (
-                    <Eye className="size-4" strokeWidth={2} />
+                    <Eye size={18} strokeWidth={1.75} />
                   )}
                 </button>
               </div>
@@ -375,11 +355,7 @@ export default function SignupPage() {
               )}
             </div>
 
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="bg-primary text-primary-foreground hover:bg-primary-hover inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-6 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50"
-            >
+            <button type="submit" disabled={isLoading} className={authPrimaryClass}>
               {isLoading ? (
                 <>
                   <svg className="size-4 animate-spin" fill="none" viewBox="0 0 24 24">
@@ -406,12 +382,9 @@ export default function SignupPage() {
           </form>
           <ProviderButtons next={next} disabled={isLoading} />
 
-          <div className="text-muted-foreground border-border-subtle mt-6 border-t pt-5 text-center text-sm">
+          <div className="text-muted-foreground border-border mt-8 border-t pt-6 text-center text-base">
             Already have an account?{" "}
-            <Link
-              href={signinHref}
-              className="decoration-brand-wash text-brand hover:text-foreground underline underline-offset-[4px] transition-colors"
-            >
+            <Link href={signinHref} className={authLinkClass}>
               Sign in
             </Link>
           </div>

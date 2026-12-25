@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { codeFieldStyles, labelStyles } from "@/components/app/styles";
+import { authPrimaryClass, authSecondaryClass } from "@/components/auth/auth-sheet";
 import { useSession } from "@/lib/auth";
 import { sendTwoFactorCodeRequest } from "@/lib/auth/service";
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 import { passkeysSupported } from "@/lib/auth/webauthn";
 
-const fieldClass =
-  "font-mono tabular-nums placeholder:text-faint border-field bg-card text-foreground focus:border-brand mt-2 w-full rounded-lg border px-3 py-2.5 text-sm tracking-[0.12em] transition-colors disabled:cursor-not-allowed disabled:opacity-50";
+const fieldClass = `${codeFieldStyles} mt-2`;
 
 /**
  * TwoFactorStep - the second sign-in step (Slice 4.2)
@@ -145,9 +146,7 @@ export function TwoFactorStep({
       {showCode && (
         <div>
           <label htmlFor="two-factor-code">
-            <span className="text-foreground block text-sm leading-snug font-medium">
-              {useBackup ? "Backup code" : "Authentication code"}
-            </span>
+            <span className={labelStyles}>{useBackup ? "Backup code" : "Authentication code"}</span>
           </label>
           <input
             id="two-factor-code"
@@ -166,11 +165,7 @@ export function TwoFactorStep({
         </div>
       )}
       {showCode && (
-        <button
-          type="submit"
-          disabled={busy || code.trim() === ""}
-          className="bg-primary text-primary-foreground hover:bg-primary-hover inline-flex h-11 w-full items-center justify-center rounded-lg px-6 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50"
-        >
+        <button type="submit" disabled={busy || code.trim() === ""} className={authPrimaryClass}>
           {busy ? "Checking…" : "Verify"}
         </button>
       )}
@@ -179,7 +174,7 @@ export function TwoFactorStep({
           type="button"
           onClick={() => void sendCode()}
           disabled={wait > 0}
-          className="border-field text-foreground hover:border-brand hover:bg-muted inline-flex h-10 w-full items-center justify-center rounded-lg border px-6 text-sm font-medium transition-colors disabled:opacity-50"
+          className={authSecondaryClass}
         >
           {wait > 0
             ? `Send another in ${wait}s`
@@ -196,7 +191,7 @@ export function TwoFactorStep({
             setCode("");
             setError(null);
           }}
-          className="decoration-brand-wash text-brand hover:text-foreground block text-sm underline underline-offset-[4px] transition-colors"
+          className="text-brand block text-base font-semibold underline-offset-4 hover:underline"
         >
           {!useBackup
             ? "Use a backup code instead"
@@ -208,7 +203,7 @@ export function TwoFactorStep({
       <button
         type="button"
         onClick={onUseDifferentAccount}
-        className="text-muted-foreground hover:text-foreground block text-sm underline underline-offset-[4px] transition-colors"
+        className="text-muted-foreground hover:text-foreground block text-base underline-offset-4 hover:underline"
       >
         Use a different account
       </button>

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { buttonStyles } from "@/components/app/styles";
 
 /**
  * Error - uncaught error boundary for the public shell
@@ -39,11 +40,7 @@ export default function Error({
           )}
         </p>
         <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
-          <button
-            type="button"
-            onClick={reset}
-            className="bg-primary text-primary-foreground hover:bg-primary-hover inline-flex h-11 items-center justify-center rounded-lg px-6 text-base font-medium transition-colors"
-          >
+          <button type="button" onClick={reset} className={buttonStyles.primary}>
             Try again
           </button>
           <Link

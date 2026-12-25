@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
+import { authPrimaryClass } from "@/components/auth/auth-sheet";
 import { completeGoogleSignIn } from "@/lib/auth";
 import { getErrorMessage } from "@/lib/api-errors";
 import { sameSitePath } from "@/lib/use-location";
@@ -57,7 +58,7 @@ export default function ProviderSignInPage() {
 
   return (
     <div>
-      <div className="bg-card border-border rounded-xl border px-6 py-8 sm:px-8">
+      <div>
         <div className="mb-8">
           <Link
             href="/"
@@ -66,10 +67,7 @@ export default function ProviderSignInPage() {
           >
             <Logo size={36} />
           </Link>
-          <p className="microcap text-muted-foreground mt-8">Sign in</p>
-          <h1 className="text-foreground mt-2 text-2xl font-semibold tracking-[-0.02em]">
-            Continue with {providerName(provider)}
-          </h1>
+          <h1 className="mt-10 text-3xl">Continue with {providerName(provider)}</h1>
         </div>
 
         <div aria-live="polite">
@@ -92,10 +90,7 @@ export default function ProviderSignInPage() {
               <p role="alert" className="text-error text-sm leading-relaxed">
                 {phase.message}
               </p>
-              <Link
-                href="/signin"
-                className="bg-primary text-primary-foreground hover:bg-primary-hover mt-6 inline-flex h-11 w-full items-center justify-center rounded-sm px-6 text-sm font-semibold tracking-wide tabular-nums transition-colors"
-              >
+              <Link href="/signin" className={`${authPrimaryClass} mt-6`}>
                 Back to sign in
               </Link>
             </>

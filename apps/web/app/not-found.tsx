@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { buttonStyles } from "@/components/app/styles";
 
 /**
  * Not Found - a URL that leads nowhere
@@ -24,10 +25,7 @@ export default function NotFound() {
           The page may have been moved, or it never existed.
         </p>
         <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
-          <Link
-            href="/"
-            className="bg-primary text-primary-foreground hover:bg-primary-hover inline-flex h-11 items-center justify-center rounded-lg px-6 text-base font-medium transition-colors"
-          >
+          <Link href="/" className={buttonStyles.primary}>
             Go to Vaultly
           </Link>
         </div>
