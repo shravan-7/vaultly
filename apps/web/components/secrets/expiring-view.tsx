@@ -17,7 +17,7 @@ import { ShowMore } from "@/components/app/show-more";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { useUrlState } from "@/hooks/use-url-state";
 import { count, formatDate, relativeDays } from "@/lib/format";
-import { useExtendSecrets, useSecretsByExpiry } from "@/lib/secrets/hooks";
+import { useBulkSecrets, useSecretsByExpiry } from "@/lib/secrets/hooks";
 import { secretTypeSpec } from "@/lib/secrets/types";
 import { useCan } from "@/lib/workspace/permissions";
 import type { SecretSearchResult } from "@/services/secrets";
@@ -74,7 +74,7 @@ export function ExpiringView() {
 function ExpiringList({ tab }: { tab: Tab }) {
   const query = useSecretsByExpiry(tab.within);
   const edits = useCan()("edit_secrets");
-  const extend = useExtendSecrets();
+  const extend = useBulkSecrets();
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [extending, setExtending] = useState<SecretSearchResult | "ticked" | null>(null);
   if (query.isPending) {
@@ -184,7 +184,7 @@ function ExpiringList({ tab }: { tab: Tab }) {
           n={chosen.length}
           onClose={() => setExtending(null)}
           onSave={async (days) => {
-            await extend.mutateAsync({ secrets: chosen, days });
+            await extend.mutateAsync({ action: "extend", secrets: chosen, days });
             toast.success(`Expiry updated on ${count(chosen.length, "secret")}`);
             setTicked(new Set());
           }}

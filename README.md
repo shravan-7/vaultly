@@ -38,14 +38,21 @@ instance holds.
 - A password and passphrase generator in the form
 - Import from `.env` files, Bitwarden, 1Password or any CSV, with a preview first
 - Full version history, comparing any two versions, and restoring an old one
+- Copied the way they're used: a database credential as a connection string, an
+  SSH key as its command, a file as a download
 - Expiry dates and reminders to change a secret, with an email before it's due
 - One-time codes next to the password they belong to
 - A page of what's weak, old, overdue or used twice
 - A list of every secret someone who leaves has seen, to change
-- Search, filters and favorites across every vault you can open
+- Search from any page with Ctrl K, and copy a value without opening its page
+- Filters, favorites and changes to several secrets at once, across every vault you can open
 - A trash that restores what was deleted
 
 ![A vault's secrets, with their tags, expiry and last change](docs/images/vault.png)
+
+![A database credential: its host, port, database and username show, its password is hidden](docs/images/secret.png)
+
+![Search, with the secrets that match and the keys that open one or copy its value](docs/images/search.png)
 
 **Access control**
 

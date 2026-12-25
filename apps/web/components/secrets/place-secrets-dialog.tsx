@@ -10,10 +10,11 @@ import {
   toast,
 } from "@/components/app";
 import { getErrorMessage } from "@/lib/api-errors";
+import { PartlyDone } from "@/lib/secrets/by-vault";
 import { useBulkSecrets } from "@/lib/secrets/hooks";
 import { useAllVaults } from "@/lib/vaults/hooks";
 import { useCan } from "@/lib/workspace/permissions";
-import type { Secret, Vault } from "@/types";
+import type { Secret } from "@/types";
 
 type Way = "move" | "copy";
 
@@ -30,24 +31,29 @@ export function PlaceSecretsDialog({
   open,
   onOpenChange,
   onDone,
+  onPartlyDone,
 }: {
-  vault: Vault;
-  secrets: Pick<Secret, "id" | "label">[];
+  /** The one vault they're in; absent when they're from several. */
+  vault?: { id: string; name: string } | undefined;
+  secrets: Pick<Secret, "id" | "label" | "vaultId">[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** What was done, where to, and the secrets there now (new ones for a copy). */
   onDone?: (way: Way, toVaultId: string, secretIds: string[]) => void;
+  /** Some were done and the rest failed: the ones that were. */
+  onPartlyDone?: (secretIds: string[]) => void;
 }) {
   const canMove = useCan()("trash_secrets");
   const [way, setWay] = useState<Way>(canMove ? "move" : "copy");
   const [to, setTo] = useState("");
   const [error, setError] = useState<string | null>(null);
   const { data: vaults, isPending, isError } = useAllVaults();
-  const bulk = useBulkSecrets(vault.id);
+  const bulk = useBulkSecrets();
 
-  // A copy may stay in this vault; a move can't.
+  // A copy may stay in this vault; a move can't. Of several vaults' secrets,
+  // those there already stay.
   const choices = (vaults ?? []).filter(
-    (v) => v.access !== "none" && (way === "copy" || v.id !== vault.id),
+    (v) => v.access !== "none" && (way === "copy" || v.id !== vault?.id),
   );
   const target = choices.find((v) => v.id === to);
   const what = secrets.length === 1 ? `“${secrets[0]?.label}”` : `${secrets.length} secrets`;
@@ -58,19 +64,25 @@ export function PlaceSecretsDialog({
       setError("Choose a vault.");
       return;
     }
+    const going = way === "move" ? secrets.filter((s) => s.vaultId !== target.id) : secrets;
+    if (going.length === 0) {
+      setError(`They're in ${target.name} already.`);
+      return;
+    }
     try {
       const ids = await bulk.mutateAsync({
         action: way,
-        secretIds: secrets.map((s) => s.id),
+        secrets: going,
         toVaultId: target.id,
       });
       toast.success(
         way === "move" ? `Moved to ${target.name}` : `Copied to ${target.name}`,
-        secrets.length === 1 ? secrets[0]?.label : `${secrets.length} secrets`,
+        going.length === 1 ? going[0]?.label : `${going.length} secrets`,
       );
       onOpenChange(false);
       onDone?.(way, target.id, ids);
     } catch (err) {
+      if (err instanceof PartlyDone) onPartlyDone?.(err.done);
       setError(getErrorMessage(err));
     }
   };
@@ -80,7 +92,11 @@ export function PlaceSecretsDialog({
       open={open}
       onOpenChange={(next) => !bulk.isPending && onOpenChange(next)}
       title={canMove ? "Move or copy" : "Copy"}
-      description={canMove ? `${what}, from ${vault.name}.` : `${what}, to another vault.`}
+      description={
+        canMove
+          ? `${what}, from ${vault?.name ?? "the vaults they’re in"}.`
+          : `${what}, to another vault.`
+      }
     >
       <form
         className="space-y-5"
@@ -121,7 +137,7 @@ export function PlaceSecretsDialog({
             <option value="">{isPending ? "Loading vaults…" : "Choose a vault"}</option>
             {choices.map((v) => (
               <option key={v.id} value={v.id}>
-                {v.id === vault.id ? `${v.name} (this vault)` : v.name}
+                {v.id === vault?.id ? `${v.name} (this vault)` : v.name}
               </option>
             ))}
           </select>
@@ -138,7 +154,7 @@ export function PlaceSecretsDialog({
         </div>
         <p className="text-muted-foreground text-sm">
           {way === "move"
-            ? "Whoever can open that vault will have access, and whoever can only open this one will lose it. The history goes along. Share links stop working."
+            ? "Whoever can open that vault will have access, and whoever can only open the one it’s in will lose it. The history goes along. Share links stop working."
             : "Whoever can open that vault will have access to the copy. It has the current values, tags and expiry, and a history of its own."}
         </p>
         {error && (

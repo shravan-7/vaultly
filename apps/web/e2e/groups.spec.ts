@@ -15,6 +15,7 @@ test("a group opens its vaults to the people in it", async ({ page, browser, req
   const owner = await registerUser(request);
   const ws = await seedWorkspace(request, owner, "Groups Co");
   const vault = await seedVault(request, owner, ws, "Production");
+  const staging = await seedVault(request, owner, ws, "Staging");
   const member = await joinWorkspace(request, owner, ws, "member");
 
   await signInForFeatureTest(page, owner);
@@ -52,6 +53,17 @@ test("a group opens its vaults to the people in it", async ({ page, browser, req
   await expect(grants).toContainText("1 vault");
   await expect(grants.getByRole("link", { name: "Backend" })).toBeVisible();
   await expect(grants.getByRole("button", { name: /^Revoke/ })).toHaveCount(0);
+
+  // The vault itself can be shared with the group.
+  await page.goto(`/vaults/${staging}`);
+  await page.getByRole("button", { name: "Share vault" }).click();
+  const share = page.getByRole("dialog", { name: "Grant access to Staging" });
+  await share.getByRole("checkbox", { name: /Backend/ }).check();
+  await expect(share.getByText(/A group keeps the vault/)).toBeVisible();
+  await share.getByRole("button", { name: "Grant access" }).click();
+  await expect(page.getByText("Backend can open Staging.")).toBeVisible();
+  await memberPage.goto(`/vaults/${staging}`);
+  await expect(memberPage.getByRole("heading", { name: "Staging" })).toBeVisible();
 
   await page.goto(group);
   await page

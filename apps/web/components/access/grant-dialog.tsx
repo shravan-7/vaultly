@@ -14,12 +14,15 @@ import { Loading } from "@/components/app/loading";
 import { GRANT_DURATIONS, grantExpiry, type Duration } from "@/lib/access/grants";
 import { getErrorMessage } from "@/lib/api-errors";
 import { count } from "@/lib/format";
+import { useGroupActions, useGroups } from "@/lib/groups/hooks";
 import { useGrantees } from "@/lib/service-accounts/hooks";
 import { useAllVaults, useGrantMany } from "@/lib/vaults/hooks";
 
 /** The most the API takes at once. */
 const MOST_PEOPLE = 50;
 const MOST_VAULTS = 20;
+
+const GROUP_KEEPS = "A group keeps the vault until you take it away.";
 
 interface Choice {
   id: string;
@@ -28,7 +31,7 @@ interface Choice {
 }
 
 /**
- * GrantDialog - give people vaults, one or several of each
+ * GrantDialog - give people and groups vaults, one or several of each
  *
  * Opened for a vault or a person, that side is settled and isn't asked.
  */
@@ -45,14 +48,24 @@ export function GrantDialog({
   onClose: () => void;
 }) {
   const people = useGrantees(!person);
+  const groups = useGroups(!person);
   const vaults = useAllVaults();
   const grant = useGrantMany();
+  const { add } = useGroupActions();
+  const busy = grant.isPending || add.isPending;
   const [who, setWho] = useState<string[]>([]);
   const [what, setWhat] = useState<string[]>([]);
   const [duration, setDuration] = useState<Duration>("7d");
   const [error, setError] = useState<string | null>(null);
 
   const offer = (choices: Choice[]) => choices.filter((c) => !without.includes(c.id));
+  const teams = offer(
+    (groups.data ?? []).map((g) => ({
+      id: g.id,
+      name: g.name,
+      detail: `group · ${count(g.memberCount, "person", "people")}`,
+    })),
+  );
   const persons = offer(
     (people.data ?? []).map((p) => ({
       id: p.userId,
@@ -61,26 +74,54 @@ export function GrantDialog({
     })),
   );
   const offered = offer((vaults.data ?? []).map((v) => ({ id: v.id, name: v.name })));
-  const waiting = (!person && people.isPending) || (!vault && vaults.isPending);
+  const onlyTeams = who.length > 0 && who.every((id) => teams.some((g) => g.id === id));
+  const waiting =
+    (!person && (people.isPending || groups.isPending)) || (!vault && vaults.isPending);
   const failed =
-    !person && people.isLoadingError ? people : !vault && vaults.isLoadingError ? vaults : null;
-  const none = !waiting && ((!person && persons.length === 0) || (!vault && offered.length === 0));
+    !person && people.isLoadingError
+      ? people
+      : !person && groups.isLoadingError
+        ? groups
+        : !vault && vaults.isLoadingError
+          ? vaults
+          : null;
+  const none =
+    !waiting &&
+    ((!person && persons.length + teams.length === 0) || (!vault && offered.length === 0));
 
   const submit = async () => {
-    const userIds = person ? [person.id] : who;
+    const chosenTeams = teams.filter((g) => who.includes(g.id));
+    const userIds = person ? [person.id] : persons.flatMap((p) => (who.includes(p.id) ? p.id : []));
     const vaultIds = vault ? [vault.id] : what;
-    if (userIds.length === 0) return setError("Choose who to give access to.");
+    if (userIds.length + chosenTeams.length === 0) return setError("Choose who to give access to.");
     if (vaultIds.length === 0) return setError("Choose a vault.");
     setError(null);
     try {
-      const done = await grant.mutateAsync({ userIds, vaultIds, expiresAt: grantExpiry(duration) });
-      const to = person?.name ?? persons.find((p) => p.id === who[0])?.name;
+      // Either can be asked for again: what someone has already stays.
+      const already =
+        userIds.length > 0
+          ? (await grant.mutateAsync({ userIds, vaultIds, expiresAt: grantExpiry(duration) }))
+              .already
+          : 0;
+      for (const team of chosenTeams) {
+        for (const itemId of vaultIds) {
+          await add.mutateAsync({ id: team.id, kind: "vaults", itemId });
+        }
+      }
+      const names = [
+        ...(userIds.length > 1
+          ? [count(userIds.length, "person", "people")]
+          : userIds.map((id) => person?.name ?? persons.find((p) => p.id === id)?.name)),
+        ...(chosenTeams.length > 1
+          ? [count(chosenTeams.length, "group")]
+          : chosenTeams.map((g) => g.name)),
+      ].join(" and ");
       const opens = vault?.name ?? offered.find((v) => v.id === what[0])?.name;
       toast.success(
         "Access granted",
-        `${userIds.length > 1 ? count(userIds.length, "person", "people") : to} can open ${
+        `${names} can open ${
           vaultIds.length > 1 ? count(vaultIds.length, "vault") : opens
-        }.${done.already > 0 ? " Access someone had already stays as it was." : ""}`,
+        }.${already > 0 ? " Access someone had already stays as it was." : ""}`,
       );
       onClose();
     } catch (err) {
@@ -91,7 +132,7 @@ export function GrantDialog({
   return (
     <Modal
       open
-      onOpenChange={(open) => !open && !grant.isPending && onClose()}
+      onOpenChange={(open) => !open && !busy && onClose()}
       title={
         vault
           ? `Grant access to ${vault.name}`
@@ -122,7 +163,7 @@ export function GrantDialog({
           {!person && (
             <Choose
               legend="Who"
-              choices={persons}
+              choices={[...teams, ...persons]}
               chosen={who}
               onChange={setWho}
               most={MOST_PEOPLE}
@@ -137,23 +178,32 @@ export function GrantDialog({
               most={MOST_VAULTS}
             />
           )}
-          <div>
-            <label htmlFor="grant-duration" className={labelStyles}>
-              For
-            </label>
-            <select
-              id="grant-duration"
-              value={duration}
-              onChange={(e) => setDuration(e.target.value as Duration)}
-              className={`${fieldStyles} mt-2`}
-            >
-              {GRANT_DURATIONS.map((d) => (
-                <option key={d.value} value={d.value}>
-                  {d.label}
-                </option>
-              ))}
-            </select>
-          </div>
+          {onlyTeams ? (
+            <p className="text-muted-foreground text-sm">{GROUP_KEEPS}</p>
+          ) : (
+            <div>
+              <label htmlFor="grant-duration" className={labelStyles}>
+                For
+              </label>
+              <select
+                id="grant-duration"
+                value={duration}
+                onChange={(e) => setDuration(e.target.value as Duration)}
+                className={`${fieldStyles} mt-2`}
+              >
+                {GRANT_DURATIONS.map((d) => (
+                  <option key={d.value} value={d.value}>
+                    {d.label}
+                  </option>
+                ))}
+              </select>
+              {teams.some((g) => who.includes(g.id)) && (
+                <p className="text-muted-foreground mt-1.5 text-sm">
+                  This is for the people. {GROUP_KEEPS}
+                </p>
+              )}
+            </div>
+          )}
           {error && (
             <p role="alert" className={fieldErrorStyles}>
               {error}
@@ -164,12 +214,12 @@ export function GrantDialog({
               type="button"
               className={buttonStyles.outline}
               onClick={onClose}
-              disabled={grant.isPending}
+              disabled={busy}
             >
               Cancel
             </button>
-            <button type="submit" className={buttonStyles.primary} disabled={grant.isPending}>
-              {grant.isPending ? "Granting…" : "Grant access"}
+            <button type="submit" className={buttonStyles.primary} disabled={busy}>
+              {busy ? "Granting…" : "Grant access"}
             </button>
           </div>
         </form>

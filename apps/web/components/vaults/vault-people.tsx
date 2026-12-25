@@ -51,7 +51,7 @@ export function VaultPeople({ vault }: { vault: Vault }) {
         <GrantDialog
           vault={vault}
           onClose={() => setGranting(false)}
-          without={(data?.grants ?? []).flatMap((g) => (g.group ? [] : [g.userId]))}
+          without={(data?.grants ?? []).map((g) => g.group?.id ?? g.userId)}
         />
       )}
     </>

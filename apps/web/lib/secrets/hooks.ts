@@ -7,7 +7,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { byVault, type Placed } from "./by-vault";
+import { PartlyDone, byVault, type Placed } from "./by-vault";
 import { NO_FILTERS, type SecretListState } from "./filters";
 import type { ImportRequest, Secret, SecretBulkInput, VersionFilter } from "@/types";
 import { WORKSPACES_QUERY_KEY } from "@/lib/workspace/resolve";
@@ -207,26 +207,32 @@ export function useSetFavorite(id: string) {
   });
 }
 
-/** One change to several secrets of a vault (ADR-088). */
-/** Extends secrets of any vaults. All of a vault's or none, a vault at a time. */
-export function useExtendSecrets() {
+/**
+ * One change to several secrets, of any vaults (ADR-088). A vault's are changed
+ * all or none, a vault at a time: `PartlyDone` says which were, when a later
+ * one fails.
+ */
+export function useBulkSecrets() {
   const invalidate = useInvalidateSecrets();
   return useMutation({
-    mutationFn: async ({ secrets, days }: { secrets: Placed[]; days: 30 | 90 | 365 }) => {
+    mutationFn: async ({
+      secrets,
+      ...input
+    }: Omit<SecretBulkInput, "secretIds"> & { secrets: Placed[] }) => {
+      const changed: string[] = [];
+      const done: string[] = [];
       for (const [vaultId, secretIds] of byVault(secrets)) {
-        await secretService.bulk(vaultId, { action: "extend", days, secretIds });
+        try {
+          changed.push(...(await secretService.bulk(vaultId, { ...input, secretIds })));
+        } catch (err) {
+          throw done.length > 0 ? new PartlyDone(done, err) : err;
+        }
+        done.push(...secretIds);
       }
+      return changed;
     },
     // One vault's may have changed though the next failed.
     onSettled: invalidate,
-  });
-}
-
-export function useBulkSecrets(vaultId: string) {
-  const invalidate = useInvalidateSecrets();
-  return useMutation({
-    mutationFn: (input: SecretBulkInput) => secretService.bulk(vaultId, input),
-    onSuccess: invalidate,
   });
 }
 

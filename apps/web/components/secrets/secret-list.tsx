@@ -65,7 +65,7 @@ export function SecretList({ vault }: { vault?: Vault }) {
   const [panelOpen, setPanelOpen] = useState(() => hasFilters(filters));
   const allowed = useCan();
   const canCreate = allowed("edit_secrets");
-  const canSelect = !!vault && (canCreate || allowed("trash_secrets"));
+  const canSelect = canCreate || allowed("trash_secrets");
   const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set());
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -366,8 +366,8 @@ export function SecretList({ vault }: { vault?: Vault }) {
         </div>
       ) : (
         <>
-          {vault && selected.length > 0 && (
-            <BulkBar vault={vault} selected={selected} onClear={() => setTicked(new Set())} />
+          {selected.length > 0 && (
+            <BulkBar vault={vault} selected={selected} onDone={(ids) => tick(ids, false)} />
           )}
           <div className="border-border bg-card overflow-hidden rounded-xl border xl:grid xl:grid-cols-[minmax(0,2.3fr)_minmax(0,1.6fr)_minmax(0,1.1fr)_auto_auto]">
             <div
