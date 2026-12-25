@@ -3573,8 +3573,8 @@ paths:
       description: |
         The filled-in fields of the current version (ADR-103): the type's own in their order, then the
         custom ones. A username, a host or a website comes with its value; a password, a key, notes and
-        custom fields have `value: null`, as does an address that has a user, a query or a fragment in
-        it. Needs `reveal_secrets`. Not recorded in the audit log. Sent with `Cache-Control: no-store`.
+        custom fields have `value: null`, as does a value that doesn't look like what its field is for,
+        such as a connection address given as the host. Needs `reveal_secrets`. Not recorded in the audit log. Sent with `Cache-Control: no-store`.
       security:
         - bearerAuth: []
       responses:

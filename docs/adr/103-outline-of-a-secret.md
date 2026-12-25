@@ -19,8 +19,10 @@ offered to copy a value that wasn't there.
    SSL mode, public key. Each type's schema in `internal/service/secret.go` names them (`plain`).
 2. **Everything else has a name and no value**: passwords, keys, passphrases, notes, one-time code keys, and
    every custom field, hidden or not. Nobody said a custom field is harmless.
-3. **An address is shown only when it's just a place.** One with a user, a query or a fragment, or with a scheme
-   other than `http` and `https`, may carry a password or a token, so it stays hidden.
+3. **A value is shown only when it looks like what its field is for.** People paste a whole connection address
+   where the host goes, so a host has to be a host, a port a number, a public key a public key. A web address
+   may have no user, query or fragment, and its path only words and short numbers: a webhook's address opens
+   something by itself. Anything else stays hidden, as before.
 4. **It needs `reveal_secrets`.** Viewers still see metadata only. Service account tokens can't use it; they read
    fields by name.
 5. **It isn't audited.** It doesn't add to the secrets someone knows either: nothing in it has to change when

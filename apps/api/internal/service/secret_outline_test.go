@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"maps"
 	"testing"
 
 	"github.com/google/uuid"
@@ -88,30 +89,50 @@ func TestOutline_LeavesOutEmptyFieldsAndNamesCustomOnes(t *testing.T) {
 	assert.Equal(t, []service.OutlineField{{Name: "password"}, {Name: "PIN", Custom: true}, {Name: "Region", Custom: true}}, fields)
 }
 
-func TestOutline_HidesAnAddressThatMayOpenSomething(t *testing.T) {
+// What doesn't look like the thing its field is for stays hidden: it may be a
+// whole address with a password in it, pasted in the wrong place.
+func TestOutline_HidesWhatMayOpenSomething(t *testing.T) {
 	f := newSecretFixture(t)
-	for address, visible := range map[string]bool{
-		"https://example.com/login":       true,
-		"example.com/login":               true,
-		"http://10.0.0.1:8080":            true,
-		"https://ops:hunter2@example.com": false,
-		"https://example.com/?token=abc":  false,
-		"https://example.com/#access=abc": false,
-		"https://example.com/%zz":         false,
-		"postgres://db.internal/app":      false,
-		"otpauth://totp/x":                false,
-		"javascript:alert(1)":             false,
+	required := map[service.SecretType]service.SecretFields{
+		service.SecretTypePassword:     {"password": "hunter-22"},
+		service.SecretTypeAPIKey:       {"key": "sk_1"},
+		service.SecretTypeSSHKey:       {"privateKey": "key"},
+		service.SecretTypeDBCredential: {"host": "db", "password": "hunter-22"},
+	}
+	for _, tc := range []struct {
+		t       service.SecretType
+		field   string
+		visible []string
+		hidden  []string
+	}{
+		{service.SecretTypePassword, "url",
+			[]string{"https://example.com/login", "example.com/login", "http://10.0.0.1:8080", "https://aws.amazon.com/", "https://example.com/wp-admin/index.php", "https://example.com/v2/Users/12"},
+			[]string{
+				"https://ops:hunter2@example.com", "https://example.com/?token=abc", "https://example.com/#access=abc", "https://example.com/%41b",
+				"https://hooks.slack.com/services/T0000000/B0000000/XXXXXXXXXXXXXXXXXXXXXXXX", "https://discord.com/api/webhooks/123456789/aBcD-efGh",
+				"https://example.com/reset/9f8a7b6c5d", "https://example.com/i/aB3dE9kQ", "https://api.telegram.org/bot12345:AAF",
+				"postgres://db.internal/app", "otpauth://totp/x", "javascript:alert(1)", "ask Mira: hunter2",
+			}},
+		{service.SecretTypePassword, "username", []string{"ops@acme.example", "DOMAIN\\ops"}, []string{"https://ops:pw@example.com", "ops\nhunter2"}},
+		{service.SecretTypeAPIKey, "service", []string{"Stripe (EU)"}, []string{"https://hooks.example.com/x"}},
+		{service.SecretTypeDBCredential, "host",
+			[]string{"db.internal", "db.internal:5432", "10.0.0.1", "::1", "[fe80::1]:5432"},
+			[]string{"postgres://app:hunter2@db/app", "app:hunter2@db", "db.internal/app?password=x", "Server=db;Password=x", "app:hunter2"}},
+		{service.SecretTypeDBCredential, "port", []string{"5432"}, []string{"5432?password=x"}},
+		{service.SecretTypeDBCredential, "database", []string{"app_live"}, []string{"app?password=x", "postgres://a:b@c/d"}},
+		{service.SecretTypeDBCredential, "sslMode", []string{"verify-full"}, []string{"require&password=x"}},
+		{service.SecretTypeSSHKey, "publicKey", []string{"ssh-ed25519 AAAAC3Nz ops@acme"}, []string{"-----BEGIN OPENSSH PRIVATE KEY-----\nabc", "hunter2"}},
 	} {
-		sec := f.create(t, &service.SecretInput{
-			Type: service.SecretTypePassword, Label: address,
-			Fields: service.SecretFields{"password": "hunter-22", "url": address},
-		})
-		fields, err := f.svc.Outline(asOwner(t.Context()), f.ref(sec.ID))
-		require.NoError(t, err)
-		if visible {
-			assert.Equal(t, address, shown(fields)["url"])
-		} else {
-			assert.Equal(t, "(hidden)", shown(fields)["url"], address)
+		for i, values := range [][]string{tc.visible, tc.hidden} {
+			for _, value := range values {
+				fields := maps.Clone(required[tc.t])
+				fields[tc.field] = value
+				sec := f.create(t, &service.SecretInput{Type: tc.t, Label: tc.field, Fields: fields})
+				got, err := f.svc.Outline(asOwner(t.Context()), f.ref(sec.ID))
+				require.NoError(t, err)
+				want := []string{value, "(hidden)"}[i]
+				assert.Equal(t, want, shown(got)[tc.field], "%s %q", tc.field, value)
+			}
 		}
 	}
 }
