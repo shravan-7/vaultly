@@ -293,11 +293,11 @@ function MemberRow({
           {member.email}
         </Person>
         {(member.groups?.length ?? 0) > 0 && (
-          <p className="text-muted-foreground mt-0.5 pl-11 text-sm">
+          <p className="text-muted-foreground mt-0.5 pl-12 text-sm">
             In {member.groups?.join(", ")}
           </p>
         )}
-        <div className="pl-11">
+        <div className="pl-12">
           {can(callerRole, "manage_vault_access") &&
             (member.role === "member" || member.role === "viewer") && (
               <Link

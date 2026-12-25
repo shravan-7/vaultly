@@ -11,3 +11,11 @@ export const tabStyle = (current: boolean) =>
       ? "border-brand text-foreground"
       : "text-muted-foreground hover:text-foreground border-transparent"
   }`;
+
+/** One of a few ways to narrow a list, beneath a page's tabs. */
+export const chipStyle = (on: boolean) =>
+  `inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-3.5 text-sm font-medium whitespace-nowrap transition-colors ${
+    on
+      ? "border-brand bg-brand-wash text-brand"
+      : "border-field text-foreground hover:bg-muted disabled:opacity-50 disabled:hover:bg-transparent"
+  }`;

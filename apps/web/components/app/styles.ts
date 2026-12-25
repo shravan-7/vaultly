@@ -39,3 +39,7 @@ export const fieldErrorStyles = "text-error mt-1.5 text-sm";
 /** The title of a part of a form: floated, since a browser draws a legend on the border. */
 export const legendStyles =
   "text-foreground float-left mb-5 w-full text-xl font-semibold tracking-[-0.01em] [&+*]:clear-both";
+
+/** What can be done with the rows that are ticked: stays in sight over a long list. */
+export const selectionBar =
+  "border-border bg-background shadow-card sticky top-16 z-20 flex flex-wrap items-center gap-2 rounded-xl border py-2.5 pr-3 pl-5 lg:top-4";

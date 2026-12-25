@@ -165,10 +165,7 @@ export function AdminUsers() {
         />
       )}
       {data && data.users.length > 0 && (
-        <ul
-          className="border-border bg-card divide-border divide-y rounded-xl border"
-          aria-label="Accounts"
-        >
+        <ul className="divide-border border-border divide-y border-t" aria-label="Accounts">
           {data.users.map((u) => (
             <UserRow
               key={u.id}
@@ -247,7 +244,7 @@ function UserRow({
   return (
     <li className="flex items-start gap-2 pr-3">
       <details className="group min-w-0 flex-1">
-        <summary className="hover:bg-muted flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 [&::-webkit-details-marker]:hidden">
+        <summary className="hover:bg-muted -mx-3 flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 rounded-lg px-3 py-3 transition-colors [&::-webkit-details-marker]:hidden">
           <div className="min-w-0 flex-1 basis-56">
             <p className="text-foreground flex flex-wrap items-center gap-2 text-base font-medium">
               <span className="truncate">{user.fullName || user.email}</span>

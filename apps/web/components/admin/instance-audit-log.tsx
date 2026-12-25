@@ -83,14 +83,11 @@ export function InstanceAuditLog() {
           can&apos;t be changed or deleted.
         </p>
       </div>
-      <ol
-        className="border-border bg-card divide-border divide-y rounded-xl border"
-        aria-label="Instance audit log"
-      >
+      <ol className="divide-border border-border divide-y border-t" aria-label="Instance audit log">
         {entries.map((e) => (
           <li
             key={e.id}
-            className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-5 py-3 text-sm"
+            className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-3.5 text-sm"
           >
             <span className="text-foreground min-w-0">{describeInstanceEntry(e)}</span>
             <time dateTime={e.createdAt} className="text-faint text-sm tabular-nums">

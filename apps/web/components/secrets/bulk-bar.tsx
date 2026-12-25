@@ -6,6 +6,7 @@ import {
   ConfirmDialog,
   Modal,
   buttonStyles,
+  selectionBar,
   fieldErrorStyles,
   labelStyles,
   toast,
@@ -64,11 +65,7 @@ export function BulkBar({
   };
 
   return (
-    <div
-      role="group"
-      aria-label="Selected secrets"
-      className="border-border bg-background shadow-card sticky top-16 z-20 flex flex-wrap items-center gap-2 rounded-xl border py-2.5 pr-3 pl-5 lg:top-4"
-    >
+    <div role="group" aria-label="Selected secrets" className={selectionBar}>
       <p role="status" className="text-foreground mr-auto text-base">
         {selected.length} selected
         {tooMany && ` · up to ${SECRET_BULK_MAX} at a time`}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useDeferredValue, useState } from "react";
-import { PageHeader, fieldStyles, tabBar, tabStyle } from "@/components/app";
+import { PageHeader, fieldStyles, chipStyle } from "@/components/app";
 import { NoPermission } from "@/components/app/no-permission";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { useUrlState } from "@/hooks/use-url-state";
@@ -55,21 +55,18 @@ export function ShareLinksView() {
                 actions={enabled ? <NewLink /> : undefined}
               />
               {!enabled && (
-                <p
-                  role="status"
-                  className="border-border bg-card mt-6 rounded-xl border px-4 py-3 text-sm"
-                >
+                <p role="status" className="bg-warning-wash mt-7 rounded-xl px-5 py-4 text-base">
                   Share links are turned off on this instance. No link can be created, and none of
                   these open while it stays off. You can still revoke them.
                 </p>
               )}
-              <div role="group" aria-label="Link status" className={`${tabBar} mt-6`}>
+              <div role="group" aria-label="Link status" className={"mt-7 flex flex-wrap gap-2"}>
                 {TABS.map((t) => (
                   <button
                     key={t.value}
                     type="button"
                     aria-pressed={status === t.value}
-                    className={tabStyle(status === t.value)}
+                    className={chipStyle(status === t.value)}
                     onClick={() => setStatus(t.value)}
                   >
                     {t.label}
@@ -83,9 +80,9 @@ export function ShareLinksView() {
                 placeholder="Find by secret or by who made it"
                 value={find}
                 onChange={(event) => setFind(event.target.value)}
-                className={`${fieldStyles} mt-4 max-w-sm`}
+                className={`${fieldStyles} mt-4 max-w-md`}
               />
-              <div className="mt-4">
+              <div className="mt-6">
                 <ShareLinkList
                   status={status}
                   search={search}

@@ -8,6 +8,7 @@ import {
   LoadError,
   PageHeader,
   buttonStyles,
+  selectionBar,
   fieldStyles,
   toast,
 } from "@/components/app";
@@ -111,7 +112,7 @@ function TrashContents() {
     },
   };
   return (
-    <div className="mt-6 space-y-8">
+    <div className="mt-7 space-y-12">
       <div className="space-y-3">
         <input
           type="search"
@@ -197,11 +198,7 @@ function ChosenBar({ chosen, onClear }: { chosen: Named[]; onClear: () => void }
     }
   };
   return (
-    <div
-      role="group"
-      aria-label="Selected"
-      className="border-border bg-background sticky top-16 z-20 flex flex-wrap items-center gap-2 rounded-lg border px-4 py-2.5 lg:top-[72px]"
-    >
+    <div role="group" aria-label="Selected" className={selectionBar}>
       <p role="status" className="text-foreground mr-auto text-base">
         {chosen.length} selected
         {why && <span className="text-muted-foreground"> · {why}</span>}

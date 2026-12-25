@@ -8,6 +8,7 @@ import {
   LoadError,
   PageHeader,
   buttonStyles,
+  chipStyle,
   fieldStyles,
   labelStyles,
   toast,
@@ -168,7 +169,7 @@ function Log() {
                 key={label}
                 type="button"
                 aria-pressed={chosen}
-                className={chip(chosen)}
+                className={chipStyle(chosen)}
                 onClick={() =>
                   setFilters({
                     ...filters,
@@ -183,14 +184,14 @@ function Log() {
           })}
         </div>
         {filters.itemId && (
-          <button type="button" className={chip(true)} onClick={() => set("itemId")("")}>
+          <button type="button" className={chipStyle(true)} onClick={() => set("itemId")("")}>
             Only{" "}
             {entries.find((e) => e.resourceId === filters.itemId)?.resourceLabel || "one thing"}
             <X size={15} strokeWidth={2} aria-label="Stop" />
           </button>
         )}
         {filters.subjectId && (
-          <button type="button" className={chip(true)} onClick={() => set("subjectId")("")}>
+          <button type="button" className={chipStyle(true)} onClick={() => set("subjectId")("")}>
             About{" "}
             {nameOf(
               filters.subjectId,
@@ -302,7 +303,7 @@ function Log() {
         </Filter>
       </fieldset>
 
-      <div className="mt-6">
+      <div className="mt-9">
         {log.isPending ? (
           <Loading className="border-border bg-card h-64 rounded-xl border" />
         ) : log.isLoadingError ? (
@@ -318,11 +319,11 @@ function Log() {
             }
           />
         ) : (
-          <div role="region" aria-label="Audit log entries" className="space-y-6">
+          <div role="region" aria-label="Audit log entries" className="space-y-10">
             {byDay(entries).map(({ day, entries: those }) => (
               <section key={day} aria-label={day}>
-                <h2 className="mb-2">{day}</h2>
-                <ul className="border-border bg-card divide-border-subtle divide-y rounded-xl border">
+                <h2 className="mb-3">{day}</h2>
+                <ul className="divide-border border-border divide-y border-t">
                   {those.map((e) => (
                     <Row key={e.id} entry={e} onOpen={() => setOpened(e)} />
                   ))}
@@ -355,7 +356,7 @@ function Log() {
           />
         )}
         {!hasNextPage && entries.length > 0 && (
-          <p className="microcap mt-5 text-center text-sm">End of the log</p>
+          <p className="text-muted-foreground mt-6 text-sm">End of the log</p>
         )}
       </div>
     </>
@@ -386,13 +387,6 @@ function period(days: number, now: number): [string, string] {
   return [toDateInput(from.toISOString()), toDateInput(new Date(now).toISOString())];
 }
 
-const chip = (on: boolean) =>
-  `inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition-colors ${
-    on
-      ? "border-brand-line bg-brand-wash text-brand"
-      : "border-border text-muted-foreground hover:text-foreground hover:bg-muted"
-  }`;
-
 /** The entries under the reader's own days, in the order they came. */
 function byDay(entries: AuditEntry[]): { day: string; entries: AuditEntry[] }[] {
   const days: { day: string; entries: AuditEntry[] }[] = [];
@@ -410,10 +404,10 @@ function Row({ entry: e, onOpen }: { entry: AuditEntry; onOpen: () => void }) {
     .filter(Boolean)
     .join(" · ");
   return (
-    <li className="hover:bg-muted relative flex items-start gap-4 px-4 py-3 text-base transition-colors sm:px-5">
+    <li className="hover:after:bg-foreground/4 relative flex items-start gap-4 py-3.5 text-base transition-colors after:pointer-events-none after:absolute after:-inset-x-3 after:inset-y-0 after:rounded-lg after:transition-colors">
       <time
         dateTime={e.createdAt}
-        className="text-faint w-16 shrink-0 text-sm leading-[1.6] tabular-nums"
+        className="text-muted-foreground w-16 shrink-0 text-sm leading-[1.6] tabular-nums"
       >
         {formatTime(e.createdAt)}
       </time>
@@ -424,7 +418,7 @@ function Row({ entry: e, onOpen }: { entry: AuditEntry; onOpen: () => void }) {
       <button
         type="button"
         onClick={onOpen}
-        className="text-faint hover:text-foreground shrink-0 text-sm leading-[1.7] after:absolute after:inset-0"
+        className="text-muted-foreground hover:text-foreground shrink-0 text-sm leading-[1.7] font-medium after:absolute after:inset-0"
       >
         Details
       </button>

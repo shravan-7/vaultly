@@ -8,8 +8,8 @@ import {
   LoadError,
   PageHeader,
   buttonStyles,
-  tabBar,
-  tabStyle,
+  selectionBar,
+  chipStyle,
   toast,
 } from "@/components/app";
 import { Loading } from "@/components/app/loading";
@@ -50,13 +50,13 @@ export function ExpiringView() {
       <WorkspaceGate>
         {() => (
           <>
-            <div role="group" aria-label="Which" className={`${tabBar} mt-6`}>
+            <div role="group" aria-label="Which" className={"mt-7 flex flex-wrap gap-2"}>
               {TABS.map((t) => (
                 <button
                   key={t.value}
                   type="button"
                   aria-pressed={tab.value === t.value}
-                  className={tabStyle(tab.value === t.value)}
+                  className={chipStyle(tab.value === t.value)}
                   onClick={() => setTab(t)}
                 >
                   {t.label}
@@ -108,11 +108,7 @@ function ExpiringList({ tab }: { tab: Tab }) {
   return (
     <div className="mt-6">
       {chosen.length > 0 && (
-        <div
-          role="group"
-          aria-label="Selected secrets"
-          className="border-border bg-background sticky top-16 z-20 mb-3 flex flex-wrap items-center gap-2 rounded-lg border px-4 py-2.5 lg:top-[72px]"
-        >
+        <div role="group" aria-label="Selected secrets" className={`${selectionBar} mb-4`}>
           <p role="status" className="text-foreground mr-auto text-base">
             {chosen.length} selected
           </p>
@@ -129,12 +125,9 @@ function ExpiringList({ tab }: { tab: Tab }) {
           </button>
         </div>
       )}
-      <ul
-        aria-label="Expiring secrets"
-        className="border-border bg-card divide-border-subtle divide-y rounded-xl border"
-      >
+      <ul aria-label="Expiring secrets" className="divide-border border-border divide-y border-t">
         {secrets.map((s) => (
-          <li key={s.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-5">
+          <li key={s.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5">
             {edits && (
               <input
                 type="checkbox"
@@ -146,7 +139,7 @@ function ExpiringList({ tab }: { tab: Tab }) {
             <div className="min-w-0 flex-1 basis-48">
               <Link
                 href={`/vaults/${s.vaultId}/secrets/${s.id}`}
-                className="text-foreground block truncate text-base font-medium"
+                className="text-foreground block truncate text-base font-semibold"
               >
                 {s.label}
               </Link>

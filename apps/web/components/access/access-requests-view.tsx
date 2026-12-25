@@ -70,7 +70,7 @@ function RequestQueue({ workspace }: { workspace: Workspace }) {
         ) : (
           <>
             <ul
-              className="border-border bg-card divide-border-subtle divide-y rounded-xl border"
+              className="divide-border border-border divide-y border-t"
               aria-label="Pending requests"
             >
               {queue.data.map((r) => (
@@ -88,7 +88,7 @@ function RequestQueue({ workspace }: { workspace: Workspace }) {
 function PendingRow({ request: r }: { request: AccessRequest }) {
   const [deciding, setDeciding] = useState<"approve" | "reject" | null>(null);
   return (
-    <li className="flex flex-wrap items-start gap-x-4 gap-y-3 px-5 py-4">
+    <li className="flex flex-wrap items-start gap-x-4 gap-y-3 py-4">
       <div className="min-w-0 flex-1 basis-56">
         <Person
           name={requesterName(r)}
@@ -102,7 +102,7 @@ function PendingRow({ request: r }: { request: AccessRequest }) {
           {r.requesterEmail} · {relativeDays(r.createdAt)}
         </Person>
         {r.message && (
-          <p className="text-foreground mt-2 pl-11 text-sm whitespace-pre-line">“{r.message}”</p>
+          <p className="text-foreground mt-2 pl-12 text-sm whitespace-pre-line">“{r.message}”</p>
         )}
       </div>
       <div className="flex shrink-0 gap-2">
@@ -150,12 +150,9 @@ function Decisions() {
           <LoadError what="the decisions" onRetry={() => void decided.refetch()} />
         ) : (
           <>
-            <ul
-              className="border-border bg-card divide-border-subtle divide-y rounded-xl border"
-              aria-label="Decisions"
-            >
+            <ul className="divide-border border-border divide-y border-t" aria-label="Decisions">
               {decided.data?.map((r) => (
-                <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+                <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5">
                   <div className="min-w-0 flex-1 basis-56">
                     <p className="text-foreground text-base">
                       <span className="font-medium">{requesterName(r)}</span>{" "}
@@ -216,7 +213,7 @@ function MyRequests() {
         ) : mine.isLoadingError ? (
           <LoadError what="your requests" onRetry={() => void mine.refetch()} />
         ) : mine.data.length === 0 ? (
-          <p className="text-muted-foreground border-border bg-card rounded-xl border px-5 py-6 text-sm">
+          <p className="text-muted-foreground border-border border-t py-4 text-base">
             You haven&rsquo;t asked for any vaults yet. Any locked vault shows a{" "}
             <Link href="/vaults" className="text-brand underline">
               Request access
@@ -225,12 +222,9 @@ function MyRequests() {
           </p>
         ) : (
           <>
-            <ul
-              className="border-border bg-card divide-border-subtle divide-y rounded-xl border"
-              aria-label="My requests"
-            >
+            <ul className="divide-border border-border divide-y border-t" aria-label="My requests">
               {mine.data.map((r) => (
-                <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+                <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5">
                   <div className="min-w-0 flex-1">
                     <p className="text-foreground text-base font-medium">{r.vaultName}</p>
                     <p className="text-faint mt-0.5 text-sm">

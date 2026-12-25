@@ -84,7 +84,7 @@ function HealthList() {
   const labels = new Map(all.map((s) => [s.id, s.label]));
 
   return (
-    <div className="mt-6 space-y-4">
+    <div className="mt-7 space-y-5">
       <p className="text-muted-foreground text-sm" role="status">
         {checked} secret{checked === 1 ? "" : "s"} checked
         {total > checked && ` of ${total}, the longest unchanged first`}.
@@ -106,12 +106,14 @@ function HealthList() {
                   type="button"
                   aria-pressed={on}
                   disabled={p.n === 0}
-                  className={`bg-card rounded-xl border px-4 py-3 text-left transition-colors ${
-                    on ? "border-foreground" : "border-border enabled:hover:bg-muted"
+                  className={`rounded-xl border px-5 py-4 text-left transition-colors ${
+                    on
+                      ? "border-brand bg-brand-wash"
+                      : "bg-card border-border enabled:hover:bg-muted"
                   }`}
                   onClick={() => setOnly(on ? null : p.value)}
                 >
-                  <span className="text-foreground block text-2xl leading-tight font-semibold tabular-nums">
+                  <span className="text-foreground block text-3xl leading-tight font-semibold tracking-[-0.02em] tabular-nums">
                     {p.n}
                   </span>{" "}
                   <span className="text-muted-foreground block text-sm">{p.label}</span>
@@ -136,17 +138,14 @@ function HealthList() {
           )}
           <ul
             aria-label="Secrets worth changing"
-            className="border-border bg-card divide-border-subtle divide-y rounded-xl border"
+            className="divide-border border-border divide-y border-t"
           >
             {rows.slice(0, shown).map((s) => (
-              <li
-                key={s.id}
-                className="flex flex-wrap items-center gap-x-6 gap-y-1.5 px-4 py-3 sm:px-5"
-              >
+              <li key={s.id} className="flex flex-wrap items-center gap-x-6 gap-y-1.5 py-3.5">
                 <div className="min-w-0 flex-1 basis-56">
                   <Link
                     href={`/vaults/${s.vaultId}/secrets/${s.id}`}
-                    className="text-foreground block truncate text-base font-medium"
+                    className="text-foreground block truncate text-base font-semibold"
                   >
                     {s.label}
                   </Link>
