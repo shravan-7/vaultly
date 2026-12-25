@@ -422,6 +422,16 @@ docker compose run --rm migrate make-admin -email person@example.com
 
 It asks you to type the address back, enables the account if it was disabled, and records it in the instance audit log.
 
+### A workspace whose owner is gone
+
+Only its owner can hand over a workspace. If they've left or their account is disabled, make one of its members the owner, from `deploy/`:
+
+```sh
+docker compose run --rm migrate transfer-workspace -workspace acme-corp -to person@example.com
+```
+
+The address is the one in the workspace's settings; the admin area also lists it under the owner's account. The command shows what will change and asks you to type the address back. The old owner becomes an admin, whom the new one can remove. It's recorded in the workspace's audit log.
+
 ### IP allowlists
 
 A workspace's owner can limit where it's used from, in **Settings → Workspace**. Before anyone relies on it, check that the page shows your real address after "You're connecting from". If it shows your proxy's, set `TRUSTED_PROXIES` to the proxy.
@@ -704,7 +714,7 @@ docker run --rm -i --entrypoint /usr/local/bin/migrate \
 
 In that order: the later file's `DATABASE_URL`, the owner's, is used. This leaves the vault export files out; people can make them again.
 
-The other `migrate` commands in this guide (`rotate-keys`, `reset-2fa`, `make-admin`, `clear-ip-allowlist`) run the same way; `reset-2fa` also needs `-e APP_WEB_URL=https://vault.example.com`.
+The other `migrate` commands in this guide (`rotate-keys`, `reset-2fa`, `make-admin`, `clear-ip-allowlist`, `transfer-workspace`) run the same way; `reset-2fa` also needs `-e APP_WEB_URL=https://vault.example.com`.
 
 ### Monitoring
 

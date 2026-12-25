@@ -15,7 +15,7 @@ operators and one part of the product that only goes one way. The rest is upkeep
 | | What | Why it matters | Priority | Status |
 | --- | --- | --- | --- | --- |
 | S1 | A disabled account's links and invites went on working | "Disable" has to mean disabled | High | Fixed |
-| O1 | Nobody can take over a workspace whose owner is gone | Its settings, admins and deletion are stuck for good | High | |
+| O1 | Nobody can take over a workspace whose owner is gone | Its settings, admins and deletion are stuck for good | High | Fixed |
 | P1 | Postgres spent up to a second compiling some queries | The dashboard could take seconds in a large workspace | Medium | Fixed |
 | T1 | Browser tests ran on Chromium only | A fault in Firefox or Safari would reach people first | Medium | |
 | F1 | The CLI can only read | Rotating a key from a script means calling the API by hand | Medium | |
@@ -52,14 +52,14 @@ Someone who had used the account could have made all three first. Emails naming 
 
 They now stop with the account, and come back if it's enabled ([ADR-099](adr/099-what-a-disabled-account-left.md)).
 
-### O1. A workspace whose owner is gone
+### O1. A workspace whose owner is gone (fixed)
 
 Only the owner can hand over a workspace. When they've left, lost their account or been disabled, nobody can
 change its admins, set its IP allowlist or delete it. The only way out is by hand in the database.
 
 **Fix:** `migrate transfer-workspace -workspace acme -to person@example.com`, for whoever runs the server, like
-the ones that reset two-factor and clear an allowlist. The new owner must be one of the workspace's admins with
-two-factor on. It's recorded in the workspace's audit log. The page that disables an account names the
+the ones that reset two-factor and clear an allowlist. The new owner must be one of the workspace's
+members: there may be no admin left. It's recorded in the workspace's audit log. The page that disables an account names the
 workspaces they own, so it's dealt with first.
 
 ### P1. Compiling queries (fixed)

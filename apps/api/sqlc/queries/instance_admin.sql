@@ -16,7 +16,9 @@ SELECT u.id, u.email, u.full_name, u.created_at, u.email_verified_at,
        COALESCE((SELECT array_agg(w.name ORDER BY w.name)
                  FROM workspace_memberships m
                  JOIN workspaces w ON w.id = m.workspace_id AND w.deleted_at IS NULL
-                 WHERE m.user_id = u.id AND m.removed_at IS NULL), '{}')::text[] AS workspaces
+                 WHERE m.user_id = u.id AND m.removed_at IS NULL), '{}')::text[] AS workspaces,
+       COALESCE((SELECT array_agg(w.slug ORDER BY w.slug)
+                 FROM workspaces w WHERE w.owner_id = u.id AND w.deleted_at IS NULL), '{}')::text[] AS owned_workspaces
 FROM users u
 WHERE u.deleted_at IS NULL
   AND u.kind = 'person'

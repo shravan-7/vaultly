@@ -137,11 +137,11 @@ func memberIDs(members []Member) []uuid.UUID {
 	return ids
 }
 
-// notifyRole tells `to` in the app that by changed their role, inside the
-// change's transaction. to.Role is still the old one.
-func (s *MemberService) notifyRole(ctx context.Context, workspaceID uuid.UUID, by, to *Member, role WorkspaceRole) error {
+// notifyRole tells `to` in the app that by (nil for the operator) changed
+// their role, inside the change's transaction. to.Role is still the old one.
+func (s *MemberService) notifyRole(ctx context.Context, workspaceID uuid.UUID, by *uuid.UUID, to *Member, role WorkspaceRole) error {
 	return s.d.Notifications.Notify(ctx, &NewNotification{
-		Kind: NotifyRoleChanged, WorkspaceID: &workspaceID, ActorID: &by.UserID, SubjectID: &workspaceID,
+		Kind: NotifyRoleChanged, WorkspaceID: &workspaceID, ActorID: by, SubjectID: &workspaceID,
 		Data: NotificationData{Role: string(role), PreviousRole: string(to.Role)},
 	}, to.UserID)
 }
@@ -268,11 +268,11 @@ func (s *MemberService) ChangeRole(ctx context.Context, callerID, workspaceID, t
 		if t.Role == role {
 			return nil
 		}
-		if setErr := s.setRole(ctx, workspaceID, callerID, &t, role); setErr != nil {
+		if setErr := s.setRole(ctx, workspaceID, roleChanger{id: &callerID}, &t, role); setErr != nil {
 			return setErr
 		}
 		target.Role = role
-		return s.notifyRole(ctx, workspaceID, &caller, &t, role)
+		return s.notifyRole(ctx, workspaceID, &callerID, &t, role)
 	})
 	if err != nil {
 		return Member{}, err
@@ -283,9 +283,16 @@ func (s *MemberService) ChangeRole(ctx context.Context, callerID, workspaceID, t
 	return target, nil
 }
 
+// roleChanger is who changes a role: a member, or the operator, who has no
+// account and is named by label in the audit log.
+type roleChanger struct {
+	id    *uuid.UUID
+	label string
+}
+
 // setRole moves t to role inside the caller's transaction, ends what the
 // change makes stale, and records it.
-func (s *MemberService) setRole(ctx context.Context, workspaceID, callerID uuid.UUID, t *Member, role WorkspaceRole) error {
+func (s *MemberService) setRole(ctx context.Context, workspaceID uuid.UUID, by roleChanger, t *Member, role WorkspaceRole) error {
 	// Grants before links, like the expiry job, so the two can't deadlock
 	// (ADR-046 §3).
 	if err := s.d.Grants.LockAllFor(ctx, workspaceID, t.UserID); err != nil {
@@ -297,7 +304,7 @@ func (s *MemberService) setRole(ctx context.Context, workspaceID, callerID uuid.
 	dormant := 0
 	if !opensEveryVault(t.Role) && opensEveryVault(role) {
 		var err error
-		if dormant, err = revokeShareLinks(ctx, s.d.Links, s.d.Audit, workspaceID, actor(callerID), t.UserID,
+		if dormant, err = revokeShareLinks(ctx, s.d.Links, s.d.Audit, workspaceID, by.id, t.UserID,
 			ShareRevokeFilter{LostAccessOnly: true}, ShareRevokedVaultAccessExpired); err != nil {
 			return err
 		}
@@ -305,7 +312,7 @@ func (s *MemberService) setRole(ctx context.Context, workspaceID, callerID uuid.
 	if err := s.d.Members.SetRole(ctx, workspaceID, t.UserID, role); err != nil {
 		return err
 	}
-	meta, err := s.endWhatTheRoleNoLongerAllows(ctx, workspaceID, callerID, t, role)
+	meta, err := s.endWhatTheRoleNoLongerAllows(ctx, workspaceID, by, t, role)
 	if err != nil {
 		return err
 	}
@@ -317,7 +324,7 @@ func (s *MemberService) setRole(ctx context.Context, workspaceID, callerID uuid.
 		return err
 	}
 	return s.d.Audit.Record(ctx, &AuditEvent{
-		WorkspaceID: workspaceID, ActorID: actor(callerID), Action: AuditMemberRoleChanged,
+		WorkspaceID: workspaceID, ActorID: by.id, ActorLabel: by.label, Action: AuditMemberRoleChanged,
 		ResourceType: ResourceMember, ResourceID: actor(t.UserID), ResourceLabel: t.Email,
 		Metadata: meta,
 	})
@@ -330,7 +337,7 @@ func (s *MemberService) setRole(ctx context.Context, workspaceID, callerID uuid.
 //   - becoming owner or admin ends the person's vault grants;
 //   - leaving owner or admin closes every vault the person holds no grant
 //     for, and with it their share links into those vaults (ADR-044).
-func (s *MemberService) endWhatTheRoleNoLongerAllows(ctx context.Context, workspaceID, callerID uuid.UUID, t *Member, role WorkspaceRole) (map[string]any, error) {
+func (s *MemberService) endWhatTheRoleNoLongerAllows(ctx context.Context, workspaceID uuid.UUID, by roleChanger, t *Member, role WorkspaceRole) (map[string]any, error) {
 	invites, err := s.d.Invites.RevokeOpenBy(ctx, workspaceID, t.UserID, grantable(role))
 	if err != nil {
 		return nil, err
@@ -348,7 +355,7 @@ func (s *MemberService) endWhatTheRoleNoLongerAllows(ctx context.Context, worksp
 		meta[metaRevokedVaultGrants] = grants
 	}
 	if opensEveryVault(t.Role) && !opensEveryVault(role) {
-		links, err := revokeShareLinks(ctx, s.d.Links, s.d.Audit, workspaceID, actor(callerID), t.UserID,
+		links, err := revokeShareLinks(ctx, s.d.Links, s.d.Audit, workspaceID, by.id, t.UserID,
 			ShareRevokeFilter{LostAccessOnly: true}, ShareRevokedRoleChanged)
 		if err != nil {
 			return nil, err
@@ -484,7 +491,7 @@ func (s *MemberService) TransferOwnership(ctx context.Context, callerID, workspa
 			return ErrTransferTarget
 		}
 		newOwner = target
-		if swapErr := s.swapOwner(ctx, &ws, &caller, &target); swapErr != nil {
+		if swapErr := s.swapOwner(ctx, &ws, roleChanger{id: &callerID}, &caller, &target); swapErr != nil {
 			return swapErr
 		}
 		// For the answer. Here, so that it can't fail once it's done.
@@ -492,7 +499,7 @@ func (s *MemberService) TransferOwnership(ctx context.Context, callerID, workspa
 		if ws.VaultCount, ws.SecretCount, countErr = s.d.Workspaces.store.CountContents(ctx, workspaceID, callerID); countErr != nil {
 			return countErr
 		}
-		return s.notifyRole(ctx, workspaceID, &caller, &target, RoleOwner)
+		return s.notifyRole(ctx, workspaceID, &callerID, &target, RoleOwner)
 	})
 	if err != nil {
 		return Workspace{}, err
@@ -527,7 +534,7 @@ func (s *MemberService) precheckTransfer(ctx context.Context, callerID, workspac
 
 // swapOwner writes a transfer inside its transaction: the old owner steps
 // down first, freeing the one-owner index for the new one.
-func (s *MemberService) swapOwner(ctx context.Context, ws *Workspace, from, to *Member) error {
+func (s *MemberService) swapOwner(ctx context.Context, ws *Workspace, by roleChanger, from, to *Member) error {
 	workspaceID := ws.ID
 	if err := s.d.Members.SetRole(ctx, workspaceID, from.UserID, RoleAdmin); err != nil {
 		return err
@@ -549,7 +556,7 @@ func (s *MemberService) swapOwner(ctx context.Context, ws *Workspace, from, to *
 		return err
 	}
 	return s.d.Audit.Record(ctx, &AuditEvent{
-		WorkspaceID: workspaceID, ActorID: actor(from.UserID), Action: AuditOwnershipTransferred,
+		WorkspaceID: workspaceID, ActorID: by.id, ActorLabel: by.label, Action: AuditOwnershipTransferred,
 		ResourceType: ResourceWorkspace, ResourceID: actor(workspaceID), ResourceLabel: ws.Name,
 		Metadata: map[string]any{
 			metaFrom: from.UserID.String(), metaTo: to.UserID.String(),

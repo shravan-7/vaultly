@@ -143,6 +143,7 @@ func adminUser(u *service.InstanceUser) dto.AdminUserResponse {
 		ID: u.ID.String(), Email: u.Email, FullName: u.FullName, CreatedAt: formatTime(u.CreatedAt),
 		EmailVerified: u.EmailVerified, SignInMethods: methods, TOTPEnabled: u.TOTPEnabled, EmailOTPEnabled: u.EmailOTPEnabled, PasskeysEnabled: u.PasskeysEnabled,
 		IsInstanceAdmin: u.IsInstanceAdmin, DisabledAt: optFormat(u.DisabledAt), LastSeenAt: optFormat(u.LastSeenAt), Workspaces: workspaces,
+		OwnedWorkspaces: append([]string{}, u.OwnedWorkspaces...),
 	}
 }
 
