@@ -4,8 +4,11 @@ import Link from "next/link";
 import { Search } from "lucide-react";
 import { LoadError } from "@/components/app";
 import { openCommandPalette } from "@/components/app/command-palette";
+import { PageActions } from "@/components/app/page-actions";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
+import { useSession } from "@/lib/auth";
 import { useDashboardSummary } from "@/lib/dashboard/hooks";
+import { greeting } from "@/lib/greeting";
 import { useSecretsAtHand } from "@/lib/secrets/hooks";
 import { can } from "@/lib/workspace/permissions";
 import type { DashboardSummary, Workspace } from "@/types";
@@ -39,6 +42,7 @@ export function DashboardView() {
 }
 
 function Overview({ workspace }: { workspace: Workspace }) {
+  const { user } = useSession();
   const summary = useDashboardSummary();
   const counts = summary.data;
   const runs = can(workspace.role, "manage_members");
@@ -47,13 +51,15 @@ function Overview({ workspace }: { workspace: Workspace }) {
     <>
       <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-[-0.02em] sm:text-[28px]">Dashboard</h1>
+          <h1 className="text-2xl font-semibold tracking-[-0.02em]">
+            {greeting(new Date(), user?.fullName)}
+          </h1>
           {counts && <Counts counts={counts} />}
         </div>
         {can(workspace.role, "edit_secrets") && (
-          <div className="flex flex-wrap gap-2">
+          <PageActions>
             <QuickActions />
-          </div>
+          </PageActions>
         )}
       </div>
       {summary.isLoadingError && (

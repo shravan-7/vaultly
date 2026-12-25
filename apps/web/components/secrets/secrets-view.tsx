@@ -14,7 +14,7 @@ export function SecretsView() {
         {(workspace) => (
           <>
             <PageHeader
-              title="Secrets"
+              title="All secrets"
               description={`Everything you can open in ${workspace.name}, from all its vaults.`}
               actions={can(workspace.role, "edit_secrets") ? <NewSecret /> : undefined}
             />

@@ -12,7 +12,7 @@ import { useWorkspaceStore } from "@/lib/workspace/store";
 /**
  * WorkspaceSwitcher - which vault door you're standing at
  *
- * The sidebar's identity block: the current workspace membership (the
+ * The top of the sidebar: the current workspace membership (the
  * explicit choice if it still resolves, otherwise the first membership)
  * with the others a menu away. The choice persists and drives the
  * X-Workspace-ID header on every workspace-scoped request.
@@ -20,9 +20,9 @@ import { useWorkspaceStore } from "@/lib/workspace/store";
  * Until memberships resolve it is a skeleton bar; with no workspace yet
  * it is a link to create one; if the list can't load it falls back to a
  * quiet placeholder in the trigger's shape — no fabricated workspace
- * names, and no brand wordmark (the sidebar already names the app).
+ * names.
  */
-export function WorkspaceSwitcher() {
+export function WorkspaceSwitcher({ compact = false }: { compact?: boolean }) {
   const { isAuthenticated } = useSession();
   const router = useRouter();
   const setWorkspace = useWorkspaceStore((state) => state.setWorkspace);
@@ -41,12 +41,15 @@ export function WorkspaceSwitcher() {
     return (
       <Link
         href="/workspaces?new=1"
-        className="text-muted-foreground hover:text-foreground hover:bg-muted flex min-w-0 flex-1 items-center gap-1.5 rounded-sm py-1.5 pr-1 transition-colors"
+        aria-label={compact ? "Create workspace" : undefined}
+        className="text-muted-foreground hover:text-foreground hover:bg-muted flex h-11 min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 transition-colors"
       >
         <Plus size={14} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
-        <span className="min-w-0 flex-1 truncate text-[14px] leading-tight font-medium">
-          Create workspace
-        </span>
+        {!compact && (
+          <span className="min-w-0 flex-1 truncate text-[14px] leading-tight font-medium">
+            Create workspace
+          </span>
+        )}
       </Link>
     );
   }
@@ -76,16 +79,31 @@ export function WorkspaceSwitcher() {
 
   return (
     <Menu.Root>
-      <Menu.Trigger className="border-border text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 max-w-full min-w-0 items-center gap-2 rounded-lg border px-3 text-left transition-colors">
-        <span className="text-foreground min-w-0 flex-1 truncate text-[13px] leading-tight font-medium">
-          {current.name}
-        </span>
-        <ChevronsUpDown
-          size={13}
-          strokeWidth={1.75}
+      <Menu.Trigger
+        aria-label={compact ? current.name : undefined}
+        className={`hover:bg-muted flex h-11 min-w-0 items-center gap-2.5 rounded-lg text-left transition-colors ${
+          compact ? "w-11 justify-center" : "flex-1 px-2"
+        }`}
+      >
+        <span
           aria-hidden="true"
-          className="text-faint shrink-0"
-        />
+          className="bg-sage-fill text-sage-ink flex size-[26px] shrink-0 items-center justify-center rounded-[7px] text-[12px] font-semibold uppercase"
+        >
+          {[...current.name.trim()][0]}
+        </span>
+        {!compact && (
+          <>
+            <span className="text-foreground min-w-0 truncate text-[14.5px] leading-tight font-semibold">
+              {current.name}
+            </span>
+            <ChevronsUpDown
+              size={14}
+              strokeWidth={1.75}
+              aria-hidden="true"
+              className="text-faint shrink-0"
+            />
+          </>
+        )}
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner align="start" side="bottom" sideOffset={6} className="z-50">

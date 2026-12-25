@@ -27,7 +27,7 @@ apps/web/
 │   │   ├── signin/page.tsx
 │   │   └── signup/page.tsx
 │   ├── (app)/                # Authenticated app shell
-│   │   ├── layout.tsx        # Sidebar + topbar
+│   │   ├── layout.tsx        # Sidebar + page bar
 │   │   ├── dashboard/
 │   │   ├── vaults/
 │   │   ├── audit-log/

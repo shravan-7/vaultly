@@ -28,11 +28,11 @@ test("the Secrets page lists every vault's secrets, and narrows to one vault or 
 
   await signInForFeatureTest(page, email);
   await page.goto("/secrets");
-  await expect(page.getByRole("heading", { level: 1, name: "Secrets" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "All secrets" })).toBeVisible();
   const rows = page.getByRole("region", { name: "Secrets" }).getByRole("listitem");
   await expect(rows).toHaveCount(3);
   await expect(rows.filter({ hasText: "Grafana" })).toContainText("Password in Tooling");
-  await expect(page.getByRole("link", { name: "Secrets", exact: true })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: "All secrets", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
   );

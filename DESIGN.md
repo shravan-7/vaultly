@@ -145,7 +145,7 @@ Tokens live in `apps/web/app/globals.css` (`:root` light, `.dark` dark). Contras
 
 ### Neutrals
 
-Dark: ground `#101318`, panel `#14171C` (chrome: sidebar, top bar, popovers, inputs), card `#181C22`, text `#E9EBEE` / `#A0A8AE` / `#6B7379`, hairlines `rgba(233,235,240,.075)` and `.045`.
+Dark: ground `#101318`, panel `#14171C` (chrome: sidebar, popovers, inputs), card `#181C22`, text `#E9EBEE` / `#A0A8AE` / `#6B7379`, hairlines `rgba(233,235,240,.075)` and `.045`.
 Light: ground `#F3F4F6`, panel `#EAECF0`, card `#FFFFFF`, text `#23282E` / `#5A626A` / `#8F979F`, hairlines `rgba(35,40,46,.11)` and `.065`.
 
 ### States
@@ -180,7 +180,7 @@ One color per meaning, both themes: **success = sage** (the record color), **war
 
 ## Layout
 
-Console: a 256px (collapsible to 72px) sidebar — brand, search row, destinations in groups, session at the foot — beside the working surface; the top bar spans the surface only (rail control, workspace pill, theme toggle). Content columns cap at 6xl for working pages, and a page for one thing may be narrower; page rhythm 20–32px padding. Rows are roomy (36px nav, 44–56px list rows) — the density is deliberately airy.
+Console: a 264px (collapsible to 64px) sidebar on the panel, with no line beside it: workspace switcher, notifications and rail control in one row, search, destinations, the vaults by name, settings and the session at the foot. The page is a raised sheet on the same panel (8px gutter, 14px corners, a hairline), and its sticky 56px bar says where you are (a trail, or the tabs of an area) and holds the page's buttons. Below 1024px the page fills the screen and the sidebar is a drawer (ADR-101). Content columns cap at 6xl for working pages, and a page for one thing may be narrower; page rhythm 20–32px padding. Rows are roomy (36px nav, 44–56px list rows) — the density is deliberately airy.
 
 ## Elevation & Depth
 
@@ -188,7 +188,7 @@ One shadow role: the soft lift (`--elev`: `0 14px 44px -18px` black at 55% dark 
 
 ## Shapes
 
-Crisp minimal radii, near-flat surfaces: **8px** controls (buttons, fields, chips, rows), **12px** cards and list containers, **12px** overlays. Avatars and the mark are fully round (9999px) — the only round objects. No cut corners, no stamped rotations, no perforations.
+Crisp minimal radii, near-flat surfaces: **8px** controls (buttons, fields, chips, rows), **12px** cards and list containers, **12px** overlays, **14px** the page's sheet. Avatars and the mark are fully round (9999px) — the only round objects. No cut corners, no stamped rotations, no perforations.
 
 ## Motion
 
@@ -206,7 +206,7 @@ Crisp minimal radii, near-flat surfaces: **8px** controls (buttons, fields, chip
 ### Surfaces
 
 - **Cards** (`bg-card`): 12px radius, hairline border, flat, on every page. A list or a table is a card whose rows are split by `border-subtle`; its column heads have no fill of their own.
-- **Panels** (`bg-panel`): sidebar, top bar, popovers, inputs — one step off the ground.
+- **Panels** (`bg-panel`): the sidebar and the ground under the page's sheet, popovers, inputs — one step off the ground.
 - **Inputs:** `--input` ground with a `--field` border, which shows on a white card, and a sage border in focus.
 - **Menus, checkboxes and radios** are the browser's own elements, styled in `globals.css`: they keep the keyboard, phones' own pickers and forced colors. Don't build one from divs.
 

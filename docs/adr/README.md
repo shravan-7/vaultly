@@ -105,3 +105,4 @@ later one changes it: the last column says so.
 | 98 | [Deleting from the trash for good](098-deleting-from-the-trash.md) | |
 | 99 | [What a disabled account left behind stops too](099-what-a-disabled-account-left.md) | |
 | 100 | [Handing over a workspace whose owner is gone](100-workspace-without-owner.md) | |
+| 101 | [A sidebar with the vaults in it, and tabs for the rest](101-the-app-shell.md) | |

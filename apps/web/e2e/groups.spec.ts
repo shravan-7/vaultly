@@ -33,7 +33,7 @@ test("a group opens its vaults to the people in it", async ({ page, browser, req
   await expect(page.getByRole("list", { name: "People" })).toContainText(member);
   await page.getByLabel("Add a vault").first().selectOption({ label: "Production" });
   await page.getByRole("button", { name: "Add a vault" }).click();
-  await expect(page.getByRole("list", { name: "Vaults" })).toContainText("Production");
+  await expect(page.getByRole("list", { name: "Vaults", exact: true })).toContainText("Production");
 
   // The member can open it, and sees where that comes from.
   const context = await browser.newContext();

@@ -32,16 +32,16 @@ export function QuickActions() {
 
   return (
     <>
-      <button type="button" className={buttonStyles.primary} onClick={() => start("new")}>
-        <Plus size={15} strokeWidth={2} aria-hidden="true" />
-        New secret
-      </button>
       {linksOn && (
         <button type="button" className={buttonStyles.outline} onClick={() => start("ask")}>
           <Inbox size={15} strokeWidth={1.75} aria-hidden="true" />
           Ask for one
         </button>
       )}
+      <button type="button" className={buttonStyles.primary} onClick={() => start("new")}>
+        <Plus size={15} strokeWidth={2} aria-hidden="true" />
+        New secret
+      </button>
       {picking && (
         <PickVault
           vaults={open}

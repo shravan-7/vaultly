@@ -33,6 +33,7 @@ test("a deleted secret and vault come back from the trash", async ({ page, reque
   await page.getByRole("button", { name: "More" }).click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Move to trash" }).click();
+  await page.getByRole("link", { name: /^Review/ }).click();
   await page.getByRole("link", { name: "Trash" }).click();
   const secrets = page.getByRole("list", { name: "Deleted secrets" });
   await expect(secrets).toContainText("in Production");
@@ -49,6 +50,7 @@ test("a deleted secret and vault come back from the trash", async ({ page, reque
   await confirm.getByRole("textbox").fill("Production");
   await confirm.getByRole("button", { name: "Delete vault" }).click();
   await expect(page).toHaveURL(/\/vaults$/);
+  await page.getByRole("link", { name: /^Review/ }).click();
   await page.getByRole("link", { name: "Trash" }).click();
   const vaults = page.getByRole("list", { name: "Deleted vaults" });
   await expect(vaults).toContainText("1 secret");

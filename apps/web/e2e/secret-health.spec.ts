@@ -38,6 +38,7 @@ test("a secret says when it's due to change; Health lists what's worth changing"
   await expect(page.getByText("change by")).toBeVisible();
   execE2eSql(`UPDATE secrets SET rotated_at = now() - interval '100 days' WHERE id = '${mail}'`);
 
+  await page.getByRole("link", { name: /^Review/ }).click();
   await page.getByRole("link", { name: "Health" }).click();
   const list = page.getByRole("list", { name: "Secrets worth changing" });
   await expect(page.getByText(/4 secrets checked/)).toBeVisible();

@@ -1,24 +1,24 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { Logo } from "@/components/logo";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { CommandPaletteTrigger } from "./command-palette";
+import { NotificationBell } from "./notification-bell";
 import { SidebarNav } from "./sidebar-nav";
 import { UserMenu } from "./user-menu";
+import { WorkspaceSwitcher } from "./workspace-switcher";
 
 /**
- * Sidebar - the app's fixed registry
+ * Sidebar - the workspace you're in, and all of it a click away
  *
- * A quiet second surface (one step lighter than the working ground)
- * running the full height of the page, ruled off from the content: the
- * brand block, the Search row, the destinations, and the session
- * pinned to the foot. The app is named here and nowhere else.
+ * On the panel the page's sheet lies on: the workspace (which switches), the
+ * notifications, search, the destinations with the vaults by name, and who is
+ * signed in at the foot.
  *
- * The rail has two widths, flipped from the top bar's control or by
- * dragging the seam: pulling the right edge left past a threshold
- * collapses to the icon width (where the Search row and session
- * reduce to their marks); pulling it right expands again. The only
- * affordance on the seam is its hover line.
+ * The rail has two widths, flipped from the button beside the bell or by
+ * dragging the seam: pulling the right edge left past a threshold collapses
+ * to the icon width; pulling it right expands again. The only affordance on
+ * the seam is its hover line.
  *
  * The collapsed state is read from localStorage through
  * useSyncExternalStore (server snapshot: expanded); the seam writes
@@ -44,13 +44,13 @@ function subscribeToCollapsed(callback: () => void) {
 const readCollapsed = () => localStorage.getItem(COLLAPSED_KEY) === "1";
 const readCollapsedServer = () => false;
 
-/** The rail's collapsed state, shared with the top bar's control. */
-export function useSidebarCollapsed() {
+/** The rail's collapsed state. */
+function useSidebarCollapsed() {
   return useSyncExternalStore(subscribeToCollapsed, readCollapsed, readCollapsedServer);
 }
 
 /** Flip the rail between its two widths. */
-export function toggleSidebar() {
+function toggleSidebar() {
   localStorage.setItem(COLLAPSED_KEY, readCollapsed() ? "0" : "1");
   window.dispatchEvent(new Event(COLLAPSED_EVENT));
 }
@@ -84,38 +84,30 @@ export function Sidebar() {
 
   return (
     <aside
-      className={`bg-panel border-border sticky top-0 hidden h-dvh shrink-0 border-r transition-[width] duration-200 ease-out lg:flex ${
-        collapsed ? "w-[72px]" : "w-64"
+      className={`sticky top-0 hidden h-dvh shrink-0 transition-[width] duration-200 ease-out lg:flex ${
+        collapsed ? "w-16" : "w-66"
       }`}
     >
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div
-          className={`flex h-14 shrink-0 items-center ${
-            collapsed ? "justify-center px-0" : "gap-2.5 px-4"
-          }`}
-        >
-          <Logo size={collapsed ? 22 : 24} showText={false} priority />
-          {!collapsed && (
-            <span className="text-foreground text-[17px] font-semibold tracking-[-0.01em]">
-              Vaultly
-            </span>
-          )}
+      <div className="flex min-w-0 flex-1 flex-col gap-3.5 overflow-y-auto p-3">
+        <div className={`flex items-center gap-0.5 ${collapsed ? "flex-col gap-2" : ""}`}>
+          <WorkspaceSwitcher compact={collapsed} />
+          <NotificationBell />
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className="text-muted-foreground hover:bg-muted hover:text-foreground flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors"
+          >
+            {collapsed ? (
+              <PanelLeftOpen size={16} strokeWidth={1.75} aria-hidden="true" />
+            ) : (
+              <PanelLeftClose size={16} strokeWidth={1.75} aria-hidden="true" />
+            )}
+          </button>
         </div>
-
-        <div className="flex-1 overflow-y-auto p-3">
-          <div className={collapsed ? "mb-3 flex justify-center" : "mb-3"}>
-            <CommandPaletteTrigger variant={collapsed ? "icon" : "row"} />
-          </div>
-          <SidebarNav collapsed={collapsed} />
-        </div>
-
-        <div
-          className={`border-border-subtle flex shrink-0 border-t ${
-            collapsed ? "justify-center p-0" : "p-3"
-          }`}
-        >
-          <UserMenu compact={collapsed} />
-        </div>
+        <CommandPaletteTrigger variant={collapsed ? "icon" : "row"} />
+        <SidebarNav collapsed={collapsed} />
+        <UserMenu compact={collapsed} />
       </div>
 
       {/* The draggable seam - a hairline that surfaces on hover and a
