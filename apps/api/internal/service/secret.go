@@ -588,6 +588,9 @@ type SecretUpdate struct {
 	RotateEveryDays *int
 	Fields          SecretFields
 	CustomFields    *[]CustomField
+	// SetFields changes these fields only, custom ones included, and keeps
+	// the rest. Not together with Fields or CustomFields.
+	SetFields SecretFields
 }
 
 // sealedV2Prefix marks the blob format: sealed with the version-bound
@@ -920,8 +923,8 @@ func (s *SecretService) Update(ctx context.Context, ref SecretRef, userID uuid.U
 		if getErr != nil {
 			return getErr
 		}
-		if in.Fields != nil || in.CustomFields != nil {
-			versionID, rotated, versionErr := s.versionIfChanged(ctx, ref, userID, &locked, in.Fields, in.CustomFields)
+		if in.Fields != nil || in.CustomFields != nil || len(in.SetFields) > 0 {
+			versionID, rotated, versionErr := s.versionIfChanged(ctx, ref, userID, &locked, in)
 			if versionErr != nil {
 				return versionErr
 			}
@@ -944,16 +947,22 @@ func (s *SecretService) Update(ctx context.Context, ref SecretRef, userID uuid.U
 
 // versionIfChanged appends a version when the values differ from the
 // locked secret's current ones, returning its id (nil when unchanged) and
-// whether it has a value the secret never had. A nil fields or custom keeps
-// the current ones.
+// whether it has a value the secret never had. What `in` doesn't give keeps
+// its current value.
 func (s *SecretService) versionIfChanged(
-	ctx context.Context, ref SecretRef, userID uuid.UUID, locked *LockedSecret, fields SecretFields, custom *[]CustomField,
+	ctx context.Context, ref SecretRef, userID uuid.UUID, locked *LockedSecret, in *SecretUpdate,
 ) (id *uuid.UUID, rotated bool, err error) {
 	current, err := s.open(ref.SecretID, locked.CurrentVersionID, locked.CurrentFieldsEnc)
 	if err != nil {
 		return nil, false, err
 	}
-	next, err := nextValues(secretSchemas[locked.Type], current, fields, custom)
+	schema, fields, custom := secretSchemas[locked.Type], in.Fields, in.CustomFields
+	if len(in.SetFields) > 0 {
+		if fields, custom, err = setFields(schema, current, in.SetFields); err != nil {
+			return nil, false, err
+		}
+	}
+	next, err := nextValues(schema, current, fields, custom)
 	if err != nil {
 		return nil, false, err
 	}
@@ -977,6 +986,29 @@ func (s *SecretService) versionIfChanged(
 		return nil, false, err
 	}
 	return &v.ID, rotated, nil
+}
+
+// setFields is current with the values in set. A name is the type's own field
+// or else a custom one's, as when one field is revealed (lookupField); a field
+// the secret doesn't have is ErrSecretFieldNotFound.
+func setFields(schema secretSchema, current, set SecretFields) (SecretFields, *[]CustomField, error) {
+	fields := maps.Clone(current.Standard())
+	custom, err := current.Custom()
+	if err != nil {
+		return nil, nil, err
+	}
+	for name, value := range set {
+		if slices.Contains(schema.fields, name) {
+			fields[name] = value
+			continue
+		}
+		i := slices.IndexFunc(custom, func(c CustomField) bool { return c.Name == name })
+		if i < 0 {
+			return nil, nil, ErrSecretFieldNotFound
+		}
+		custom[i].Value = value
+	}
+	return fields, &custom, nil
 }
 
 // nextValues is a new version's values: the given fields and custom fields,

@@ -38,6 +38,9 @@ nightly trash purge is much faster on a large instance.
 
 ### Added
 
+- **`vaultly set VAULT/SECRET FIELD`** changes one value from a terminal or a script, for jobs that rotate a key.
+  It reads the value from standard input, or asks for it, and `--create TYPE` makes the secret. In the API,
+  `setFields` on `PATCH /vaults/{id}/secrets/{id}` changes only the fields it names.
 - **A workspace whose owner is gone can be handed over**: `migrate transfer-workspace` makes one of its members the
   owner, for whoever runs the server. The admin area shows which workspaces someone owns, and says so before you
   disable them.

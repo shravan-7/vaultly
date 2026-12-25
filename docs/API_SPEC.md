@@ -2292,7 +2292,10 @@ Any subset of `label`, `description`, `tags`, `environmentTag`, `expiresAt`
 and `rotateEveryDays` (`null` clears either), `fields` and `customFields`. `fields` replaces the
 values and `customFields` the custom fields (`[]` removes them; absent or
 `null` keeps them): if the result differs from the current version, a new
-version is created (the type can't change).
+version is created (the type can't change). `setFields` changes only the
+fields it names, the type's own or custom ones, and keeps the others:
+`{"setFields": {"password": "…"}}` needs none of the other values. It can't go
+with `fields` or `customFields`.
 Metadata-only edits don't create versions. An empty body is a
 `validation_error`.
 
@@ -2315,7 +2318,8 @@ Metadata-only edits don't create versions. An empty body is a
 **Response `200`:** the updated secret object (`fields: null`), with the new
 `currentVersionNumber` if the values changed.
 
-**Errors:** `validation_error`, `not_found` (also for a trashed secret)
+**Errors:** `validation_error`, `not_found` (also for a trashed secret, or a
+field in `setFields` it doesn't have)
 
 ---
 

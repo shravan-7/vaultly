@@ -15,6 +15,8 @@ import (
 	"time"
 	"unicode"
 
+	"golang.org/x/term"
+
 	"github.com/shravan-7/vaultly/apps/cli/internal/client"
 	"github.com/shravan-7/vaultly/apps/cli/internal/store"
 )
@@ -29,7 +31,7 @@ const (
 	exitInterrupted = 130
 )
 
-const usage = `vaultly: read Vaultly secrets from a terminal or a script.
+const usage = `vaultly: read and change Vaultly secrets from a terminal or a script.
 
 Usage:
   vaultly login [--server URL]             sign in through the browser
@@ -38,11 +40,15 @@ Usage:
   vaultly workspaces [use NAME]            list workspaces, or pick the default
   vaultly list [VAULT]                     list vaults, or a vault's secrets
   vaultly get VAULT/SECRET [FIELD]         print a secret's values, or one field
+  vaultly set VAULT/SECRET FIELD           change one field; the value is read from
+                                           standard input, or asked for
   vaultly env VAULT                        print a vault's secrets as a .env file
   vaultly run --vault VAULT -- COMMAND...  run COMMAND with them in its environment
 
   env and run refuse variables that make programs run other code (PATH,
   LD_PRELOAD, NODE_OPTIONS, ...) unless given --allow-unsafe-env.
+  set --create TYPE makes the secret if there's none by that name: password,
+  api_key, env_file, ssh_key, db_credential or secure_note.
   vaultly version
 
 Flags (any command):
@@ -63,9 +69,13 @@ var errUsage = errors.New("usage")
 // App is one invocation's world, swappable in tests.
 type App struct {
 	Stdout, Stderr io.Writer
-	Getenv         func(string) string
-	Store          *store.Store
-	Version        string
+	Stdin          io.Reader
+	// ReadHidden reads a line from the terminal without showing it; nil when
+	// standard input isn't one.
+	ReadHidden func() (string, error)
+	Getenv     func(string) string
+	Store      *store.Store
+	Version    string
 	// OpenBrowser opens a URL; failures are only reported.
 	OpenBrowser func(url string) error
 	// Exec runs `vaultly run`'s command and returns its exit code.
@@ -96,6 +106,7 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		"list":       a.list,
 		"ls":         a.list,
 		"get":        a.get,
+		"set":        a.set,
 		"env":        a.env,
 		"run":        a.run,
 		"version":    a.version,
@@ -207,7 +218,15 @@ func DefaultApp(version string) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
+	var readHidden func() (string, error)
+	if fd := int(os.Stdin.Fd()); term.IsTerminal(fd) {
+		readHidden = func() (string, error) {
+			b, readErr := term.ReadPassword(fd)
+			return string(b), readErr
+		}
+	}
 	return &App{
+		Stdin: os.Stdin, ReadHidden: readHidden,
 		Stdout: os.Stdout, Stderr: os.Stderr, Getenv: os.Getenv, Store: st, Version: version,
 		OpenBrowser: openBrowser, Exec: execCommand,
 		Sleep: func(ctx context.Context, d time.Duration) error {

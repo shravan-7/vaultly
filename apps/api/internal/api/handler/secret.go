@@ -328,6 +328,17 @@ func (h *SecretHandler) Get(w http.ResponseWriter, r *http.Request) {
 	response.Success(w, http.StatusOK, toSecretResponse(&sec, nil))
 }
 
+// updateProblem is what's wrong with a change as a whole, or nil.
+func updateProblem(req *dto.UpdateSecretRequest) *apperrors.AppError {
+	if req.Empty() {
+		return apperrors.ValidationError("Provide at least one field to change.", "")
+	}
+	if len(req.SetFields) > 0 && (req.Fields != nil || req.CustomFields != nil) {
+		return apperrors.ValidationError("setFields can't go with fields or customFields, which replace them all.", "setFields")
+	}
+	return nil
+}
+
 // Update handles PATCH /vaults/{id}/secrets/{sid}.
 func (h *SecretHandler) Update(w http.ResponseWriter, r *http.Request) {
 	ref, ok := secretTarget(w, r, true)
@@ -342,14 +353,15 @@ func (h *SecretHandler) Update(w http.ResponseWriter, r *http.Request) {
 	if !bindJSON(w, r, &req) {
 		return
 	}
-	if req.Empty() {
-		response.Error(w, apperrors.ValidationError("Provide at least one field to change.", ""))
+	if problem := updateProblem(&req); problem != nil {
+		response.Error(w, problem)
 		return
 	}
 	in := &service.SecretUpdate{
 		Label: req.Label, Description: req.Description, EnvironmentTag: (*service.EnvironmentTag)(req.EnvironmentTag),
 		SetExpiresAt: req.ExpiresAt.Set, ExpiresAt: req.ExpiresAt.Value,
-		SetRotateEvery: req.RotateEveryDays.Set, RotateEveryDays: req.RotateEveryDays.Value, Fields: req.Fields,
+		SetRotateEvery: req.RotateEveryDays.Set, RotateEveryDays: req.RotateEveryDays.Value,
+		Fields: req.Fields, SetFields: req.SetFields,
 	}
 	if req.CustomFields != nil {
 		custom := serviceCustomFields(*req.CustomFields)

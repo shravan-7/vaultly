@@ -1,13 +1,14 @@
 # vaultly
 
-The Vaultly command line: read secrets from a terminal or a script, and pass
-them to a program without writing them to disk.
+The Vaultly command line: read and change secrets from a terminal or a script,
+and pass them to a program without writing them to disk.
 
 ```sh
 vaultly login --server https://vault.example.com   # sign in through the browser
 vaultly list                                       # the vaults you can see
 vaultly list Production                            # a vault's secrets (no values)
 vaultly get Production/"Prod DB" password          # one value, bare, for pipes
+vaultly set Production/"Prod DB" password          # change one value
 vaultly env Production > .env                      # a vault as a .env file
 vaultly run --vault Production -- ./server         # a program with the vault in its environment
 ```
@@ -73,6 +74,26 @@ A token belongs to one workspace, so it needs no `--workspace`.
 For GitHub Actions there's [an action](../../actions/secrets/README.md);
 for GitLab CI, Docker Compose and systemd, see
 [CI_RECIPES](../../docs/CI_RECIPES.md).
+
+## Changing a secret
+
+`vaultly set VAULT/SECRET FIELD` gives one field a new value and leaves the
+others alone. At a terminal it asks for the value without showing it.
+Otherwise it reads standard input:
+
+```sh
+openssl rand -base64 32 | vaultly set Production/"Prod DB" password
+vaultly set Production/"Deploy key" privateKey < id_ed25519
+vaultly set Production/Mailer key --create api_key < key.txt   # makes it if it isn't there
+```
+
+The value can't be an argument: other programs and your shell's history see
+those. The last line break is dropped, and `vaultly get` prints one. An empty
+value is refused, so a failed command before the pipe doesn't wipe a secret.
+A changed value is a new version, which the web app can compare and restore.
+
+You need to be allowed to edit the vault's secrets. For a service account that
+means the member role; one that only reads can't.
 
 ## Environment variables from secrets
 

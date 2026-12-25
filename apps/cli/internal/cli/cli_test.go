@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -40,6 +41,8 @@ type fakeAPI struct {
 	// dropRefreshes drops the connection on this many refreshes after
 	// rotating, as a lost answer.
 	dropRefreshes int
+	// writes are the bodies of the requests that change a secret.
+	writes []string
 	// logoutBearers are the tokens logout was called with.
 	logoutBearers []string
 }
@@ -148,6 +151,25 @@ func (f *fakeAPI) authed(w http.ResponseWriter, r *http.Request, path string) {
 		return
 	}
 	f.gotWorkspace = r.Header.Get("X-Workspace-Id")
+	if r.Method == http.MethodPatch || r.Method == http.MethodPost {
+		f.write(w, r, path)
+		return
+	}
+	f.vault(w, r, path)
+}
+
+// write keeps a change to a secret.
+func (f *fakeAPI) write(w http.ResponseWriter, r *http.Request, path string) {
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		f.t.Error(err)
+	}
+	f.writes = append(f.writes, r.Method+" "+path+" "+string(body))
+	f.reply(w, map[string]any{"currentVersionNumber": 4})
+}
+
+// vault reads the vault and its secrets.
+func (f *fakeAPI) vault(w http.ResponseWriter, r *http.Request, path string) {
 	switch path {
 	case "/vaults":
 		f.reply(w, []map[string]any{{"id": "v1", "name": "Prod", "access": "manage", "secretCount": 2}})

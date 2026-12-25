@@ -7030,6 +7030,10 @@ components:
           maxItems: 20
           items: { $ref: "#/components/schemas/CustomField" }
           description: Replaces the custom fields (a new version if they differ); [] removes them. Absent or null keeps them.
+        setFields:
+          type: object
+          additionalProperties: { type: string }
+          description: "Changes only the fields named, the type's own or custom ones, and keeps the others (a new version if they differ). A field the secret doesn't have is `not_found`. Can't go with `fields` or `customFields`."
     UpdateVaultRequest:
       type: object
       minProperties: 1
