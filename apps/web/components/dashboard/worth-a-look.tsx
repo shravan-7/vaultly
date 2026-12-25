@@ -8,7 +8,7 @@ import { useDashboardInsights } from "@/lib/dashboard/hooks";
 import { findings } from "@/lib/dashboard/insights";
 import { formatDate } from "@/lib/format";
 import type { DashboardInsights } from "@/types";
-import { Card, CardLink, CardNote, cardList } from "./card";
+import { Section, MoreLink, Note, rowList } from "@/components/app/section";
 
 /**
  * WorthALook - what is unusual or unused, each with the reason it's listed
@@ -20,35 +20,35 @@ export function WorthALook({ className }: { className?: string }) {
   const { data, isLoadingError, refetch } = useDashboardInsights();
   const found = data ? findings(data) : [];
   return (
-    <Card title="Worth a look" hint="Unusual or unused" {...(className ? { className } : {})}>
+    <Section title="Worth a look" hint="Unusual or unused" {...(className ? { className } : {})}>
       {isLoadingError ? (
         <LoadError what="what stands out" onRetry={() => void refetch()} />
       ) : !data ? (
         <Loading className="bg-muted h-48 rounded-lg" />
       ) : found.length + data.unusedTotal === 0 ? (
-        <CardNote>Nothing stands out right now.</CardNote>
+        <Note>Nothing stands out right now.</Note>
       ) : (
-        <ul className={cardList}>
+        <ul className={rowList}>
           {found.map((f) => (
             <Item key={f.id} title={f.title} why={f.why}>
-              <CardLink href={f.href}>
+              <MoreLink href={f.href}>
                 {f.link}
                 <span className="sr-only">: {f.title}</span>
-              </CardLink>
+              </MoreLink>
             </Item>
           ))}
           {data.unusedTotal > 0 && <Unused insights={data} />}
         </ul>
       )}
-    </Card>
+    </Section>
   );
 }
 
 function Item({ title, why, children }: { title: string; why: string; children: ReactNode }) {
   return (
-    <li className="flex items-center justify-between gap-4 py-3">
+    <li className="flex items-center justify-between gap-4 py-3.5">
       <div className="min-w-0">
-        <p className="text-foreground text-base leading-snug font-medium break-words">{title}</p>
+        <p className="text-foreground text-base font-semibold break-words">{title}</p>
         <p className="text-muted-foreground mt-0.5 text-sm break-words">{why}</p>
       </div>
       <span className="flex-none">{children}</span>
@@ -70,7 +70,7 @@ function Unused({ insights: { unused, unusedTotal } }: { insights: DashboardInsi
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="text-brand text-sm font-medium underline underline-offset-4 hover:no-underline"
+        className="text-brand text-base font-semibold underline-offset-4 hover:underline"
       >
         See them
       </button>
@@ -84,7 +84,7 @@ function Unused({ insights: { unused, unusedTotal } }: { insights: DashboardInsi
             : "Nobody opened or changed them. An app that has its own copy wouldn't show here."
         }
       >
-        <ul className={cardList}>
+        <ul className={rowList}>
           {unused.map((s) => (
             <li key={s.id} className="flex items-baseline justify-between gap-4 py-2.5">
               <span className="min-w-0 text-base break-words">

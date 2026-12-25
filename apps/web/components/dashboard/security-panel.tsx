@@ -9,7 +9,7 @@ import { relativeDays } from "@/lib/format";
 import { useSecretHealth } from "@/lib/secrets/hooks";
 import { useMembers } from "@/lib/workspace/hooks";
 import type { Workspace } from "@/types";
-import { Card, CardLink, cardList, compact } from "./card";
+import { Section, MoreLink, rowList, compact } from "@/components/app/section";
 
 /**
  * SecurityPanel - how the workspace is kept, as counts of what's done
@@ -31,7 +31,7 @@ export function SecurityPanel({
   const without = (members.data ?? []).filter((m) => !m.twoFactorEnabled);
 
   return (
-    <Card title="Security" {...(className ? { className } : {})}>
+    <Section title="Security" {...(className ? { className } : {})}>
       {attention.isLoadingError || members.isLoadingError ? (
         <LoadError
           what="the security counts"
@@ -43,7 +43,7 @@ export function SecurityPanel({
       ) : !upkeep || !members.data ? (
         <Loading className="bg-muted h-64 rounded-lg" />
       ) : (
-        <ul className={cardList}>
+        <ul className={rowList}>
           <Share
             title="Changed on time"
             n={upkeep.reminded - upkeep.overdue}
@@ -51,7 +51,7 @@ export function SecurityPanel({
             none="No secret has a reminder to change it."
             note={upkeep.overdue === 0 ? "None overdue" : `${upkeep.overdue} overdue`}
             {...(upkeep.overdue > 0 && {
-              more: <CardLink href="/secret-health">See them</CardLink>,
+              more: <MoreLink href="/secret-health">See them</MoreLink>,
             })}
           />
           <Share
@@ -76,13 +76,13 @@ export function SecurityPanel({
                 : `Missing: ${nameSome(without.map((m) => m.fullName || m.email))}`
             }
             {...(without.length > 0 && {
-              more: <CardLink href="/settings/members">See people</CardLink>,
+              more: <MoreLink href="/settings/members">See people</MoreLink>,
             })}
           />
           <ValueCheck checkedAt={attention.data?.healthCheckedAt ?? null} />
         </ul>
       )}
-    </Card>
+    </Section>
   );
 }
 
@@ -103,17 +103,17 @@ function Share({
   more?: ReactNode;
 }) {
   return (
-    <li className="py-3 first:pt-1">
+    <li className="py-4">
       <div className="flex items-baseline justify-between gap-3">
-        <span className="text-foreground text-base font-medium">{title}</span>
+        <span className="text-foreground text-base font-semibold">{title}</span>
         {of > 0 && (
-          <span className="text-muted-foreground text-sm whitespace-nowrap tabular-nums">
-            <span className="text-foreground text-lg">{n}</span> of {of}
+          <span className="text-foreground text-base whitespace-nowrap tabular-nums">
+            {n} of {of}
           </span>
         )}
       </div>
       {of > 0 && (
-        <div aria-hidden="true" className="bg-muted mt-1.5 mb-1.5 h-1.5 rounded-full">
+        <div aria-hidden="true" className="bg-border mt-2 mb-2 h-1.5 rounded-full">
           <div className="bg-brand h-1.5 rounded-full" style={{ width: `${(n / of) * 100}%` }} />
         </div>
       )}
@@ -139,15 +139,15 @@ function ValueCheck({ checkedAt }: { checkedAt: string | null }) {
         </p>
         <div className="text-muted-foreground flex flex-wrap justify-between gap-x-3 text-sm">
           {report.checked} checked, nothing kept
-          <CardLink href="/secret-health">Open Health</CardLink>
+          <MoreLink href="/secret-health">Open Health</MoreLink>
         </div>
       </li>
     );
   }
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 py-3">
+    <li className="flex flex-wrap items-center justify-between gap-3 py-4">
       <div>
-        <p className="text-foreground text-base font-medium">Weak or reused values</p>
+        <p className="text-foreground text-base font-semibold">Weak or reused values</p>
         <p className="text-muted-foreground text-sm">
           {check.isLoadingError
             ? "The check didn't finish."

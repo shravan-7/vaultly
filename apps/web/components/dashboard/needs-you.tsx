@@ -16,7 +16,15 @@ import { useActiveShareLinks } from "@/lib/shares/hooks";
 import { can } from "@/lib/workspace/permissions";
 import type { AccessRequest } from "@/services/access-requests";
 import type { DueSecret, Workspace } from "@/types";
-import { Card, CardLink, CardNote, CardRow, Status, cardList, compact } from "./card";
+import {
+  Section,
+  MoreLink,
+  Note,
+  ListRow,
+  Status,
+  rowList,
+  compact,
+} from "@/components/app/section";
 
 /** A share link counts as "ending soon" inside this window. */
 const LINK_ENDING_MS = 48 * 3_600_000;
@@ -51,7 +59,7 @@ export function NeedsYou({ workspace, className }: { workspace: Workspace; class
   const settling = [attention, requests, links].some((q) => q.isLoading);
 
   return (
-    <Card
+    <Section
       title="Needs you"
       aside={total > 0 && <Status>{total} open</Status>}
       {...(className ? { className } : {})}
@@ -62,15 +70,15 @@ export function NeedsYou({ workspace, className }: { workspace: Workspace; class
           onRetry={() => failed.forEach((q) => void q.refetch())}
         />
       )}
-      <ul aria-label="Needs you" className={cardList}>
+      <ul aria-label="Needs you" className={rowList}>
         {waiting.slice(0, SHOWN).map((r) => (
           <RequestRow key={r.id} request={r} />
         ))}
         {waiting.length > SHOWN && (
           <li className="py-3">
-            <CardLink href="/access-requests">
+            <MoreLink href="/access-requests">
               {`${waiting.length - SHOWN} more waiting for a vault`}
-            </CardLink>
+            </MoreLink>
           </li>
         )}
         {due.map((s) => (
@@ -79,14 +87,14 @@ export function NeedsYou({ workspace, className }: { workspace: Workspace; class
         {dueTotal > due.length && (
           <li className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 py-3 text-sm">
             {dueTotal - due.length} more:
-            <CardLink href="/vaults/expiring">Expiring</CardLink>
+            <MoreLink href="/vaults/expiring">Expiring</MoreLink>
             {can(workspace.role, "reveal_secrets") && (
-              <CardLink href="/secret-health">Overdue</CardLink>
+              <MoreLink href="/secret-health">Overdue</MoreLink>
             )}
           </li>
         )}
         {departures.map((d) => (
-          <CardRow
+          <ListRow
             key={d.userId}
             title={`${d.fullName || d.email} left ${relativeDays(d.leftAt)}`}
             detail={
@@ -106,7 +114,7 @@ export function NeedsYou({ workspace, className }: { workspace: Workspace; class
           />
         ))}
         {ending.slice(0, SHOWN).map((l) => (
-          <CardRow
+          <ListRow
             key={l.id}
             title={
               <Link href={`/vaults/${l.vaultId}/secrets/${l.secretId}`}>
@@ -125,9 +133,9 @@ export function NeedsYou({ workspace, className }: { workspace: Workspace; class
       {settling && total === 0 ? (
         <Loading className="bg-muted h-24 rounded-lg" />
       ) : (
-        total === 0 && failed.length === 0 && <CardNote>Nothing needs you right now.</CardNote>
+        total === 0 && failed.length === 0 && <Note>Nothing needs you right now.</Note>
       )}
-    </Card>
+    </Section>
   );
 }
 
@@ -136,7 +144,7 @@ function RequestRow({ request: r }: { request: AccessRequest }) {
   const asked = `asked ${relativeDays(r.createdAt)}`;
   return (
     <>
-      <CardRow
+      <ListRow
         title={`${requesterName(r)} asks for ${r.vaultName}`}
         detail={r.message ? `“${r.message}”, ${asked}` : `Asked ${relativeDays(r.createdAt)}`}
         status={<Status tone="warning">waiting</Status>}
@@ -177,7 +185,7 @@ function DueRow({ secret: s, edits }: { secret: DueSecret; edits: boolean }) {
   const page = `/vaults/${s.vaultId}/secrets/${s.id}`;
   return (
     <>
-      <CardRow
+      <ListRow
         title={<Link href={page}>{s.label}</Link>}
         detail={s.mine ? `${s.vaultName} · you made it` : s.vaultName}
         status={<Status tone={reason === "expiring" ? "warning" : "error"}>{text}</Status>}

@@ -40,11 +40,16 @@ test("a secret gives one-time codes, and stays at hand on the dashboard", async 
   await page.setViewportSize({ width: 1280, height: 720 });
 
   await page.goto("/dashboard");
-  for (const name of ["Favorites", "Recently opened"]) {
-    const list = page.getByRole("region", { name });
-    await expect(list.getByRole("link")).toHaveText(["Registrar"]);
-  }
-  await page.getByRole("region", { name: "Favorites" }).getByRole("link").click();
+  const favorites = page.getByRole("region", { name: "Favorites" });
+  await expect(favorites.getByRole("link")).toHaveText(["Registrar"]);
+  // A favorite isn't listed twice.
+  await expect(page.getByRole("region", { name: "Recently opened" })).toHaveCount(0);
+  await favorites.getByRole("link").click();
   await favorite.click();
   await expect(favorite).toHaveAttribute("aria-pressed", "false");
+  await page.goto("/dashboard");
+  await expect(page.getByRole("region", { name: "Recently opened" }).getByRole("link")).toHaveText([
+    "Registrar",
+  ]);
+  await expect(favorites).toHaveCount(0);
 });

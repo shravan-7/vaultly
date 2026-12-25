@@ -7,7 +7,7 @@ import { axisTop, changeSince } from "@/lib/dashboard/activity";
 import { useDashboardActivity } from "@/lib/dashboard/hooks";
 import { formatShortDay } from "@/lib/format";
 import type { ActivityCount, DashboardActivity } from "@/types";
-import { Card } from "./card";
+import { Section } from "@/components/app/section";
 
 const PERIODS = [7, 30, 90] as const;
 interface Measure {
@@ -40,7 +40,7 @@ export function ActivityChart({ className }: { className?: string }) {
   const { data, isLoadingError, isPlaceholderData, refetch } = useDashboardActivity(period);
 
   return (
-    <Card
+    <Section
       title="Activity"
       aside={
         <div
@@ -54,7 +54,7 @@ export function ActivityChart({ className }: { className?: string }) {
               type="button"
               aria-pressed={days === period}
               onClick={() => setPeriod(days)}
-              className={`h-8 rounded-md px-2.5 text-sm font-medium transition-colors ${
+              className={`h-9 rounded-sm px-3 text-sm font-semibold transition-colors ${
                 days === period
                   ? "bg-brand-wash text-brand"
                   : "text-muted-foreground hover:bg-muted"
@@ -73,7 +73,7 @@ export function ActivityChart({ className }: { className?: string }) {
         <Loading className="bg-muted h-72 rounded-lg" />
       ) : (
         <div className={isPlaceholderData ? "opacity-60 transition-opacity" : "transition-opacity"}>
-          <div role="group" aria-label="What to show" className="grid grid-cols-3 gap-2">
+          <div role="group" aria-label="What to show" className="grid grid-cols-3 gap-2.5">
             {MEASURES.map((m) => {
               const total = data.days.reduce((sum, d) => sum + d[m.key], 0);
               const on = m.key === measure.key;
@@ -83,12 +83,12 @@ export function ActivityChart({ className }: { className?: string }) {
                   type="button"
                   aria-pressed={on}
                   onClick={() => setMeasure(m)}
-                  className={`min-w-0 rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                  className={`min-w-0 rounded-lg border px-3.5 py-3 text-left transition-colors ${
                     on ? "border-brand-line bg-brand-wash" : "border-border hover:bg-muted"
                   }`}
                 >
                   <span className="text-muted-foreground block text-sm">{m.label}</span>
-                  <span className="text-foreground mt-0.5 block text-2xl leading-tight tracking-tight tabular-nums">
+                  <span className="text-foreground mt-0.5 block text-2xl font-semibold tracking-tight tabular-nums">
                     {total.toLocaleString()}
                   </span>
                   <span className="text-muted-foreground mt-0.5 block text-sm">
@@ -101,7 +101,7 @@ export function ActivityChart({ className }: { className?: string }) {
           <Bars days={data.days} measure={measure} />
         </div>
       )}
-    </Card>
+    </Section>
   );
 }
 
@@ -116,7 +116,7 @@ function Bars({ days, measure }: { days: DashboardActivity["days"]; measure: Mea
 
   return (
     <>
-      <p className="text-muted-foreground mt-4 mb-3 text-sm">
+      <p className="text-muted-foreground mt-5 mb-4 text-base">
         {shown
           ? `${shortDay(shown.date)}: ${shown.n === 0 ? `nothing ${measure.times}` : `${measure.times} ${times(shown.n)}`}`
           : most.n === 0
@@ -146,9 +146,9 @@ function Bars({ days, measure }: { days: DashboardActivity["days"]; measure: Mea
                 }`}
               >
                 <div
-                  className={`bg-bar w-full max-w-6 transition-opacity ${
-                    days.length > 30 ? "rounded-t-xs" : "rounded-t-sm"
-                  } ${over !== null && over !== v.date ? "opacity-45" : ""}`}
+                  className={`bg-bar w-full max-w-7 transition-opacity ${
+                    days.length > 30 ? "rounded-t-xs" : "rounded-t-[4px]"
+                  } ${v.date === (shown ?? most).date ? "" : "opacity-55"}`}
                   // A day with little is still a day with something.
                   style={{ height: v.n === 0 ? 0 : `max(2px, ${(v.n / top) * 100}%)` }}
                 />

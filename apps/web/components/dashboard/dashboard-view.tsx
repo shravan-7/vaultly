@@ -3,12 +3,11 @@
 import Link from "next/link";
 import { Search } from "lucide-react";
 import { LoadError } from "@/components/app";
-import { openCommandPalette } from "@/components/app/command-palette";
+import { modKey, openCommandPalette } from "@/components/app/command-palette";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { useSession } from "@/lib/auth";
 import { useDashboardSummary } from "@/lib/dashboard/hooks";
 import { greeting } from "@/lib/greeting";
-import { useSecretsAtHand } from "@/lib/secrets/hooks";
 import { can } from "@/lib/workspace/permissions";
 import type { DashboardSummary, Workspace } from "@/types";
 import { ActivityChart } from "./activity-chart";
@@ -27,17 +26,14 @@ import { YourAccount } from "./your-account";
 /**
  * DashboardView - where the day starts (ADR-093)
  *
- * Two pages, by what someone comes for. Whoever runs the workspace gets what
- * waits on them, how it's kept, and what happened. Everyone else gets their
- * secrets first, then their access and their account. Each card loads and
- * fails on its own, and shows only what its reader's role and vaults allow.
+ * The search and the secrets at hand first: most come for one. Then two pages,
+ * by who it is. Whoever runs the workspace gets what waits on them, how it's
+ * kept, and what happened; everyone else gets what waits on them, their access
+ * and their account. Each part loads and fails on its own, and shows only what
+ * its reader's role and vaults allow.
  */
 export function DashboardView() {
-  return (
-    <div>
-      <WorkspaceGate>{(workspace) => <Overview workspace={workspace} />}</WorkspaceGate>
-    </div>
-  );
+  return <WorkspaceGate>{(workspace) => <Overview workspace={workspace} />}</WorkspaceGate>;
 }
 
 function Overview({ workspace }: { workspace: Workspace }) {
@@ -47,77 +43,85 @@ function Overview({ workspace }: { workspace: Workspace }) {
   const runs = can(workspace.role, "manage_members");
 
   return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-[-0.02em]">
-            {greeting(new Date(), user?.fullName)}
-          </h1>
-          {counts && <Counts counts={counts} />}
-        </div>
-        {can(workspace.role, "edit_secrets") && (
-          <div className="flex flex-wrap gap-2">
-            <QuickActions />
+    <div className="space-y-12 sm:space-y-14">
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+          <div className="min-w-0">
+            <h1>{greeting(new Date(), user?.fullName)}</h1>
+            {counts && <Counts counts={counts} />}
           </div>
-        )}
-      </div>
-      {summary.isLoadingError && (
-        <div className="mt-4">
-          <LoadError what="the counts" onRetry={() => void summary.refetch()} />
+          {can(workspace.role, "edit_secrets") && <QuickActions />}
         </div>
-      )}
-      {counts && runs && <FirstSteps workspace={workspace} counts={counts} />}
-      <div className="mt-6">
-        {runs ? (
-          <ForWhoeverRunsIt workspace={workspace} />
-        ) : (
-          <ForEveryoneElse workspace={workspace} />
+        {summary.isLoadingError && (
+          <LoadError what="the counts" onRetry={() => void summary.refetch()} />
         )}
+        <SearchField />
+        <AtHand mayCopy={can(workspace.role, "reveal_secrets")} />
+      </div>
+      {counts && runs && <FirstSteps workspace={workspace} counts={counts} />}
+      {runs ? (
+        <ForWhoeverRunsIt workspace={workspace} />
+      ) : (
+        <ForEveryoneElse workspace={workspace} />
+      )}
+    </div>
+  );
+}
+
+/** Looks like a field, and opens the search, where you type. */
+function SearchField() {
+  return (
+    <button
+      type="button"
+      onClick={openCommandPalette}
+      className="border-field bg-card text-muted-foreground hover:border-faint flex h-14 w-full items-center gap-3.5 rounded-xl border-[1.5px] px-4 text-left text-lg font-medium transition-colors sm:h-16 sm:px-5"
+    >
+      <Search size={22} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
+      <span className="min-w-0 flex-1 truncate">Find a secret or a vault</span>
+      <kbd
+        aria-hidden="true"
+        suppressHydrationWarning
+        className="border-border hidden rounded-md border px-2 py-0.5 font-sans text-sm font-medium sm:block"
+      >
+        {modKey()} K
+      </kbd>
+    </button>
+  );
+}
+
+const pair = "grid gap-x-14 gap-y-12 sm:gap-y-14 xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]";
+
+function ForWhoeverRunsIt({ workspace }: { workspace: Workspace }) {
+  return (
+    <>
+      <div className={pair}>
+        <NeedsYou workspace={workspace} />
+        <SecurityPanel workspace={workspace} />
+      </div>
+      <Upcoming everyone />
+      <VaultReach mayAdd={can(workspace.role, "manage_vaults")} />
+      <div className={pair}>
+        <ActivityChart />
+        <WorthALook />
+      </div>
+      <div className={pair}>
+        <RecentActivity />
+        <MostOpened />
       </div>
     </>
   );
 }
 
-function ForWhoeverRunsIt({ workspace }: { workspace: Workspace }) {
-  // Their own shortcuts take a column once there are some.
-  const { data } = useSecretsAtHand();
-  const atHand = data !== undefined && data.favorites.length + data.recent.length > 0;
-  return (
-    <div className="grid items-start gap-4 xl:grid-cols-6">
-      <NeedsYou workspace={workspace} className="xl:col-span-4" />
-      <SecurityPanel workspace={workspace} className="xl:col-span-2" />
-      <ActivityChart className="xl:col-span-4" />
-      <WorthALook className="xl:col-span-2" />
-      <Upcoming everyone className="xl:col-span-6" />
-      <VaultReach className={atHand ? "xl:col-span-2" : "xl:col-span-3"} />
-      <MostOpened className={atHand ? "xl:col-span-2" : "xl:col-span-3"} />
-      {atHand && (
-        <div className="grid gap-4 sm:grid-cols-2 xl:col-span-2 xl:grid-cols-1">
-          <AtHand mayCopy />
-        </div>
-      )}
-      <RecentActivity className="xl:col-span-6" />
-    </div>
-  );
-}
-
 function ForEveryoneElse({ workspace }: { workspace: Workspace }) {
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <button
-        type="button"
-        onClick={openCommandPalette}
-        className="border-border bg-card text-muted-foreground hover:bg-muted flex h-13 items-center gap-3 rounded-xl border px-4 text-left text-base transition-colors lg:col-span-2"
-      >
-        <Search size={17} strokeWidth={1.75} aria-hidden="true" />
-        Find a secret or a vault
-      </button>
-      <AtHand mayCopy={can(workspace.role, "reveal_secrets")} />
-      <YourAccess />
-      <NeedsYou workspace={workspace} />
-      <Upcoming className="lg:col-span-2" />
-      <YourAccount className="lg:col-span-2" />
-    </div>
+    <>
+      <div className="grid gap-x-14 gap-y-12 sm:gap-y-14 lg:grid-cols-2">
+        <NeedsYou workspace={workspace} />
+        <YourAccess />
+      </div>
+      <Upcoming />
+      <YourAccount />
+    </>
   );
 }
 

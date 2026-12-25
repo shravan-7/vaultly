@@ -101,7 +101,7 @@ test("whoever runs the workspace decides from the dashboard; a viewer sees their
     card(page, "Recent activity").getByText(/^approved .* request to open/),
   ).toBeVisible();
 
-  // The security card counts, and looks at values only when asked.
+  // The security part counts, and looks at values only when asked.
   const security = card(page, "Security");
   await expect(security.getByText("2 of 3")).toBeVisible();
   await expect(security.getByText("You haven't checked yet")).toBeVisible();
@@ -126,9 +126,9 @@ test("whoever runs the workspace decides from the dashboard; a viewer sees their
     /Production/,
   );
 
-  // Who can open what: the owner, the admin, and the viewer let into both.
-  const reach = card(page, "Who can open what").getByRole("row", { name: /^Production/ });
-  await expect(reach.getByRole("cell")).toHaveText(["3", "0", "1"]);
+  // One secret, and three who can open it: the owner, the admin, and the viewer let into both.
+  const reach = card(page, "Vaults").getByRole("row", { name: /^Production/ });
+  await expect(reach.getByRole("cell")).toHaveText(["1", "3", "0"]);
   await expect(card(page, "Worth a look").getByText(/^Nothing stands out/)).toBeVisible();
   await expect(card(page, "Most opened").getByText(/^Nobody has opened/)).toBeVisible();
 
@@ -154,7 +154,7 @@ test("a member's dashboard has their secrets at hand and a way to add one", asyn
   const clipboard = await readClipboard(page);
   await signInForFeatureTest(page, member);
   await page.goto("/dashboard");
-  await expect(card(page, "Favorites").getByText(/Star a secret/)).toBeVisible();
+  await expect(page.getByText(/^The secrets you open show up here/)).toBeVisible();
   await card(page, "Needs you").getByRole("link", { name: "Mail relay", exact: true }).click();
   await page.getByRole("button", { name: "Copy Password" }).click();
   await page.getByRole("link", { name: "Home", exact: true }).first().click();

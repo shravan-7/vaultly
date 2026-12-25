@@ -8,7 +8,7 @@ import { useDashboardUpcoming } from "@/lib/dashboard/hooks";
 import { LABEL_MAX, TIMELINE_DAYS, placeOnLines } from "@/lib/dashboard/timeline";
 import { formatShortDay, relativeDays } from "@/lib/format";
 import type { DashboardUpcoming, UpcomingEvent } from "@/types";
-import { Card, CardNote, CardRow, Status, cardList } from "./card";
+import { Section, Note, ListRow, Status, rowList } from "@/components/app/section";
 
 const DAY = 86_400_000;
 /** Inside this, a dot is amber: about as long as the expiry warnings. */
@@ -46,22 +46,22 @@ export function Upcoming({ everyone, className }: { everyone?: boolean; classNam
     e.kind !== "access_ends" ? e.label : everyone ? `${e.label}, ${e.vaultName}` : e.vaultName;
 
   return (
-    <Card title="Next 30 days" {...(className ? { className } : {})}>
+    <Section title="Next 30 days" {...(className ? { className } : {})}>
       {isLoadingError ? (
         <LoadError what="what's coming up" onRetry={() => void refetch()} />
       ) : !data ? (
         <Loading className="bg-muted h-40 rounded-lg" />
       ) : data.events.length === 0 ? (
-        <CardNote>
+        <Note>
           Nothing expires, no secret is due to change, and no access ends in the next 30 days.
-        </CardNote>
+        </Note>
       ) : (
         <>
           <Timeline data={data} textOf={textOf} now={now} />
           <Agenda data={data} textOf={textOf} now={now} />
         </>
       )}
-    </Card>
+    </Section>
   );
 }
 
@@ -74,13 +74,13 @@ interface Parts {
 function Timeline({ data, textOf, now }: Parts) {
   return (
     <div className="hidden xl:block">
-      <div className="divide-border-subtle divide-y">
+      <div className="divide-border border-border divide-y border-t">
         {LANES.map((lane) => {
           const events = data.events.filter((e) => e.kind === lane.kind);
           const { placed, lines } = placeOnLines(events, textOf, now);
           const more = data.totals[lane.total] - placed.length;
           return (
-            <div key={lane.kind} className="flex items-center py-2">
+            <div key={lane.kind} className="flex items-center py-2.5">
               <div className="text-muted-foreground w-28 flex-none text-sm">
                 {lane.name}
                 {more > 0 && <span className="text-faint block">{more} more</span>}
@@ -140,9 +140,9 @@ function Agenda({ data, textOf, now }: Parts) {
   const more = data.totals.expires + data.totals.change + data.totals.accessEnds - shown.length;
   return (
     <div className="xl:hidden">
-      <ul className={cardList}>
+      <ul className={rowList}>
         {shown.map((e) => (
-          <CardRow
+          <ListRow
             key={`${e.kind}${e.subjectId}${e.vaultId}`}
             title={<Link href={hrefOf(e)}>{textOf(e)}</Link>}
             detail={`${LANES.find((l) => l.kind === e.kind)?.name} ${relativeDays(e.at)}`}

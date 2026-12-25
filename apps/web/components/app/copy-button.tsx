@@ -55,9 +55,9 @@ export function CopyButton({
         type="button"
         onClick={() => void copy()}
         aria-label={`Copy ${what}`}
-        className={`text-muted-foreground hover:text-foreground hover:bg-muted flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors ${className}`}
+        className={`text-muted-foreground hover:text-foreground hover:bg-muted flex size-10 shrink-0 items-center justify-center rounded-lg transition-colors ${className}`}
       >
-        {copied ? <Check size={14} strokeWidth={2} /> : <Copy size={14} strokeWidth={1.75} />}
+        {copied ? <Check size={17} strokeWidth={2} /> : <Copy size={17} strokeWidth={1.75} />}
       </button>
       <span role="status" className="sr-only">
         {copied ? (secret ? "Copied. It leaves the clipboard in a minute." : "Copied") : ""}

@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { LoadError, Person } from "@/components/app";
 import { Loading } from "@/components/app/loading";
 import { sentence } from "@/components/audit/sentence";
-import { Card, CardLink, CardNote, cardList } from "@/components/dashboard/card";
+import { Section, MoreLink, Note, rowList } from "@/components/app/section";
 import { auditLogHref } from "@/lib/audit/filters";
 import { useAuditLog, useNameOf } from "@/lib/audit/hooks";
 import { count, formatDate, formatDateTime } from "@/lib/format";
@@ -19,7 +19,7 @@ const SHOWN = 5;
 /** What's known about a secret besides its values. */
 export function SecretFacts({ secret, overdue }: { secret: Secret; overdue: boolean }) {
   return (
-    <Card title="Details">
+    <Section title="Details">
       <dl className="divide-border-subtle divide-y text-sm">
         <Fact name="Type">{secretTypeSpec(secret.type).label}</Fact>
         {secret.environmentTag !== "other" && (
@@ -53,7 +53,7 @@ export function SecretFacts({ secret, overdue }: { secret: Secret; overdue: bool
           </Fact>
         )}
       </dl>
-    </Card>
+    </Section>
   );
 }
 
@@ -81,9 +81,9 @@ export function WhoCanOpen({ vault }: { vault: Vault }) {
       ]
     : [];
   return (
-    <Card
+    <Section
       title="Who can open it"
-      aside={<CardLink href={`/vaults/${vault.id}?tab=access`}>Manage</CardLink>}
+      aside={<MoreLink href={`/vaults/${vault.id}?tab=access`}>Manage</MoreLink>}
     >
       {isPending ? (
         <Loading className="bg-muted h-24 rounded-lg" />
@@ -107,7 +107,7 @@ export function WhoCanOpen({ vault }: { vault: Vault }) {
           )}
         </>
       )}
-    </Card>
+    </Section>
   );
 }
 
@@ -117,18 +117,18 @@ export function SecretActivity({ secretId }: { secretId: string }) {
   const nameOf = useNameOf();
   const recent = (data?.pages[0]?.entries ?? []).slice(0, SHOWN);
   return (
-    <Card
+    <Section
       title="Recent activity"
-      aside={<CardLink href={auditLogHref({ itemId: secretId })}>All of it</CardLink>}
+      aside={<MoreLink href={auditLogHref({ itemId: secretId })}>All of it</MoreLink>}
     >
       {isPending ? (
         <Loading className="bg-muted h-24 rounded-lg" />
       ) : isLoadingError ? (
         <LoadError what="recent activity" onRetry={() => void refetch()} />
       ) : recent.length === 0 ? (
-        <CardNote>Nothing yet.</CardNote>
+        <Note>Nothing yet.</Note>
       ) : (
-        <ul className={cardList}>
+        <ul className={rowList}>
           {recent.map((e) => (
             <li key={e.id} className="py-2 text-sm">
               <p className="break-words">
@@ -149,6 +149,6 @@ export function SecretActivity({ secretId }: { secretId: string }) {
           ))}
         </ul>
       )}
-    </Card>
+    </Section>
   );
 }

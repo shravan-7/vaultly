@@ -26,12 +26,10 @@ export function FirstSteps({
   return (
     <section
       aria-labelledby="first-steps"
-      className="border-border bg-card mt-6 rounded-xl border p-5"
+      className="border-border bg-card rounded-xl border p-5 sm:p-6"
     >
       <div className="flex items-center justify-between gap-4">
-        <h2 id="first-steps" className="text-foreground text-base font-semibold">
-          First steps
-        </h2>
+        <h2 id="first-steps">First steps</h2>
         <button type="button" className={buttonStyles.ghost} onClick={() => hide(workspace.id)}>
           Hide
         </button>
