@@ -307,10 +307,11 @@ export async function skewClientClockBehind(page: Page): Promise<void> {
 /**
  * For a navigation of a page whose session is gone: the app may send it to
  * /signin first, which cancels the navigation. Chromium reports that in
- * either of two ways; anything else is an error.
+ * either of two ways and Firefox in its own; anything else is an error.
  */
 export function ignoreOwnRedirect(error: unknown): null {
-  if (/interrupted by another navigation|net::ERR_ABORTED/.test(String(error))) return null;
+  const own = /interrupted by another navigation|net::ERR_ABORTED|NS_BINDING_ABORTED/;
+  if (own.test(String(error))) return null;
   throw error;
 }
 
