@@ -15,6 +15,8 @@ import { swapSession } from "./swap";
 
 const mockRefresh = vi.mocked(refreshAccessToken);
 
+beforeEach(() => window.history.replaceState(null, "", "/vaults"));
+
 /** The API's answer to a refresh whose session is over. */
 const refused = new AxiosError("no", "ERR_BAD_REQUEST", undefined, null, { status: 401 } as never);
 
@@ -94,6 +96,25 @@ describe("auth interceptors: 401 recovery", () => {
   // expired session: retry exactly once, then give up. The retry marker used
   // to be a Symbol, which axios drops when it rebuilds the config, so this
   // looped forever.
+  it.each(["/signin", "/signup", "/invite"])(
+    "stays on %s when the session is over",
+    async (path) => {
+      window.history.replaceState(null, "", `${path}?next=%2Fsecrets`);
+      authStore.getState().setSession("old-token", {
+        id: "u1",
+        email: "u@example.com",
+        fullName: "U",
+        emailVerified: true,
+      });
+      mockRefresh.mockRejectedValue(refused);
+      const assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
+      await expect(clientWithInterceptors().get("/instance")).rejects.toBeInstanceOf(AxiosError);
+      expect(authStore.getState().isAuthenticated).toBe(false);
+      expect(assign).not.toHaveBeenCalled();
+      assign.mockRestore();
+    },
+  );
+
   it("retries a request at most once, even when the refresh succeeds", async () => {
     authStore.getState().setSession("old-token", {
       id: "u1",

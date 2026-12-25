@@ -66,13 +66,6 @@ refuses a tag without one.
   they hide again.
 - A vault's page shows who can open it, with a **Share vault** button.
 
-### Fixed
-
-- A session refresh that got no answer signed people out: the API restarting
-  during an upgrade, a dropped connection, or in Firefox a click at the wrong
-  moment. Only the API refusing it does now.
-- A page opened while the API is away loads once it's back.
-
 ### Removed
 
 - The app no longer shows or asks for a vault's color. The API still keeps it.
@@ -83,6 +76,12 @@ refuses a tag without one.
   they covered the page, so clicks did nothing.
 - **New secret** in a vault keeps that vault when it's clicked before the page has finished loading. With one
   vault to choose from, it's chosen already.
+- A session refresh that got no answer signed people out: the API restarting
+  during an upgrade, a dropped connection, or in Firefox a click at the wrong
+  moment. Only the API refusing it does now.
+- A page opened while the API is away loads once it's back.
+- Opening a page after your session ran out, and signing in, takes you to that page. The sign-in page loaded
+  twice: it forgot the page, and what you had typed.
 
 ## [0.7.0] - 2026-12-25
 

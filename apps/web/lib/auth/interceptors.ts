@@ -1,7 +1,9 @@
 import type { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from "axios";
+import { queryClient } from "@/lib/query-client";
 import { AUTH_PATHS, REFRESH_PATH } from "./constants";
 import { ensureValidAccessToken, isSessionOver, refreshAccessToken } from "./refresh";
 import { onReverifyError } from "./reverify";
+import { isProtectedRoute } from "./routes";
 import { goToSignIn } from "./sign-in-page";
 import { isSwapRequest, pendingSessionSwap } from "./swap";
 import { authStore } from "./store";
@@ -82,10 +84,19 @@ function redirectUnlessSwappedIn(): void {
   swap.then(settle, settle);
 }
 
-/** Clear the session and hard-navigate to signin (used on unrecoverable 401s). */
+/**
+ * Clear the session and hard-navigate to signin (used on unrecoverable 401s).
+ * A page that needs no session stays: on /signin itself, loading it again
+ * would drop what's typed and the ?next= to go back to.
+ */
 function clearSessionAndRedirect(): void {
   if (typeof window === "undefined") return;
   authStore.getState().clearSession();
+  if (!isProtectedRoute(window.location.pathname)) {
+    // What pages of the session left behind; this page's own is in use.
+    queryClient.removeQueries({ type: "inactive" });
+    return;
+  }
   goToSignIn();
 }
 
