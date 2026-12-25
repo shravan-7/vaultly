@@ -15,11 +15,12 @@ const acceptInvite = `-- name: AcceptInvite :execrows
 UPDATE workspace_invites
 SET accepted_at = now(),
     accepted_by = $1
-WHERE id = $2
+WHERE workspace_invites.id = $2
   AND token_hash = $3
   AND accepted_at IS NULL
   AND revoked_at IS NULL
   AND expires_at > now()
+  AND EXISTS (SELECT 1 FROM users u WHERE u.id = workspace_invites.invited_by AND u.disabled_at IS NULL)
 `
 
 type AcceptInviteParams struct {
@@ -30,7 +31,8 @@ type AcceptInviteParams struct {
 
 // Single-use under concurrency: only one request can match an open,
 // unexpired invite, and only with its current token (a resend replaces it,
-// so a link read just before the resend can't still win).
+// so a link read just before the resend can't still win). Not on the word of
+// someone disabled since (ADR-099).
 func (q *Queries) AcceptInvite(ctx context.Context, arg AcceptInviteParams) (int64, error) {
 	result, err := q.db.Exec(ctx, acceptInvite, arg.AcceptedBy, arg.ID, arg.TokenHash)
 	if err != nil {
@@ -113,7 +115,7 @@ const getInviteByID = `-- name: GetInviteByID :one
 SELECT i.id, i.workspace_id, i.email, i.role, i.invited_by, i.expires_at,
        i.accepted_at, i.revoked_at, i.created_at, i.access_days, i.token_hash,
        w.name AS workspace_name, (w.deleted_at IS NOT NULL)::bool AS workspace_deleted,
-       u.full_name AS inviter_name, u.email AS inviter_email
+       u.full_name AS inviter_name, u.email AS inviter_email, (u.disabled_at IS NOT NULL)::bool AS inviter_disabled
 FROM workspace_invites i
 JOIN workspaces w ON w.id = i.workspace_id
 JOIN users u ON u.id = i.invited_by
@@ -136,6 +138,7 @@ type GetInviteByIDRow struct {
 	WorkspaceDeleted bool               `json:"workspace_deleted"`
 	InviterName      string             `json:"inviter_name"`
 	InviterEmail     string             `json:"inviter_email"`
+	InviterDisabled  bool               `json:"inviter_disabled"`
 }
 
 // The same, by id: from a notification (Slice 10.1), for the account the
@@ -159,6 +162,7 @@ func (q *Queries) GetInviteByID(ctx context.Context, id pgtype.UUID) (GetInviteB
 		&i.WorkspaceDeleted,
 		&i.InviterName,
 		&i.InviterEmail,
+		&i.InviterDisabled,
 	)
 	return i, err
 }
@@ -167,7 +171,7 @@ const getInviteByTokenHash = `-- name: GetInviteByTokenHash :one
 SELECT i.id, i.workspace_id, i.email, i.role, i.invited_by, i.expires_at,
        i.accepted_at, i.revoked_at, i.created_at, i.access_days,
        w.name AS workspace_name, (w.deleted_at IS NOT NULL)::bool AS workspace_deleted,
-       u.full_name AS inviter_name, u.email AS inviter_email
+       u.full_name AS inviter_name, u.email AS inviter_email, (u.disabled_at IS NOT NULL)::bool AS inviter_disabled
 FROM workspace_invites i
 JOIN workspaces w ON w.id = i.workspace_id
 JOIN users u ON u.id = i.invited_by
@@ -189,6 +193,7 @@ type GetInviteByTokenHashRow struct {
 	WorkspaceDeleted bool               `json:"workspace_deleted"`
 	InviterName      string             `json:"inviter_name"`
 	InviterEmail     string             `json:"inviter_email"`
+	InviterDisabled  bool               `json:"inviter_disabled"`
 }
 
 // The invite a link names, with what the invitee is shown: the workspace
@@ -211,6 +216,7 @@ func (q *Queries) GetInviteByTokenHash(ctx context.Context, tokenHash string) (G
 		&i.WorkspaceDeleted,
 		&i.InviterName,
 		&i.InviterEmail,
+		&i.InviterDisabled,
 	)
 	return i, err
 }
@@ -449,9 +455,10 @@ func (q *Queries) RevokeOpenInvitesBy(ctx context.Context, arg RevokeOpenInvites
 const rotateInviteToken = `-- name: RotateInviteToken :one
 UPDATE workspace_invites
 SET token_hash = $1,
-    expires_at = $2
-WHERE id = $3
-  AND workspace_id = $4
+    expires_at = $2,
+    invited_by = $3
+WHERE id = $4
+  AND workspace_id = $5
   AND accepted_at IS NULL
   AND revoked_at IS NULL
 RETURNING id, workspace_id, email, role, token_hash, invited_by, expires_at, accepted_at, accepted_by, revoked_at, created_at, access_days
@@ -460,15 +467,18 @@ RETURNING id, workspace_id, email, role, token_hash, invited_by, expires_at, acc
 type RotateInviteTokenParams struct {
 	TokenHash   string             `json:"token_hash"`
 	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
+	InvitedBy   pgtype.UUID        `json:"invited_by"`
 	ID          pgtype.UUID        `json:"id"`
 	WorkspaceID pgtype.UUID        `json:"workspace_id"`
 }
 
-// Resending: a new token and expiry; the old link stops working.
+// Resending: a new token and expiry; the old link stops working. Whoever
+// resends it now stands behind it.
 func (q *Queries) RotateInviteToken(ctx context.Context, arg RotateInviteTokenParams) (WorkspaceInvite, error) {
 	row := q.db.QueryRow(ctx, rotateInviteToken,
 		arg.TokenHash,
 		arg.ExpiresAt,
+		arg.InvitedBy,
 		arg.ID,
 		arg.WorkspaceID,
 	)

@@ -13,7 +13,8 @@ import (
 type Querier interface {
 	// Single-use under concurrency: only one request can match an open,
 	// unexpired invite, and only with its current token (a resend replaces it,
-	// so a link read just before the resend can't still win).
+	// so a link read just before the resend can't still win). Not on the word of
+	// someone disabled since (ADR-099).
 	AcceptInvite(ctx context.Context, arg AcceptInviteParams) (int64, error)
 	AddGroupMember(ctx context.Context, arg AddGroupMemberParams) (int64, error)
 	AddGroupVault(ctx context.Context, arg AddGroupVaultParams) (int64, error)
@@ -366,7 +367,8 @@ type Querier interface {
 	// expire within 7 days, have expired, or are overdue to change. The nearest to
 	// today first; with mine_first, those the viewer made come before the others.
 	ListDueSecrets(ctx context.Context, arg ListDueSecretsParams) ([]ListDueSecretsRow, error)
-	// Which of these people turned the kind's email off.
+	// Which of these people turned the kind's email off, or are disabled: they
+	// hear nothing more of their workspaces (ADR-099).
 	ListEmailMuted(ctx context.Context, arg ListEmailMutedParams) ([]pgtype.UUID, error)
 	ListExpiredVaultExports(ctx context.Context, batchSize int32) ([]ListExpiredVaultExportsRow, error)
 	// The next secrets to expire in a workspace, in the vaults the viewer can
@@ -734,7 +736,8 @@ type Querier interface {
 	// Every unrevoked grant a person holds in a workspace, when they stop being
 	// a member (Slice 2.6).
 	RevokeVaultGrantsForUser(ctx context.Context, arg RevokeVaultGrantsForUserParams) (int64, error)
-	// Resending: a new token and expiry; the old link stops working.
+	// Resending: a new token and expiry; the old link stops working. Whoever
+	// resends it now stands behind it.
 	RotateInviteToken(ctx context.Context, arg RotateInviteTokenParams) (WorkspaceInvite, error)
 	// Revokes a token because it was just rotated. rotated_at opens the short
 	// reuse grace window for concurrent refreshes (ADR-037). Only a live token

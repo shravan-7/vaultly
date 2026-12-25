@@ -94,9 +94,12 @@ ON CONFLICT (user_id, kind) DO UPDATE
 SET email = EXCLUDED.email, updated_at = now();
 
 -- name: ListEmailMuted :many
--- Which of these people turned the kind's email off.
-SELECT user_id FROM notification_preferences
-WHERE kind = @kind AND NOT email AND user_id = ANY (@user_ids::uuid[]);
+-- Which of these people turned the kind's email off, or are disabled: they
+-- hear nothing more of their workspaces (ADR-099).
+SELECT u.id FROM users u
+WHERE u.id = ANY (@user_ids::uuid[])
+  AND (u.disabled_at IS NOT NULL
+       OR EXISTS (SELECT 1 FROM notification_preferences p WHERE p.user_id = u.id AND p.kind = @kind AND NOT p.email));
 
 -- name: DeleteUserNotificationPreferences :exec
 DELETE FROM notification_preferences WHERE user_id = @user_id;

@@ -89,6 +89,8 @@ type Invite struct {
 	// From GetByTokenHash only.
 	WorkspaceName    string
 	WorkspaceDeleted bool
+	// InviterDisabled: an instance admin disabled whoever sent it (ADR-099).
+	InviterDisabled bool
 	// tokenHash is the hash the invite was looked up by (openByToken), so
 	// Accept can insist the token wasn't replaced in the meantime.
 	tokenHash string
@@ -96,7 +98,7 @@ type Invite struct {
 
 // Open reports whether the invite can still be accepted at now.
 func (i *Invite) Open(now time.Time) bool {
-	return i.AcceptedAt == nil && i.RevokedAt == nil && !i.WorkspaceDeleted && now.Before(i.ExpiresAt)
+	return i.AcceptedAt == nil && i.RevokedAt == nil && !i.WorkspaceDeleted && !i.InviterDisabled && now.Before(i.ExpiresAt)
 }
 
 // InviteVault is a vault an invite opens.
@@ -161,9 +163,9 @@ type InviteStore interface {
 	ListOpen(ctx context.Context, workspaceID uuid.UUID) ([]Invite, error)
 	// Revoke ends an open invite, or ErrInviteNotFound.
 	Revoke(ctx context.Context, workspaceID, id uuid.UUID) error
-	// RotateToken gives an open invite a new token and expiry, or
-	// ErrInviteNotFound.
-	RotateToken(ctx context.Context, workspaceID, id uuid.UUID, tokenHash string, expiresAt time.Time) (Invite, error)
+	// RotateToken gives an open invite a new token and expiry and makes by its
+	// sender, or ErrInviteNotFound.
+	RotateToken(ctx context.Context, workspaceID, id, by uuid.UUID, tokenHash string, expiresAt time.Time) (Invite, error)
 	// GetByTokenHash returns the invite in any state, with workspace and
 	// inviter details, or ErrInviteNotFound.
 	GetByTokenHash(ctx context.Context, tokenHash string) (Invite, error)
@@ -462,7 +464,7 @@ func (s *InviteService) Resend(ctx context.Context, userID, workspaceID, inviteI
 			return lockErr
 		}
 		var rotErr error
-		if inv, rotErr = s.d.Invites.RotateToken(ctx, workspaceID, inviteID, token.Hash, token.ExpiresAt); rotErr != nil {
+		if inv, rotErr = s.d.Invites.RotateToken(ctx, workspaceID, inviteID, userID, token.Hash, token.ExpiresAt); rotErr != nil {
 			return rotErr
 		}
 		if auditErr := s.d.Audit.Record(ctx, &AuditEvent{

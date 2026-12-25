@@ -173,9 +173,9 @@ func (s *inviteStore) RevokeOpenBy(ctx context.Context, workspaceID, invitedBy u
 	return int(n), err
 }
 
-func (s *inviteStore) RotateToken(ctx context.Context, workspaceID, id uuid.UUID, tokenHash string, expiresAt time.Time) (service.Invite, error) {
+func (s *inviteStore) RotateToken(ctx context.Context, workspaceID, id, by uuid.UUID, tokenHash string, expiresAt time.Time) (service.Invite, error) {
 	r, err := s.queries(ctx).RotateInviteToken(ctx, sqlc.RotateInviteTokenParams{
-		ID: toPgUUID(id), WorkspaceID: toPgUUID(workspaceID), TokenHash: tokenHash,
+		ID: toPgUUID(id), WorkspaceID: toPgUUID(workspaceID), InvitedBy: toPgUUID(by), TokenHash: tokenHash,
 		ExpiresAt: pgtype.Timestamptz{Time: expiresAt, Valid: true},
 	})
 	if err != nil {
@@ -195,7 +195,7 @@ func (s *inviteStore) GetByID(ctx context.Context, id uuid.UUID) (service.Invite
 		InviterName: r.InviterName, InviterEmail: r.InviterEmail,
 		ExpiresAt: r.ExpiresAt.Time, AcceptedAt: optTime(r.AcceptedAt), RevokedAt: optTime(r.RevokedAt),
 		CreatedAt: r.CreatedAt.Time, AccessDays: fromOptInt(r.AccessDays),
-		WorkspaceName: r.WorkspaceName, WorkspaceDeleted: r.WorkspaceDeleted,
+		WorkspaceName: r.WorkspaceName, WorkspaceDeleted: r.WorkspaceDeleted, InviterDisabled: r.InviterDisabled,
 	}, r.TokenHash, nil
 }
 
@@ -210,7 +210,7 @@ func (s *inviteStore) GetByTokenHash(ctx context.Context, tokenHash string) (ser
 		InviterName: r.InviterName, InviterEmail: r.InviterEmail,
 		ExpiresAt: r.ExpiresAt.Time, AcceptedAt: optTime(r.AcceptedAt), RevokedAt: optTime(r.RevokedAt),
 		CreatedAt: r.CreatedAt.Time, AccessDays: fromOptInt(r.AccessDays),
-		WorkspaceName: r.WorkspaceName, WorkspaceDeleted: r.WorkspaceDeleted,
+		WorkspaceName: r.WorkspaceName, WorkspaceDeleted: r.WorkspaceDeleted, InviterDisabled: r.InviterDisabled,
 	}, nil
 }
 
