@@ -27,6 +27,8 @@ export interface ShareLink {
   lastViewedAt: string | null;
   /** The creator is emailed when the link is opened. */
   notifyOnView: boolean;
+  /** Who it's for, in its maker's words; may be empty. They never see it. */
+  recipient: string;
 }
 
 /** One opening of a link. Address and browser are the creator's alone. */

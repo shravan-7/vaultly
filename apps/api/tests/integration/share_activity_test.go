@@ -69,6 +69,27 @@ func ids(links []dto.ShareLinkResponse) []string {
 	return out
 }
 
+// Who a link is for is in the list, its details and the search, and never on
+// the page of whoever opens it.
+func TestShareActivity_Recipient(t *testing.T) {
+	e := newPermEnv(t)
+	dana := e.shareAsRole(t, "owner", map[string]any{"ttl": "24h", "recipient": "Dana 100%"})
+	plain := e.shareAsRole(t, "owner", map[string]any{"ttl": "24h"})
+	assert.Equal(t, "Dana 100%", dana.Recipient)
+	assert.Empty(t, plain.Recipient)
+
+	assert.Equal(t, []string{dana.ID}, ids(e.listLinks(t, "owner", "?search=dana")))
+	assert.Equal(t, []string{dana.ID}, ids(e.listLinks(t, "owner", "?search=0%25")))
+	d, _ := e.linkDetail(t, "owner", dana.ID)
+	assert.Equal(t, "Dana 100%", d.Recipient)
+
+	for _, query := range []string{"", "?reveal=true"} {
+		res := publicGet(t, dana.Token, query)
+		require.Equal(t, http.StatusOK, res.statusCode)
+		assert.NotContains(t, string(res.body), "Dana")
+	}
+}
+
 // Each status filter returns exactly the links in that state, and the state
 // shown is what the public page does with the link.
 func TestShareActivity_StatusFilter(t *testing.T) {

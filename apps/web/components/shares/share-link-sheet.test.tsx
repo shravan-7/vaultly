@@ -42,6 +42,7 @@ const link = (over: Partial<ShareLinkDetail> = {}): ShareLinkDetail => ({
   createdAt: "2026-12-05T10:00:00Z",
   lastViewedAt: "2026-12-05T14:15:00Z",
   notifyOnView: true,
+  recipient: "Dana",
   views: [view(1)],
   nextCursor: "",
   ...over,

@@ -38,7 +38,7 @@ func newShareFixture(t *testing.T) *shareFixture {
 	return sf
 }
 
-func (f *shareFixture) share(t *testing.T, in service.ShareInput) service.CreatedShareLink {
+func (f *shareFixture) share(t *testing.T, in *service.ShareInput) service.CreatedShareLink {
 	t.Helper()
 	created, err := f.shares.Create(asOwner(context.Background()), f.ref(f.secret.ID), f.user, in)
 	require.NoError(t, err)
@@ -50,32 +50,48 @@ func intPtr(n int) *int { return &n }
 func TestShare_CreateValidation(t *testing.T) {
 	ctx := asOwner(context.Background())
 	f := newShareFixture(t)
-	for name, in := range map[string]service.ShareInput{
+	for name, in := range map[string]*service.ShareInput{
 		"bad ttl":        {TTL: "2d"},
 		"zero views":     {TTL: "1h", MaxViews: intPtr(0)},
 		"too many views": {TTL: "1h", MaxViews: intPtr(1001)},
 		"short password": {TTL: "1h", Password: "short"},
 		"long password":  {TTL: "1h", Password: strings.Repeat("p", 73)},
+		"long recipient": {TTL: "1h", Recipient: strings.Repeat("é", 101)},
+		"two lines":      {TTL: "1h", Recipient: "Dana\nPassword is hunter2"},
 	} {
 		_, err := f.shares.Create(ctx, f.ref(f.secret.ID), f.user, in)
 		require.ErrorIsf(t, err, service.ErrInvalidSecret, name)
 	}
 
-	created := f.share(t, service.ShareInput{TTL: "24h", MaxViews: intPtr(2)})
+	created := f.share(t, &service.ShareInput{TTL: "24h", MaxViews: intPtr(2)})
 	assert.Len(t, created.Token, 64, "32 random bytes, hex")
 	assert.WithinDuration(t, time.Now().Add(24*time.Hour), created.Link.ExpiresAt, time.Minute)
 	assert.Equal(t, 1, created.Link.VersionNumber)
 	assert.False(t, created.Link.PasswordProtected())
 
 	require.NoError(t, f.svc.Trash(ctx, f.ref(f.secret.ID), f.user))
-	_, err := f.shares.Create(ctx, f.ref(f.secret.ID), f.user, service.ShareInput{TTL: "1h"})
+	_, err := f.shares.Create(ctx, f.ref(f.secret.ID), f.user, &service.ShareInput{TTL: "1h"})
 	require.ErrorIs(t, err, service.ErrSecretNotFound, "trashed secrets can't be shared")
+}
+
+// Who a link is for is kept and audited, one trimmed line of 100 characters.
+func TestShare_Recipient(t *testing.T) {
+	f := newShareFixture(t)
+	created := f.share(t, &service.ShareInput{TTL: "1h", Recipient: "  Dana, contractor "})
+	assert.Equal(t, "Dana, contractor", created.Link.Recipient)
+	entries := f.audit.Entries()
+	assert.Contains(t, string(entries[len(entries)-1].Metadata), `"recipient":"Dana, contractor"`)
+
+	f.share(t, &service.ShareInput{TTL: "1h", Recipient: strings.Repeat("é", 100)})
+	f.share(t, &service.ShareInput{TTL: "1h"})
+	entries = f.audit.Entries()
+	assert.NotContains(t, string(entries[len(entries)-1].Metadata), "recipient")
 }
 
 func TestShare_ExpiredSecretCantBeShared(t *testing.T) {
 	f := newShareFixture(t)
 	f.store.SetExpiresAt(f.secret.ID, time.Now().Add(-time.Minute))
-	_, err := f.shares.Create(asOwner(context.Background()), f.ref(f.secret.ID), f.user, service.ShareInput{TTL: "1h"})
+	_, err := f.shares.Create(asOwner(context.Background()), f.ref(f.secret.ID), f.user, &service.ShareInput{TTL: "1h"})
 	require.ErrorIs(t, err, service.ErrSecretExpired)
 }
 
@@ -84,7 +100,7 @@ func TestShare_ExpiredSecretCantBeShared(t *testing.T) {
 func TestShare_ViewsAndSnapshot(t *testing.T) {
 	ctx := asOwner(context.Background())
 	f := newShareFixture(t)
-	created := f.share(t, service.ShareInput{TTL: "1h", MaxViews: intPtr(2)})
+	created := f.share(t, &service.ShareInput{TTL: "1h", MaxViews: intPtr(2)})
 	_, err := f.svc.Update(ctx, f.ref(f.secret.ID), f.user, &service.SecretUpdate{Fields: service.SecretFields{"key": "sk_v2"}})
 	require.NoError(t, err)
 
@@ -110,7 +126,7 @@ func TestShare_ViewsAndSnapshot(t *testing.T) {
 func TestShare_PasswordUnlock(t *testing.T) {
 	ctx := asOwner(context.Background())
 	f := newShareFixture(t)
-	created := f.share(t, service.ShareInput{TTL: "1h", Password: "correct horse"})
+	created := f.share(t, &service.ShareInput{TTL: "1h", Password: "correct horse"})
 	require.True(t, created.Link.PasswordProtected())
 
 	_, _, err := f.shares.Reveal(ctx, created.Token, "")
@@ -130,7 +146,7 @@ func TestShare_PasswordUnlock(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "sk_shared_v1", fields["key"])
 
-	open := f.share(t, service.ShareInput{TTL: "1h"})
+	open := f.share(t, &service.ShareInput{TTL: "1h"})
 	_, err = f.shares.Unlock(ctx, open.Token, "anything")
 	require.ErrorIs(t, err, service.ErrShareLinkNotProtected)
 }
@@ -139,7 +155,7 @@ func TestShare_PasswordUnlock(t *testing.T) {
 func TestShare_UnlockIsThrottled(t *testing.T) {
 	ctx := asOwner(context.Background())
 	f := newShareFixture(t)
-	created := f.share(t, service.ShareInput{TTL: "1h", Password: "correct horse"})
+	created := f.share(t, &service.ShareInput{TTL: "1h", Password: "correct horse"})
 	for range 10 {
 		_, err := f.shares.Unlock(ctx, created.Token, "guess guess")
 		require.ErrorIs(t, err, service.ErrShareLinkWrongPassword)
@@ -152,12 +168,12 @@ func TestShare_ExpiryRevocationAndGoneSecret(t *testing.T) {
 	ctx := asOwner(context.Background())
 	f := newShareFixture(t)
 
-	expired := f.share(t, service.ShareInput{TTL: "1h"})
+	expired := f.share(t, &service.ShareInput{TTL: "1h"})
 	f.links.Expire(expired.Link.ID)
 	_, _, err := f.shares.Reveal(ctx, expired.Token, "")
 	require.ErrorIs(t, err, service.ErrShareLinkExpired)
 
-	revoked := f.share(t, service.ShareInput{TTL: "1h"})
+	revoked := f.share(t, &service.ShareInput{TTL: "1h"})
 	require.NoError(t, f.shares.Revoke(ctx, f.ws, revoked.Link.ID))
 	_, err = f.shares.Inspect(ctx, revoked.Token)
 	require.ErrorIs(t, err, service.ErrShareLinkExpired)
@@ -165,7 +181,7 @@ func TestShare_ExpiryRevocationAndGoneSecret(t *testing.T) {
 	require.ErrorIs(t, f.shares.Revoke(ctx, uuid.New(), revoked.Link.ID), service.ErrShareLinkNotFound,
 		"another workspace can't revoke it")
 
-	live := f.share(t, service.ShareInput{TTL: "1h"})
+	live := f.share(t, &service.ShareInput{TTL: "1h"})
 	require.NoError(t, f.svc.Trash(ctx, f.ref(f.secret.ID), f.user))
 	_, err = f.shares.Inspect(ctx, live.Token)
 	require.ErrorIs(t, err, service.ErrShareLinkExpired, "trashing the secret ends its links")
@@ -187,7 +203,7 @@ func TestShare_ExpiryRevocationAndGoneSecret(t *testing.T) {
 func TestShare_ExpiredSecretEndsLinks(t *testing.T) {
 	ctx := asOwner(context.Background())
 	f := newShareFixture(t)
-	created := f.share(t, service.ShareInput{TTL: "1h"})
+	created := f.share(t, &service.ShareInput{TTL: "1h"})
 	f.store.SetExpiresAt(f.secret.ID, time.Now().Add(-time.Minute))
 	_, err := f.shares.Inspect(ctx, created.Token)
 	require.ErrorIs(t, err, service.ErrShareLinkExpired)
@@ -202,7 +218,7 @@ func TestShare_ExpiredSecretEndsLinks(t *testing.T) {
 func TestShare_Audit(t *testing.T) {
 	ctx := asOwner(context.Background())
 	f := newShareFixture(t)
-	created := f.share(t, service.ShareInput{TTL: "1h"})
+	created := f.share(t, &service.ShareInput{TTL: "1h"})
 	_, _, err := f.shares.Reveal(ctx, created.Token, "")
 	require.NoError(t, err)
 	require.NoError(t, f.shares.Revoke(ctx, f.ws, created.Link.ID))
@@ -222,7 +238,7 @@ func TestShare_Audit(t *testing.T) {
 // recipient, elsewhere, can still unlock (ADR-036 §2).
 func TestShare_UnlockLockoutIsPerVisitor(t *testing.T) {
 	f := newShareFixture(t)
-	created := f.share(t, service.ShareInput{TTL: "1h", Password: "correct horse"})
+	created := f.share(t, &service.ShareInput{TTL: "1h", Password: "correct horse"})
 	guesser := service.WithRequestInfo(asOwner(context.Background()), service.RequestInfo{IP: "203.0.113.9"})
 	recipient := service.WithRequestInfo(asOwner(context.Background()), service.RequestInfo{IP: "198.51.100.7"})
 
@@ -240,7 +256,7 @@ func TestShare_UnlockLockoutIsPerVisitor(t *testing.T) {
 // Guesses spread over many addresses still hit a per-link cap.
 func TestShare_UnlockHasALinkWideCap(t *testing.T) {
 	f := newShareFixture(t)
-	created := f.share(t, service.ShareInput{TTL: "1h", Password: "correct horse"})
+	created := f.share(t, &service.ShareInput{TTL: "1h", Password: "correct horse"})
 	for i := range 30 {
 		ctx := service.WithRequestInfo(asOwner(context.Background()), service.RequestInfo{IP: fmt.Sprintf("10.0.%d.%d", i/250, i%250)})
 		_, err := f.shares.Unlock(ctx, created.Token, "guess guess")
@@ -256,7 +272,7 @@ func TestShare_UnlockHasALinkWideCap(t *testing.T) {
 func TestShare_InspectHidesProtectedSecretsIdentity(t *testing.T) {
 	ctx := asOwner(context.Background())
 	f := newShareFixture(t)
-	protected := f.share(t, service.ShareInput{TTL: "1h", Password: "correct horse"})
+	protected := f.share(t, &service.ShareInput{TTL: "1h", Password: "correct horse"})
 	got, err := f.shares.Inspect(ctx, protected.Token)
 	require.NoError(t, err)
 	assert.Empty(t, got.SecretLabel)
@@ -269,7 +285,7 @@ func TestShare_InspectHidesProtectedSecretsIdentity(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "Stripe", opened.SecretLabel, "revealed once unlocked")
 
-	open := f.share(t, service.ShareInput{TTL: "1h"})
+	open := f.share(t, &service.ShareInput{TTL: "1h"})
 	got, err = f.shares.Inspect(ctx, open.Token)
 	require.NoError(t, err)
 	assert.Equal(t, "Stripe", got.SecretLabel)
@@ -279,7 +295,7 @@ func TestShare_InspectHidesProtectedSecretsIdentity(t *testing.T) {
 // Rotating through one IPv6 /64 doesn't reset a visitor's count.
 func TestShare_UnlockGroupsIPv6ByPrefix(t *testing.T) {
 	f := newShareFixture(t)
-	created := f.share(t, service.ShareInput{TTL: "1h", Password: "correct horse"})
+	created := f.share(t, &service.ShareInput{TTL: "1h", Password: "correct horse"})
 	for i := range 10 {
 		ctx := service.WithRequestInfo(asOwner(context.Background()), service.RequestInfo{IP: fmt.Sprintf("2001:db8:1:2::%x", i+1)})
 		_, err := f.shares.Unlock(ctx, created.Token, "guess guess")
@@ -299,15 +315,15 @@ func TestShare_UnlockGroupsIPv6ByPrefix(t *testing.T) {
 func TestShare_DisabledForTheInstance(t *testing.T) {
 	ctx := asOwner(context.Background())
 	f := newShareFixture(t)
-	open := f.share(t, service.ShareInput{TTL: "1h"})
-	protected := f.share(t, service.ShareInput{TTL: "1h", Password: "correct horse"})
+	open := f.share(t, &service.ShareInput{TTL: "1h"})
+	protected := f.share(t, &service.ShareInput{TTL: "1h", Password: "correct horse"})
 	off := service.NewShareService(&service.ShareDeps{
 		Links: f.links, Secrets: f.store, Vaults: f.vaults, Cipher: f.cipher,
 		Unlocks: mock.NewShareUnlockStore(), Throttle: mock.NewLoginThrottle(), Audit: f.audit,
 		Tx: mock.NewTransactor(), BcryptCost: 4, Disabled: true,
 	})
 
-	_, err := off.Create(ctx, f.ref(f.secret.ID), f.user, service.ShareInput{TTL: "1h"})
+	_, err := off.Create(ctx, f.ref(f.secret.ID), f.user, &service.ShareInput{TTL: "1h"})
 	require.ErrorIs(t, err, service.ErrSharingDisabled)
 	_, err = off.Inspect(ctx, open.Token)
 	require.ErrorIs(t, err, service.ErrShareLinkExpired)

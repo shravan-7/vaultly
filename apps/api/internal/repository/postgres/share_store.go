@@ -62,6 +62,7 @@ func toShareLink(l *sqlc.ShareLink) service.ShareLink {
 		CreatedAt:       l.CreatedAt.Time,
 		LastViewedAt:    optTime(l.LastViewedAt),
 		NotifyOnView:    l.NotifyOnView,
+		Recipient:       l.Recipient,
 		FailedUnlocks:   int(l.FailedUnlocks),
 		SecretLive:      true,
 	}
@@ -116,6 +117,7 @@ func (s *shareStore) Create(ctx context.Context, rec *service.NewShareLinkRecord
 		ExpiresAt:       pgtype.Timestamptz{Time: rec.ExpiresAt, Valid: true},
 		CreatedBy:       toPgUUID(rec.CreatedBy),
 		NotifyOnView:    rec.NotifyOnView,
+		Recipient:       rec.Recipient,
 	})
 	if err != nil {
 		return service.ShareLink{}, err
@@ -265,6 +267,7 @@ func (s *shareStore) List(ctx context.Context, workspaceID, viewerID uuid.UUID, 
 			MaxViews: fromOptInt(r.MaxViews), ViewCount: int(r.ViewCount), ExpiresAt: r.ExpiresAt.Time,
 			RevokedAt: optTime(r.RevokedAt), CreatedBy: uuid.UUID(r.CreatedBy.Bytes), CreatedAt: r.CreatedAt.Time,
 			LastViewedAt: optTime(r.LastViewedAt), NotifyOnView: r.NotifyOnView, FailedUnlocks: int(r.FailedUnlocks),
+			Recipient:  r.Recipient,
 			SecretLive: r.SecretLive, HasPassword: r.PasswordProtected,
 			CreatorName: r.CreatorName, CreatorEmail: r.CreatorEmail,
 		}
@@ -290,6 +293,7 @@ func (s *shareStore) GetVisible(ctx context.Context, workspaceID, viewerID, id u
 		MaxViews: fromOptInt(r.MaxViews), ViewCount: int(r.ViewCount), ExpiresAt: r.ExpiresAt.Time,
 		RevokedAt: optTime(r.RevokedAt), CreatedBy: uuid.UUID(r.CreatedBy.Bytes), CreatedAt: r.CreatedAt.Time,
 		LastViewedAt: optTime(r.LastViewedAt), NotifyOnView: r.NotifyOnView, FailedUnlocks: int(r.FailedUnlocks),
+		Recipient:  r.Recipient,
 		SecretLive: r.SecretLive, HasPassword: r.PasswordProtected,
 	}, nil
 }

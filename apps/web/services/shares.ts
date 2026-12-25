@@ -21,6 +21,8 @@ export interface ShareInput {
   password?: string | undefined;
   /** Email the creator when the link is opened. */
   notifyOnView?: boolean | undefined;
+  /** Who it's for. The person opening the link never sees it. */
+  recipient?: string | undefined;
 }
 
 /** Share link management (authenticated, workspace-scoped). */

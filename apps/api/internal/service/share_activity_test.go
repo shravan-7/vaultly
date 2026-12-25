@@ -54,7 +54,7 @@ func browserCtx(ctx context.Context) context.Context {
 func TestShareActivity_ViewsAreRecorded(t *testing.T) {
 	ctx := asOwner(context.Background())
 	f := newShareFixture(t)
-	created := f.share(t, service.ShareInput{TTL: "1h", MaxViews: intPtr(5)})
+	created := f.share(t, &service.ShareInput{TTL: "1h", MaxViews: intPtr(5)})
 
 	for range 3 {
 		_, _, err := f.shares.Reveal(browserCtx(ctx), created.Token, "")
@@ -73,7 +73,7 @@ func TestShareActivity_ViewsAreRecorded(t *testing.T) {
 func TestShareActivity_UnlimitedLinkKeepsNewestRows(t *testing.T) {
 	ctx := asOwner(context.Background())
 	f := newShareFixture(t)
-	created := f.share(t, service.ShareInput{TTL: "1h"})
+	created := f.share(t, &service.ShareInput{TTL: "1h"})
 	for range service.ShareViewHistoryMax + 1 {
 		_, _, err := f.shares.Reveal(ctx, created.Token, "")
 		require.NoError(t, err, "the 1,001st view still succeeds")
@@ -87,7 +87,7 @@ func TestShareActivity_UnlimitedLinkKeepsNewestRows(t *testing.T) {
 func TestShareActivity_ViewsPageByCursor(t *testing.T) {
 	ctx := asOwner(context.Background())
 	f := newShareFixture(t)
-	created := f.share(t, service.ShareInput{TTL: "1h"})
+	created := f.share(t, &service.ShareInput{TTL: "1h"})
 	for range service.ShareViewsPageSize + 5 {
 		_, _, err := f.shares.Reveal(ctx, created.Token, "")
 		require.NoError(t, err)
@@ -109,7 +109,7 @@ func TestShareActivity_ViewsPageByCursor(t *testing.T) {
 // A member sees only their own links: another member's answers as not found.
 func TestShareActivity_DetailVisibility(t *testing.T) {
 	f := newShareFixture(t)
-	created := f.share(t, service.ShareInput{TTL: "1h"})
+	created := f.share(t, &service.ShareInput{TTL: "1h"})
 	mine := asRole(context.Background(), service.RoleMember, f.user)
 	_, err := f.shares.Detail(mine, f.ws, created.Link.ID)
 	require.NoError(t, err)
@@ -134,13 +134,13 @@ func TestShareActivity_NotifiesOnceInTheWindow(t *testing.T) {
 	mailer := &shareMailer{}
 	f.withMailer(mailer)
 
-	quiet := f.share(t, service.ShareInput{TTL: "1h"})
+	quiet := f.share(t, &service.ShareInput{TTL: "1h"})
 	f.links.SetCreatorEmail(quiet.Link.ID, "creator@example.com")
 	_, _, err := f.shares.Reveal(ctx, quiet.Token, "")
 	require.NoError(t, err)
 	assert.Zero(t, mailer.count(), "notifications are opt-in")
 
-	loud := f.share(t, service.ShareInput{TTL: "1h", NotifyOnView: true})
+	loud := f.share(t, &service.ShareInput{TTL: "1h", NotifyOnView: true})
 	f.links.SetCreatorEmail(loud.Link.ID, "creator@example.com")
 	for range 3 {
 		_, _, err = f.shares.Reveal(browserCtx(ctx), loud.Token, "")
@@ -183,7 +183,7 @@ func TestShareOptions_CustomExpiryAndLifetimeState(t *testing.T) {
 	f := newShareFixture(t)
 	at := func(d time.Duration) *time.Time { t := time.Now().Add(d); return &t }
 
-	for name, in := range map[string]service.ShareInput{
+	for name, in := range map[string]*service.ShareInput{
 		"too soon":      {ExpiresAt: at(4 * time.Minute)},
 		"too far":       {ExpiresAt: at(31 * 24 * time.Hour)},
 		"both":          {TTL: "1h", ExpiresAt: at(time.Hour)},
@@ -200,7 +200,7 @@ func TestShareOptions_CustomExpiryAndLifetimeState(t *testing.T) {
 		}
 		require.Errorf(t, err, name)
 	}
-	created, err := f.shares.Create(ctx, f.ref(f.secret.ID), f.user, service.ShareInput{ExpiresAt: at(29 * 24 * time.Hour)})
+	created, err := f.shares.Create(ctx, f.ref(f.secret.ID), f.user, &service.ShareInput{ExpiresAt: at(29 * 24 * time.Hour)})
 	require.NoError(t, err)
 	assert.WithinDuration(t, time.Now().Add(29*24*time.Hour), created.Link.ExpiresAt, time.Second)
 }
@@ -210,7 +210,7 @@ func ptr[T any](v T) *T { return &v }
 func TestShareOptions_LifetimeCapLocksTheLink(t *testing.T) {
 	ctx := asOwner(context.Background())
 	f := newShareFixture(t)
-	created := f.share(t, service.ShareInput{TTL: "7d", Password: "correct horse"})
+	created := f.share(t, &service.ShareInput{TTL: "7d", Password: "correct horse"})
 	for range service.ShareUnlockLifetimeMax - 1 {
 		_, err := f.links.RecordFailedUnlock(ctx, created.Link.ID)
 		require.NoError(t, err)

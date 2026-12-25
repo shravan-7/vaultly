@@ -23,7 +23,7 @@ const HeaderShareUnlock = "X-Share-Unlock"
 
 // ShareService is the consumer-owned port for share links (Slice 1.8).
 type ShareService interface {
-	Create(ctx context.Context, ref service.SecretRef, userID uuid.UUID, in service.ShareInput) (service.CreatedShareLink, error)
+	Create(ctx context.Context, ref service.SecretRef, userID uuid.UUID, in *service.ShareInput) (service.CreatedShareLink, error)
 	List(ctx context.Context, workspaceID uuid.UUID, secretID *uuid.UUID, status service.ShareStatusFilter, search string, limit, offset int) (service.ShareLinkPage, error)
 	Detail(ctx context.Context, workspaceID, id uuid.UUID) (service.ShareLinkDetail, error)
 	Views(ctx context.Context, workspaceID, id uuid.UUID, cursor string, limit int) (service.ShareViewPage, error)
@@ -66,6 +66,7 @@ func toShareLinkResponse(l *service.ShareLink) dto.ShareLinkResponse {
 		CreatorEmail:      l.CreatorEmail,
 		CreatedAt:         formatTime(l.CreatedAt),
 		NotifyOnView:      l.NotifyOnView,
+		Recipient:         l.Recipient,
 	}
 	if l.RevokedAt != nil {
 		at := formatTime(*l.RevokedAt)
@@ -103,9 +104,9 @@ func (h *ShareHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if !bindJSON(w, r, &req) {
 		return
 	}
-	in := service.ShareInput{
+	in := &service.ShareInput{
 		TTL: req.TTL, ExpiresAt: req.ExpiresAt, MaxViews: req.MaxViews, Password: req.Password,
-		NotifyOnView: req.NotifyOnView,
+		NotifyOnView: req.NotifyOnView, Recipient: req.Recipient,
 	}
 	if req.VersionID != nil {
 		id, parseErr := uuid.Parse(*req.VersionID)

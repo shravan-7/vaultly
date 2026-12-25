@@ -7,6 +7,8 @@ import (
 	"net/netip"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"go.uber.org/zap"
@@ -56,10 +58,12 @@ const (
 
 // Share link policy.
 const (
-	ShareMaxViewsLimit  = 1000
-	SharePasswordMinLen = 8
-	SharePasswordMaxLen = 72 // bcrypt's input limit
-	ShareUnlockTTL      = 5 * time.Minute
+	ShareMaxViewsLimit = 1000
+	// ShareRecipientMaxLen is in characters, as the column counts them.
+	ShareRecipientMaxLen = 100
+	SharePasswordMinLen  = 8
+	SharePasswordMaxLen  = 72 // bcrypt's input limit
+	ShareUnlockTTL       = 5 * time.Minute
 	// ShareMinExpiry and ShareMaxExpiry bound a custom expiry (ADR-055).
 	ShareMinExpiry = 5 * time.Minute
 	ShareMaxExpiry = 30 * 24 * time.Hour
@@ -129,6 +133,9 @@ type ShareLink struct {
 	LastViewedAt *time.Time
 	// NotifyOnView: the creator is emailed when the link is opened.
 	NotifyOnView bool
+	// Recipient is who the link was made for, in its maker's words; may be
+	// empty. For the workspace only: whoever opens the link never sees it.
+	Recipient string
 	// SecretLive is false once the secret is trashed or its vault or
 	// workspace deleted: the link then no longer works.
 	SecretLive bool
@@ -204,6 +211,7 @@ type NewShareLinkRecord struct {
 	ExpiresAt       time.Time
 	CreatedBy       uuid.UUID
 	NotifyOnView    bool
+	Recipient       string
 }
 
 // ShareView is one time a link was opened, as its creator sees it. The
@@ -374,6 +382,9 @@ type ShareInput struct {
 	Password  string
 	// NotifyOnView emails the creator when the link is opened.
 	NotifyOnView bool
+	// Recipient is who the link is for, one line, up to ShareRecipientMaxLen
+	// characters. Optional.
+	Recipient string
 }
 
 // CreatedShareLink is a new link and its token. The token is returned once;
@@ -385,7 +396,7 @@ type CreatedShareLink struct {
 
 // Create shares a secret's current version (a snapshot: later edits don't
 // change what the link shows).
-func (s *ShareService) Create(ctx context.Context, ref SecretRef, userID uuid.UUID, in ShareInput) (CreatedShareLink, error) {
+func (s *ShareService) Create(ctx context.Context, ref SecretRef, userID uuid.UUID, options *ShareInput) (CreatedShareLink, error) {
 	if s.disabled {
 		return CreatedShareLink{}, ErrSharingDisabled
 	}
@@ -397,17 +408,13 @@ func (s *ShareService) Create(ctx context.Context, ref SecretRef, userID uuid.UU
 	if err != nil {
 		return CreatedShareLink{}, err
 	}
-	ttl, passwordHash, err := s.prepareShare(in)
+	in := *options
+	in.Recipient = strings.TrimSpace(in.Recipient)
+	ttl, passwordHash, err := s.prepareShare(&in)
 	if err != nil {
 		return CreatedShareLink{}, err
 	}
-	var version SecretVersion
-	if in.VersionID != nil {
-		// Must be a version of this very secret (ErrSecretVersionNotFound).
-		version, err = s.secrets.GetVersion(ctx, ref, *in.VersionID)
-	} else {
-		version, err = s.secrets.CurrentVersion(ctx, ref)
-	}
+	version, err := s.versionToShare(ctx, ref, in.VersionID)
 	if err != nil {
 		return CreatedShareLink{}, err
 	}
@@ -430,21 +437,34 @@ func (s *ShareService) Create(ctx context.Context, ref SecretRef, userID uuid.UU
 		link, createErr = s.links.Create(ctx, &NewShareLinkRecord{
 			WorkspaceID: ref.WorkspaceID, VaultID: ref.VaultID, SecretID: ref.SecretID, SecretVersionID: version.ID,
 			TokenHash: token.Hash, PasswordHash: passwordHash, MaxViews: in.MaxViews,
-			ExpiresAt: token.ExpiresAt, CreatedBy: userID, NotifyOnView: in.NotifyOnView,
+			ExpiresAt: token.ExpiresAt, CreatedBy: userID, NotifyOnView: in.NotifyOnView, Recipient: in.Recipient,
 		})
 		if createErr != nil {
 			return createErr
 		}
 		link.SecretLabel, link.VaultID, link.VersionNumber = secret.Label, ref.VaultID, version.Number
-		return s.record(ctx, &link, actor(userID), "", AuditShareLinkCreated, map[string]any{
+		meta := map[string]any{
 			"ttl": ttlLabel(&in), "maxViews": in.MaxViews, "passwordProtected": passwordHash != "",
 			"notifyOnView": in.NotifyOnView, metaVersion: version.Number, metaExpiresAt: link.ExpiresAt.UTC().Format(time.RFC3339),
-		})
+		}
+		if in.Recipient != "" {
+			meta["recipient"] = in.Recipient
+		}
+		return s.record(ctx, &link, actor(userID), "", AuditShareLinkCreated, meta)
 	})
 	if err != nil {
 		return CreatedShareLink{}, err
 	}
 	return CreatedShareLink{Link: link, Token: token.Plain}, nil
+}
+
+// versionToShare is the version asked for, which must be this very secret's
+// (ErrSecretVersionNotFound), or its current one.
+func (s *ShareService) versionToShare(ctx context.Context, ref SecretRef, id *uuid.UUID) (SecretVersion, error) {
+	if id != nil {
+		return s.secrets.GetVersion(ctx, ref, *id)
+	}
+	return s.secrets.CurrentVersion(ctx, ref)
 }
 
 // shareable returns the secret if it can be shared: not trashed (as if it
@@ -496,13 +516,16 @@ func (s *ShareService) shareLifetime(in *ShareInput) (time.Duration, error) {
 }
 
 // prepareShare validates a new link's options and hashes its password.
-func (s *ShareService) prepareShare(in ShareInput) (time.Duration, string, error) {
-	ttl, err := s.shareLifetime(&in)
+func (s *ShareService) prepareShare(in *ShareInput) (time.Duration, string, error) {
+	ttl, err := s.shareLifetime(in)
 	if err != nil {
 		return 0, "", err
 	}
 	if in.MaxViews != nil && (*in.MaxViews < 1 || *in.MaxViews > ShareMaxViewsLimit) {
 		return 0, "", invalidField("maxViews", "must be between 1 and %d", ShareMaxViewsLimit)
+	}
+	if utf8.RuneCountInString(in.Recipient) > ShareRecipientMaxLen || strings.ContainsFunc(in.Recipient, unicode.IsControl) {
+		return 0, "", invalidField("recipient", "must be one line of at most %d characters", ShareRecipientMaxLen)
 	}
 	if in.Password == "" {
 		return ttl, "", nil

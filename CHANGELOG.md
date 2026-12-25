@@ -33,10 +33,13 @@ refuses a tag without one.
 ### Changed
 
 - Search lists secrets before vaults, actions and pages.
+- Say who a share link is for when you make it. The list, its search, the
+  link's details and the audit log show it; whoever opens the link doesn't see
+  it.
 - Times read as "5 min ago" or "yesterday", with the exact time when you point
   at them. The audit log keeps exact times.
-- Recent activity names people without their email address, unless two people
-  here could be taken for each other. The audit log always shows the address.
+- Recent activity names people without their email address, unless the name
+  could be taken for another's. The audit log always shows the address.
 - Coming back to **Health** within ten minutes shows the last check, instead of
   running and logging another. **Check again** runs one.
 - A secrets table sorts by the heading you press.
