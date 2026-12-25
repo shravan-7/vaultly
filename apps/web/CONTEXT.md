@@ -151,16 +151,19 @@ const form = useForm<SecretFormData>({
 
 ### Design Tokens
 
-- **Colors** — Indigo primary, semantic colors for status
+DESIGN.md in the repository's root has the design. The colors, type sizes and
+corners are CSS variables in `app/globals.css`.
+
+- **Colors** — One blue for what can be pressed or is chosen; amber and red for states
 - **Spacing** — Tailwind spacing scale
-- **Typography** — Inter font family
+- **Typography** — Instrument Sans, and JetBrains Mono for values and codes
 
 ### Component Structure
 
-- **Layout** — Sidebar, topbar, main content area
+- **Layout** — Sidebar, page top (a trail or tabs), page
 - **Forms** — Input, select, checkbox components with error states
-- **Tables** — Sortable, filterable data tables
-- **Cards** — Vault cards, secret cards
+- **Sections and lists** — `components/app/section.tsx`: open, with a line between rows
+- **Tables** — The secrets and the vaults, which fold on a small screen
 - **Modals** — Dialogs for confirmations, forms
 - **Toasts** — Success/error notifications
 
