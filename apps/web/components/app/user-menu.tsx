@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Menu } from "@base-ui/react/menu";
-import { ChevronsUpDown, Code2, LogOut, MonitorSmartphone } from "lucide-react";
+import { Code2, Ellipsis, LogOut, MonitorSmartphone } from "lucide-react";
 import { toast } from "@/components/app/toast";
 import { useSession } from "@/lib/auth";
 import { initialsFor } from "@/lib/initials";
@@ -37,12 +37,7 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
         className={`flex items-center gap-3 ${compact ? "size-11 justify-center" : "w-full p-2"}`}
       >
         <span className="sage-avatar size-8 shrink-0 opacity-60" />
-        {!compact && (
-          <span className="min-w-0 flex-1 space-y-1.5">
-            <span className="bg-muted block h-3 w-24 animate-pulse rounded-sm" />
-            <span className="bg-muted block h-2.5 w-36 animate-pulse rounded-sm [animation-delay:150ms]" />
-          </span>
-        )}
+        {!compact && <span className="bg-muted block h-3 w-24 animate-pulse rounded-sm" />}
       </div>
     );
   }
@@ -74,7 +69,7 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
     <Menu.Root>
       <Menu.Trigger
         className={`group hover:bg-muted flex items-center rounded-sm text-left transition-colors ${
-          compact ? "size-11 justify-center" : "w-full gap-3 p-2"
+          compact ? "size-11 shrink-0 justify-center" : "min-h-11 w-full gap-2.5 px-2 py-1.5"
         }`}
       >
         <span className="sage-avatar size-8 shrink-0 text-[12px] font-semibold tracking-[0.04em] uppercase">
@@ -82,16 +77,11 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
         </span>
         {!compact && (
           <>
-            <span className="min-w-0 flex-1">
-              <span className="text-foreground block truncate text-[13px] leading-tight font-medium">
-                {name}
-              </span>
-              <span className="text-faint block truncate font-mono text-[13px] leading-tight tabular-nums">
-                {user.email}
-              </span>
+            <span className="text-foreground min-w-0 flex-1 truncate text-[13.5px] font-medium">
+              {name}
             </span>
-            <ChevronsUpDown
-              size={14}
+            <Ellipsis
+              size={16}
               strokeWidth={1.75}
               aria-hidden="true"
               className="text-faint shrink-0"

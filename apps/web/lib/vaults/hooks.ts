@@ -12,6 +12,7 @@ import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";
 import { vaultService, type VaultInput, type VaultSort } from "@/services/vaults";
 import { vaultAccessService } from "@/services/vault-access";
 import { everyPage } from "@/lib/every-page";
+import type { Vault } from "@/types";
 
 /**
  * Vault data hooks. Every key is workspace-scoped (["ws", id, "vaults", …]),
@@ -68,6 +69,33 @@ export function useAllVaults() {
   });
 }
 
+/** How many vaults the sidebar names. */
+const SIDEBAR_VAULTS = 8;
+
+/**
+ * The vaults the sidebar names: the pinned ones, then those changed last,
+ * listed by name within each so they don't trade places as they change.
+ */
+export function useSidebarVaults() {
+  const { current } = useCurrentWorkspace();
+  return useQuery({
+    queryKey: workspaceScopedKey(current?.id, "vaults", "sidebar"),
+    queryFn: () => vaultService.list({ sort: "changed", perPage: 40 }),
+    enabled: !!current,
+    select: ({ vaults, meta }) => ({ vaults: forSidebar(vaults), total: meta.total }),
+  });
+}
+
+export function forSidebar(vaults: Vault[]): Vault[] {
+  return vaults
+    .filter((v) => v.access !== "none")
+    .slice(0, SIDEBAR_VAULTS)
+    .sort(
+      (a, b) =>
+        Number(b.pinned ?? false) - Number(a.pinned ?? false) || a.name.localeCompare(b.name),
+    );
+}
+
 export function useVault(id: string) {
   const { current } = useCurrentWorkspace();
   const workspaceId = current?.id;
@@ -97,9 +125,13 @@ export function usePinVault() {
     mutationFn: ({ id, pinned }: { id: string; pinned: boolean }) =>
       vaultService.setPin(id, pinned),
     onSuccess: () =>
-      queryClient.invalidateQueries({
-        queryKey: workspaceScopedKey(current?.id, "vaults", "pages"),
-      }),
+      Promise.all(
+        ["pages", "sidebar"].map((list) =>
+          queryClient.invalidateQueries({
+            queryKey: workspaceScopedKey(current?.id, "vaults", list),
+          }),
+        ),
+      ),
   });
 }
 

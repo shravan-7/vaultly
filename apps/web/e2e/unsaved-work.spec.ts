@@ -27,7 +27,7 @@ test("leaving a secret half typed asks first, whichever way out", async ({ page,
     await expect(label).toHaveValue("Half typed");
   };
 
-  await page.getByRole("link", { name: "Dashboard" }).click();
+  await page.getByRole("link", { name: "Home", exact: true }).click();
   await stay();
   await page.evaluate(() => window.history.back());
   await stay();
@@ -48,7 +48,7 @@ test("leaving a secret half typed asks first, whichever way out", async ({ page,
   // With nothing typed, nothing is asked.
   await page.getByRole("link", { name: "New secret" }).first().click();
   await page.getByRole("listitem").filter({ hasText: "API key" }).first().click();
-  await page.getByRole("link", { name: "Dashboard" }).click();
+  await page.getByRole("link", { name: "Home", exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
 });
 

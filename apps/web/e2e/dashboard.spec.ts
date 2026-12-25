@@ -157,7 +157,7 @@ test("a member's dashboard has their secrets at hand and a way to add one", asyn
   await expect(card(page, "Favorites").getByText(/Star a secret/)).toBeVisible();
   await card(page, "Needs you").getByRole("link", { name: "Mail relay", exact: true }).click();
   await page.getByRole("button", { name: "Copy Password" }).click();
-  await page.getByRole("link", { name: "Dashboard" }).first().click();
+  await page.getByRole("link", { name: "Home", exact: true }).first().click();
   await card(page, "Recently opened")
     .getByRole("button", { name: "Copy password of Mail relay" })
     .click();

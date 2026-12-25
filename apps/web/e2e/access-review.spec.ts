@@ -40,7 +40,7 @@ test("an admin finds a member's grant in the overview by filtering, and revokes 
 
   // By vault, the other way around; opened, it names who.
   await page.getByRole("tab", { name: "By vault" }).click();
-  const vaults = page.getByRole("list", { name: "Vaults" });
+  const vaults = page.getByRole("list", { name: "Vaults", exact: true });
   const inProduction = vaults.locator("summary").filter({ hasText: "Production" });
   await expect(inProduction).toContainText("2 people");
   await inProduction.click();

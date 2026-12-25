@@ -76,7 +76,7 @@ export function CommandPaletteTrigger({ variant = "row" }: { variant?: "row" | "
       aria-label={bar ? "Search" : undefined}
       aria-keyshortcuts="Meta+K"
       className={`text-faint border-border hover:bg-muted hover:text-foreground flex h-9 items-center gap-2.5 rounded-lg border transition-colors ${
-        bar ? "size-9 justify-center" : "w-full px-3"
+        bar ? "size-10 shrink-0 justify-center" : "min-h-9 w-full px-3"
       }`}
     >
       <Search size={16} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
@@ -100,6 +100,8 @@ interface CommandItem {
   id: string;
   label: string;
   group: string;
+  /** Another name it's found by. */
+  alias?: string | undefined;
   /** A second, quieter line of text: the vault a secret is in. */
   detail?: string;
   icon: (typeof NAV_ENTRIES)[number]["icon"];
@@ -122,9 +124,10 @@ export function CommandPalette() {
   const items = useMemo<CommandItem[]>(
     () => [
       ...NAV_ENTRIES.filter((e) => showNavEntry(e, allowed, user?.isInstanceAdmin === true)).map(
-        ({ href, label, icon }) => ({
+        ({ href, label, icon, alias }) => ({
           id: href,
           label,
+          alias,
           group: "Go to",
           icon,
           run: () => router.push(href),
@@ -251,7 +254,7 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
 
   const needle = query.trim().toLowerCase();
   const commands = needle
-    ? items.filter((item) => item.label.toLowerCase().includes(needle))
+    ? items.filter((item) => `${item.label}\n${item.alias ?? ""}`.toLowerCase().includes(needle))
     : items;
 
   // Secrets across every vault the person can open (Slice 5.4), once the

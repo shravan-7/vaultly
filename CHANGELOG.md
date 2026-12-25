@@ -13,6 +13,15 @@ refuses a tag without one.
 
 ## [Unreleased]
 
+### Changed
+
+- The app has a new layout. The sidebar names your vaults, pinned ones first;
+  share links, access and access requests are together under **Sharing**, and
+  expiring secrets, health, the audit log and the trash under **Review**. A bar
+  over each page says where you are and holds its buttons. Addresses are the
+  same, and search still opens every page (ADR-101).
+- The dashboard is called **Home**, and Secrets **All secrets**.
+
 ## [0.7.0] - 2026-12-25
 
 In short: a new dashboard, passkeys, IP allowlists, master keys kept in a KMS, groups, asking someone outside for

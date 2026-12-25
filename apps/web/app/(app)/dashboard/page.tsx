@@ -8,7 +8,7 @@ import { DashboardView } from "@/components/dashboard/dashboard-view";
  * are kept, and their own shortcuts (ADR-093).
  */
 export const metadata: Metadata = {
-  title: "Dashboard",
+  title: "Home",
   description: "Your Vaultly workspace at a glance.",
 };
 

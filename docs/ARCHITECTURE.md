@@ -281,7 +281,7 @@ SELECT * FROM secrets WHERE type = 'api_key'  -- missing workspace_id — forbid
 ```
 apps/web/app/
 ├── (auth)/               # Sign-in, sign-up, password reset, return from a provider
-├── (app)/                # Signed in: sidebar and top bar
+├── (app)/                # Signed in: sidebar, and a bar over each page
 │   ├── dashboard/
 │   ├── vaults/           # Vaults, their secrets, imports and exports
 │   ├── share-links/

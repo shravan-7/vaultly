@@ -67,7 +67,7 @@ export function BulkBar({
     <div
       role="group"
       aria-label="Selected secrets"
-      className="border-border bg-background sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-lg border px-4 py-2.5"
+      className="border-border bg-background sticky top-16 z-20 flex flex-wrap items-center gap-2 rounded-lg border px-4 py-2.5 lg:top-[72px]"
     >
       <p role="status" className="text-foreground mr-auto text-[14px]">
         {selected.length} selected

@@ -22,7 +22,7 @@ import { useWorkspaceStore } from "./store";
  */
 
 /** Loads the caller's workspaces, and says which they've lost since the last time. */
-export async function loadWorkspaces() {
+async function loadWorkspaces() {
   const response = await workspaceService.list();
   if (response.data) noticeLost(response.data);
   return response;
