@@ -13,6 +13,19 @@ refuses a tag without one.
 
 ## [Unreleased]
 
+### Added
+
+- A secret's page shows what isn't secret before you open it: the username, the
+  host, the website. Only fields that hold something are listed. Whoever may
+  open the secret sees this without an audit log entry, so keep secrets out of
+  those fields (ADR-103).
+- Copy a database credential as a connection string and an SSH key's `ssh`
+  command, download an environment file or a private key, and open a login's
+  website, from the secret's page or from any list.
+- The copy button on a secret in a list has a menu with its other values: the
+  username, the one-time code, custom fields.
+- API: `GET /vaults/:vault_id/secrets/:id/outline`.
+
 ### Changed
 
 - The app has a new layout. The sidebar names your vaults, pinned ones first;

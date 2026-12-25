@@ -31,6 +31,7 @@ import {
   useRestoreSecret,
   useRevealSecret,
   useSecret,
+  useSecretOutline,
   useTrashSecret,
 } from "@/lib/secrets/hooks";
 import { secretTypeSpec } from "@/lib/secrets/types";
@@ -46,6 +47,7 @@ import { MoreMenu, type MoreItem } from "@/components/app/more-menu";
 import { SecretActivity, SecretFacts, WhoCanOpen } from "./secret-side";
 import { ShareDialog } from "@/components/shares/share-dialog";
 import { ShareLinkList } from "@/components/shares/share-link-list";
+import { useSecretActions } from "./use-secret-actions";
 import { ValuesPanel } from "./values-panel";
 import { VersionHistory } from "./version-history";
 import { Loading } from "@/components/app/loading";
@@ -142,6 +144,9 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
   const values = opened?.of === state ? opened.values : null;
   // What this role may do (ADR-042); the API enforces the same.
   const allowed = useCan();
+
+  const outline = useSecretOutline(vault.id, secret.id, allowed("reveal_secrets"));
+  const { ready } = useSecretActions(secret, outline.data);
 
   // Re-seal on a timer, and always on the way out.
   useEffect(() => {
@@ -344,7 +349,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
                 open={false}
                 title={
                   <h2 id="values-heading" className="text-foreground text-base tracking-normal">
-                    Values are hidden
+                    Secret values are hidden
                   </h2>
                 }
                 action={
@@ -363,15 +368,35 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
                   )
                 }
               >
-                <HiddenValues
-                  key={state}
-                  vaultId={vault.id}
-                  secretId={secret.id}
-                  spec={spec}
-                  canOpen={allowed("reveal_secrets")}
-                  hideAfterMs={RESEAL_AFTER_MS}
-                />
+                {outline.isLoading ? (
+                  <Loading className="bg-muted/50 h-40" />
+                ) : (
+                  <HiddenValues
+                    key={state}
+                    vaultId={vault.id}
+                    secretId={secret.id}
+                    spec={spec}
+                    outline={outline.data}
+                    canOpen={allowed("reveal_secrets")}
+                    hideAfterMs={RESEAL_AFTER_MS}
+                  />
+                )}
               </ValuesPanel>
+            )}
+            {ready.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-2.5">
+                {ready.map(({ label, icon: Icon, run }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    className={buttonStyles.outline}
+                    onClick={() => void run()}
+                  >
+                    <Icon size={17} strokeWidth={1.75} aria-hidden="true" />
+                    {label}
+                  </button>
+                ))}
+              </div>
             )}
           </section>
 

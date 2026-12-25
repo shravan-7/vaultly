@@ -8,10 +8,10 @@ const NEEDS_HTTPS = "Codes need https://. Ask whoever runs this Vaultly.";
 const BAD_KEY = "Codes can't be made from this key.";
 
 /** Why no code could be made, in words. */
-class CodeError extends Error {}
+export class CodeError extends Error {}
 
 /** The code for a key right now, for copying without showing it. */
-async function currentCode(raw: string): Promise<string> {
+export async function currentCode(raw: string): Promise<string> {
   if (!canMakeCodes()) throw new CodeError(NEEDS_HTTPS);
   const key = parseOneTimeKey(raw);
   if (!key) throw new CodeError(BAD_KEY);

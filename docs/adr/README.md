@@ -107,3 +107,4 @@ later one changes it: the last column says so.
 | 100 | [Handing over a workspace whose owner is gone](100-workspace-without-owner.md) | |
 | 101 | [A sidebar with the vaults in it, and tabs for the rest](101-the-app-shell.md) | |
 | 102 | [One blue on white, open sections, and no vault colors](102-daylight-design.md) | |
+| 103 | [What isn't secret shows before the secret is opened](103-outline-of-a-secret.md) | |

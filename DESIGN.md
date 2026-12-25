@@ -232,7 +232,7 @@ the end comes into view, and other lists have "Show more".
 
 ### A secret's values (`values-panel.tsx`, `opened-sheet.tsx`)
 
-The first line says "Values are hidden" with a Reveal button, or "Open. Hides
+The first line says "Secret values are hidden" with a Reveal button, or "Open. Hides
 in 60 seconds." with a Hide button. Open, the border and that line are blue, so
 that anyone at the desk can tell a secret is on the screen. Each value has its
 own copy button.

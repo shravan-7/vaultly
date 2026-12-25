@@ -4,36 +4,35 @@ import { useEffect, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { toast } from "@/components/app";
 import { CopyButton } from "@/components/app/copy-button";
-import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 import { useRevealField } from "@/lib/secrets/hooks";
 import type { SecretTypeSpec } from "@/lib/secrets/types";
+import type { OutlineField } from "@/types";
+import { fieldError } from "./field-error";
 import { CopyCode, OneTimeCode } from "./one-time-code";
-import { ONE_TIME_CODE } from "./opened-sheet";
+import { ONE_TIME_CODE, OpenWebsite } from "./opened-sheet";
 import { valueName, valueRow } from "./values-panel";
-
-/** Why one field couldn't be had, in words. */
-export function fieldError(err: unknown): string {
-  return getErrorCode(err) === "not_found"
-    ? "This secret has no value there."
-    : getErrorMessage(err);
-}
 
 /**
  * HiddenValues - a secret's fields before Reveal opens them all
  *
- * Each can be copied without ever being drawn, or shown alone. The server
- * decrypts and sends that one field, and the audit log names it.
+ * With an outline (ADR-103) only the fields it has are listed, and what isn't
+ * secret can be read: whose login it is, which host. Each hidden one can be
+ * copied without ever being drawn, or shown alone. The server decrypts and
+ * sends that one field, and the audit log names it.
  */
 export function HiddenValues({
   vaultId,
   secretId,
   spec,
+  outline,
   canOpen,
   hideAfterMs,
 }: {
   vaultId: string;
   secretId: string;
   spec: SecretTypeSpec;
+  /** Absent for someone who may not open it, or when it couldn't be had. */
+  outline?: OutlineField[] | undefined;
   canOpen: boolean;
   hideAfterMs: number;
 }) {
@@ -54,9 +53,26 @@ export function HiddenValues({
     }
   };
 
+  const rows: { name: string; label: string; value: string | null; oneTime: boolean }[] = outline
+    ? outline.map(({ name, custom, value }) => {
+        const own = custom ? undefined : spec.fields.find((f) => f.name === name);
+        return { name, label: own?.label ?? name, value, oneTime: !!own?.oneTime };
+      })
+    : spec.fields.map((f) => ({ ...f, value: null, oneTime: !!f.oneTime }));
+
   return (
     <dl className="divide-border divide-y">
-      {spec.fields.map((field) => {
+      {rows.map((field) => {
+        if (field.value !== null) {
+          return (
+            <PlainValue
+              key={field.name}
+              label={field.label}
+              value={field.value}
+              link={field.name === "url"}
+            />
+          );
+        }
         const open = shown?.field === field.name;
         const label = field.oneTime ? ONE_TIME_CODE : field.label;
         const value = open ? shown.value : () => revealField(field.name);
@@ -98,5 +114,21 @@ export function HiddenValues({
         );
       })}
     </dl>
+  );
+}
+
+/** A field that isn't secret: there to read, and to copy without a record. */
+function PlainValue({ label, value, link }: { label: string; value: string; link: boolean }) {
+  return (
+    <div className={valueRow}>
+      <dt className={valueName}>{label}</dt>
+      <dd className="text-foreground min-w-0 font-mono text-base break-all whitespace-pre-wrap">
+        {value}
+      </dd>
+      <dd className="flex items-center">
+        {link && <OpenWebsite address={value} />}
+        <CopyButton value={value} what={label} />
+      </dd>
+    </div>
   );
 }

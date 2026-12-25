@@ -25,6 +25,7 @@ type SecretService interface {
 	Get(ctx context.Context, ref service.SecretRef) (service.Secret, error)
 	Reveal(ctx context.Context, ref service.SecretRef, userID uuid.UUID) (service.Secret, service.SecretFields, error)
 	RevealField(ctx context.Context, ref service.SecretRef, userID uuid.UUID, field string) (service.Secret, service.SecretFields, error)
+	Outline(ctx context.Context, ref service.SecretRef) ([]service.OutlineField, error)
 	Update(ctx context.Context, ref service.SecretRef, userID uuid.UUID, in *service.SecretUpdate) (service.Secret, error)
 	Trash(ctx context.Context, ref service.SecretRef, userID uuid.UUID) error
 	Restore(ctx context.Context, ref service.SecretRef, userID uuid.UUID) (service.Secret, error)
@@ -326,6 +327,27 @@ func (h *SecretHandler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.Success(w, http.StatusOK, toSecretResponse(&sec, nil))
+}
+
+// Outline handles GET /vaults/{id}/secrets/{sid}/outline: which fields are
+// filled in, and the values of those that aren't secret (ADR-103).
+func (h *SecretHandler) Outline(w http.ResponseWriter, r *http.Request) {
+	ref, ok := secretTarget(w, r, true)
+	if !ok {
+		return
+	}
+	fields, err := h.secrets.Outline(r.Context(), ref)
+	if err != nil {
+		h.fail(w, err, "Failed to load the secret's fields.", ref.SecretID)
+		return
+	}
+	out := make([]dto.OutlineField, len(fields))
+	for i := range fields {
+		f := &fields[i]
+		out[i] = dto.OutlineField{Name: f.Name, Custom: f.Custom, Value: f.Value}
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	response.Success(w, http.StatusOK, out)
 }
 
 // updateProblem is what's wrong with a change as a whole, or nil.

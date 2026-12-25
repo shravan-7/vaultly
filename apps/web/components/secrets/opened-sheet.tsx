@@ -1,8 +1,9 @@
 "use client";
 
 import { Fragment, useEffect, useState, type ReactNode } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import { ExternalLink, Eye, EyeOff } from "lucide-react";
 import { CopyButton } from "@/components/app/copy-button";
+import { websiteHref } from "@/lib/secrets/ready-to-use";
 import { isOneTimeAddress } from "@/lib/secrets/one-time";
 import type { SecretTypeSpec } from "@/lib/secrets/types";
 import type { CustomField } from "@/types";
@@ -26,7 +27,7 @@ export interface OpenedValues {
  * the button that hides them sooner. Without one (version history, public
  * shares) there's no first line. `note` is said under the values.
  *
- * Custom fields (Slice 9.2) follow the type's own, under their own names;
+ * A field with nothing in it is left out. Custom fields (Slice 9.2) follow the type's own, under their own names;
  * hidden ones stay masked until shown, one at a time, and copy either way.
  */
 export function OpenedSheet({
@@ -62,14 +63,16 @@ export function OpenedSheet({
     <dl className="reveal-sweep divide-border relative divide-y">
       {spec.fields.map((field) => {
         const value = values[field.name] ?? "";
+        if (value === "") return null;
         return (
           <Fragment key={field.name}>
-            {field.oneTime && value && <CodeRow label={ONE_TIME_CODE} value={value} />}
+            {field.oneTime && <CodeRow label={ONE_TIME_CODE} value={value} />}
             <OpenedValue
               label={field.label}
               value={value}
               multiline={!!field.multiline}
               hidden={!!field.oneTime}
+              link={field.name === "url"}
             />
           </Fragment>
         );
@@ -124,6 +127,24 @@ export function OpenedSheet({
   );
 }
 
+/** Opens a login's website beside this page; nothing for an address that isn't one. */
+export function OpenWebsite({ address }: { address: string }) {
+  const href = websiteHref(address);
+  if (!href) return null;
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="Open website"
+      title="Open website"
+      className="text-muted-foreground hover:text-foreground hover:bg-muted flex size-10 items-center justify-center rounded-lg transition-colors"
+    >
+      <ExternalLink size={17} strokeWidth={1.75} aria-hidden="true" />
+    </a>
+  );
+}
+
 /** The code a one-time key gives now, above the key itself. */
 function CodeRow({ label, value }: { label: string; value: string }) {
   return (
@@ -155,12 +176,15 @@ function OpenedValue({
   value,
   multiline,
   hidden = false,
+  link = false,
 }: {
   label: string;
   value: string;
   multiline: boolean;
   /** A hidden custom field: masked until shown. */
   hidden?: boolean;
+  /** An address to open, if it's one a browser takes. */
+  link?: boolean;
 }) {
   const [shown, setShown] = useState(!hidden);
 
@@ -196,6 +220,7 @@ function OpenedValue({
               )}
             </button>
           )}
+          {link && <OpenWebsite address={value} />}
           <CopyButton secret value={value} what={label} />
         </dd>
       )}

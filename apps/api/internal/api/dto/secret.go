@@ -31,6 +31,14 @@ type CustomField struct {
 	Hidden bool   `json:"hidden"`
 }
 
+// OutlineField is a filled-in field before the secret is revealed. Value is
+// null when it's hidden.
+type OutlineField struct {
+	Name   string  `json:"name"`
+	Custom bool    `json:"custom"`
+	Value  *string `json:"value"`
+}
+
 // UpdateSecretRequest is the PATCH body: any subset. Omitted fields are
 // unchanged; `"expiresAt": null` clears the expiry, and
 // `"rotateEveryDays": null` the rotation. Fields, when present,

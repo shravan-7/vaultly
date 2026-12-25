@@ -102,6 +102,16 @@ export function useRevealSecret(vaultId: string, id: string) {
   return useMutation({ mutationFn: () => secretService.reveal(vaultId, id), gcTime: 0 });
 }
 
+/** Which fields are filled in, and what isn't secret in them: whose login, which host (ADR-103). */
+export function useSecretOutline(vaultId: string, id: string, enabled: boolean) {
+  const { current } = useCurrentWorkspace();
+  return useQuery({
+    queryKey: workspaceScopedKey(current?.id, "vaults", "detail", vaultId, "secret", id, "outline"),
+    queryFn: () => secretService.outline(vaultId, id),
+    enabled: enabled && !!current,
+  });
+}
+
 /** Decrypts one field; never cached either. */
 export function useRevealField(vaultId: string, id: string) {
   return useMutation({

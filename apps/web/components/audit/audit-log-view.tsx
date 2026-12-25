@@ -15,6 +15,7 @@ import {
 } from "@/components/app";
 import { NoPermission } from "@/components/app/no-permission";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
+import { saveFile } from "@/lib/download";
 import { getErrorMessage } from "@/lib/api-errors";
 import {
   NO_AUDIT_FILTERS,
@@ -120,12 +121,7 @@ function Log() {
     setExporting(true);
     try {
       const blob = await auditService.exportCsv(apiFilters);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `audit-log-${new Date().toISOString().slice(0, 10)}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
+      saveFile(blob, `audit-log-${new Date().toISOString().slice(0, 10)}.csv`);
     } catch (err) {
       toast.error("Export failed", getErrorMessage(err));
     } finally {

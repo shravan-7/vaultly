@@ -31,7 +31,7 @@ test("vault lifecycle inside a workspace", async ({ page, request }) => {
   await expect(page.getByRole("heading", { name: "No secrets yet" })).toBeVisible();
 
   // Edit name and description.
-  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: "Edit vault" }).click();
   const edit = page.getByRole("dialog", { name: "Edit vault" });
   await edit.getByLabel("Name").fill("Prod");
@@ -74,7 +74,7 @@ test("vault lifecycle inside a workspace", async ({ page, request }) => {
   await page.getByRole("button", { name: "Switch to Acme" }).click();
   await page.goto("/vaults");
   await main.getByRole("link", { name: /Prod/ }).click();
-  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: "Delete vault" }).click();
   const confirm = page.getByRole("dialog", { name: "Delete Prod?" });
   await confirm.getByRole("textbox").fill("Prod");

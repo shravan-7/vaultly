@@ -600,6 +600,7 @@ func mountWorkspaceScoped(r chi.Router, h *Handlers, reverified, healthLimit fun
 			r.Group(func(r chi.Router) {
 				r.Use(middleware.PeopleOnly)
 				r.Post("/bulk", h.Secret.Bulk)
+				r.Get("/{sid}/outline", h.Secret.Outline)
 				r.Delete("/{sid}", h.Secret.Delete)
 				r.Post("/{sid}/restore", h.Secret.Restore)
 				r.Post("/{sid}/extend", h.Secret.Extend)
