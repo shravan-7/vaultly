@@ -56,7 +56,7 @@ function Row({
       <h2 id={id} className="text-muted-foreground text-base font-medium tracking-normal">
         {title}
       </h2>
-      <ul className="mt-2.5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <ul className="mt-2.5 grid gap-3 sm:grid-cols-[repeat(auto-fill,minmax(17rem,1fr))]">
         {secrets.map((s) => (
           <Item key={s.id} secret={s} mayCopy={mayCopy} />
         ))}
