@@ -1,6 +1,5 @@
 {
-  "$schema": "https://unpkg.com/knip@5/schema.json",
-  "ignore": ["public/theme.js"],
-  "ignoreBinaries": ["scripts/serve.sh"],
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignoreBinaries": ["7z"],
   "exclude": ["types", "enumMembers"]
 }
