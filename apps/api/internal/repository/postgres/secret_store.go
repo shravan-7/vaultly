@@ -49,7 +49,7 @@ func toPgOptTime(t *time.Time) pgtype.Timestamptz {
 
 // toSecret maps a secret row plus its current version number. GetSecretRow is
 // the canonical shape; the other row types convert to it.
-func toSecret(r *sqlc.GetSecretRow) service.Secret {
+func toSecret(r *sqlc.Secret, version int32) service.Secret {
 	tags := r.Tags
 	if tags == nil {
 		tags = []string{}
@@ -65,7 +65,7 @@ func toSecret(r *sqlc.GetSecretRow) service.Secret {
 		EnvironmentTag:  service.EnvironmentTag(r.EnvironmentTag),
 		Status:          service.EffectiveStatus(service.SecretStatus(r.Status), optTime(r.ExpiresAt), time.Now()),
 		ExpiresAt:       optTime(r.ExpiresAt),
-		CurrentVersion:  int(r.CurrentVersionNumber.Int32),
+		CurrentVersion:  int(version),
 		CreatedBy:       uuid.UUID(r.CreatedBy.Bytes),
 		CreatedAt:       r.CreatedAt.Time,
 		UpdatedAt:       r.UpdatedAt.Time,
@@ -94,11 +94,11 @@ func toSecretVersion(v *sqlc.SecretVersion) service.SecretVersion {
 	return out
 }
 
-func (s *secretStore) Create(ctx context.Context, rec *service.NewSecretRecord) (service.Secret, error) {
-	q := s.queries(ctx)
-	// The deferred FK lets the secret point at its first version before that
-	// row exists; both commit together (the caller runs this in a tx).
-	if _, err := q.CreateSecret(ctx, sqlc.CreateSecretParams{
+// createParams are a new secret's row and its first version's. The deferred FK
+// lets the secret point at the version before that row exists; both commit
+// together (the caller runs this in a tx).
+func createParams(rec *service.NewSecretRecord) (sqlc.CreateSecretParams, sqlc.CreateSecretVersionParams) {
+	secret := sqlc.CreateSecretParams{
 		ID:               toPgUUID(rec.ID),
 		VaultID:          toPgUUID(rec.VaultID),
 		WorkspaceID:      toPgUUID(rec.WorkspaceID),
@@ -113,10 +113,8 @@ func (s *secretStore) Create(ctx context.Context, rec *service.NewSecretRecord) 
 		OriginID:         optUUID(rec.OriginID),
 		RotateEveryDays:  optInt(rec.RotateEveryDays),
 		RotatedAt:        toPgOptTime(rec.RotatedAt),
-	}); err != nil {
-		return service.Secret{}, err
 	}
-	if _, err := q.CreateSecretVersion(ctx, sqlc.CreateSecretVersionParams{
+	version := sqlc.CreateSecretVersionParams{
 		ID:            toPgUUID(rec.VersionID),
 		SecretID:      toPgUUID(rec.ID),
 		WorkspaceID:   toPgUUID(rec.WorkspaceID),
@@ -124,10 +122,38 @@ func (s *secretStore) Create(ctx context.Context, rec *service.NewSecretRecord) 
 		FieldsEnc:     rec.FieldsEnc,
 		CreatedBy:     toPgUUID(rec.CreatedBy),
 		ValuesSince:   toPgOptTime(rec.ValuesSince),
-	}); err != nil {
+	}
+	return secret, version
+}
+
+func (s *secretStore) Create(ctx context.Context, rec *service.NewSecretRecord) (service.Secret, error) {
+	q := s.queries(ctx)
+	secret, version := createParams(rec)
+	if _, err := q.CreateSecret(ctx, secret); err != nil {
+		return service.Secret{}, err
+	}
+	if _, err := q.CreateSecretVersion(ctx, version); err != nil {
 		return service.Secret{}, err
 	}
 	return s.Get(ctx, service.SecretRef{WorkspaceID: rec.WorkspaceID, VaultID: rec.VaultID, SecretID: rec.ID})
+}
+
+func (s *secretStore) CreateMany(ctx context.Context, recs []*service.NewSecretRecord) error {
+	secrets := make([]sqlc.CreateSecretsParams, len(recs))
+	versions := make([]sqlc.CreateSecretVersionsParams, len(recs))
+	for i, rec := range recs {
+		secret, version := createParams(rec)
+		secrets[i], versions[i] = sqlc.CreateSecretsParams(secret), sqlc.CreateSecretVersionsParams(version)
+	}
+	q := s.queries(ctx)
+	var failed error
+	note := func(_ int, err error) { failed = cmp.Or(failed, err) }
+	q.CreateSecrets(ctx, secrets).Exec(note)
+	if failed != nil {
+		return failed
+	}
+	q.CreateSecretVersions(ctx, versions).Exec(note)
+	return failed
 }
 
 func nullEnvironmentTag(v service.EnvironmentTag) sqlc.NullEnvironmentTag {
@@ -207,14 +233,14 @@ func (s *secretStore) List(ctx context.Context, workspaceID, vaultID uuid.UUID, 
 	page := service.SecretPage{Secrets: make([]service.Secret, len(rows))}
 	for i := range rows {
 		r := &rows[i]
-		page.Secrets[i] = toSecret(&sqlc.GetSecretRow{
+		page.Secrets[i] = toSecret(&sqlc.Secret{
 			ID: r.ID, VaultID: r.VaultID, WorkspaceID: r.WorkspaceID, Type: r.Type, Label: r.Label,
 			Description: r.Description, Tags: r.Tags, EnvironmentTag: r.EnvironmentTag,
 			CurrentVersionID: r.CurrentVersionID, ExpiresAt: r.ExpiresAt, Status: r.Status,
 			CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
-			DeletedAt: r.DeletedAt, CurrentVersionNumber: r.CurrentVersionNumber,
+			DeletedAt:       r.DeletedAt,
 			RotateEveryDays: r.RotateEveryDays, RotatedAt: r.RotatedAt,
-		})
+		}, r.CurrentVersionNumber.Int32)
 		page.Secrets[i].SearchRank = int(r.SearchRank)
 		page.Total = int(r.TotalCount)
 	}
@@ -266,14 +292,14 @@ func (s *secretStore) Search(ctx context.Context, workspaceID, viewerID uuid.UUI
 	out := make([]service.SecretSearchResult, len(rows))
 	for i := range rows {
 		r := &rows[i]
-		sec := toSecret(&sqlc.GetSecretRow{
+		sec := toSecret(&sqlc.Secret{
 			ID: r.ID, VaultID: r.VaultID, WorkspaceID: r.WorkspaceID, Type: r.Type, Label: r.Label,
 			Description: r.Description, Tags: r.Tags, EnvironmentTag: r.EnvironmentTag,
 			CurrentVersionID: r.CurrentVersionID, ExpiresAt: r.ExpiresAt, Status: r.Status,
 			CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
-			DeletedAt: r.DeletedAt, CurrentVersionNumber: r.CurrentVersionNumber,
+			DeletedAt:       r.DeletedAt,
 			RotateEveryDays: r.RotateEveryDays, RotatedAt: r.RotatedAt,
-		})
+		}, r.CurrentVersionNumber.Int32)
 		sec.SearchRank = int(r.SearchRank)
 		out[i] = service.SecretSearchResult{Secret: sec, VaultName: r.VaultName}
 	}
@@ -291,7 +317,20 @@ func (s *secretStore) Get(ctx context.Context, ref service.SecretRef) (service.S
 		}
 		return service.Secret{}, err
 	}
-	return toSecret(&r), nil
+	return toSecret(&r.Secret, r.CurrentVersionNumber.Int32), nil
+}
+
+func (s *secretStore) GetWithVersion(ctx context.Context, ref service.SecretRef) (service.Secret, service.SecretVersion, error) {
+	r, err := s.queries(ctx).GetSecretWithVersion(ctx, sqlc.GetSecretWithVersionParams{
+		ID: toPgUUID(ref.SecretID), VaultID: toPgUUID(ref.VaultID), WorkspaceID: toPgUUID(ref.WorkspaceID),
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return service.Secret{}, service.SecretVersion{}, service.ErrSecretNotFound
+		}
+		return service.Secret{}, service.SecretVersion{}, err
+	}
+	return toSecret(&r.Secret, r.SecretVersion.VersionNumber), toSecretVersion(&r.SecretVersion), nil
 }
 
 func (s *secretStore) CurrentVersion(ctx context.Context, ref service.SecretRef) (service.SecretVersion, error) {
@@ -393,14 +432,13 @@ func (s *secretStore) ListForHealth(ctx context.Context, workspaceID uuid.UUID, 
 	for i := range rows {
 		r := &rows[i]
 		out[i] = service.SealedSecret{
-			Secret: toSecret(&sqlc.GetSecretRow{
+			Secret: toSecret(&sqlc.Secret{
 				ID: r.ID, VaultID: r.VaultID, WorkspaceID: r.WorkspaceID, Type: r.Type, Label: r.Label,
 				Description: r.Description, Tags: r.Tags, EnvironmentTag: r.EnvironmentTag,
 				CurrentVersionID: r.CurrentVersionID, ExpiresAt: r.ExpiresAt, Status: r.Status,
 				CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, DeletedAt: r.DeletedAt,
-				CurrentVersionNumber: pgtype.Int4{Int32: r.CurrentVersionNumber, Valid: true},
-				RotateEveryDays:      r.RotateEveryDays, RotatedAt: r.RotatedAt,
-			}),
+				RotateEveryDays: r.RotateEveryDays, RotatedAt: r.RotatedAt,
+			}, r.CurrentVersionNumber),
 			VaultName: r.VaultName, VersionID: uuid.UUID(r.VersionID.Bytes), FieldsEnc: r.FieldsEnc,
 		}
 	}

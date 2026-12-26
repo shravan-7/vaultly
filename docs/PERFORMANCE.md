@@ -89,3 +89,5 @@ What it found:
 2. **The access check was planned again in every query.** `can_open_vault` was an SQL function. In PL/pgSQL it keeps its plan: 0.025 ms for a vault, not 0.24.
 3. **The health check sorted all the secrets again for each 200** it read. It now asks for the order once.
 4. **Postgres kept a bad plan for lists with many optional filters.** After five runs on a connection it may settle for one plan for any values, which took three times as long for the share links. Those lists are now planned each time (`custom_plan.go`).
+5. **Admitting a request took four queries, five for owners and admins.** It now takes two: the token with its user, and the workspace with their role. That's little on one machine, and a lot when each query crosses a network. A test holds it there (`request_queries_test.go`).
+6. **An import wrote its secrets one by one**, three queries each. It now sends them together: 0.21 s for 1,000, not 0.5.

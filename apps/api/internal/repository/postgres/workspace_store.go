@@ -110,6 +110,21 @@ func (s *workspaceStore) ListForMember(ctx context.Context, userID uuid.UUID) ([
 	return out, nil
 }
 
+func (s *workspaceStore) GetForUser(ctx context.Context, id, userID uuid.UUID) (service.Workspace, error) {
+	r, err := s.queries(ctx).GetWorkspaceForUser(ctx, sqlc.GetWorkspaceForUserParams{ID: toPgUUID(id), UserID: toPgUUID(userID)})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return service.Workspace{}, service.ErrWorkspaceNotFound
+		}
+		return service.Workspace{}, err
+	}
+	ws := toWorkspace(&r.Workspace)
+	if r.Role.Valid {
+		ws.Role = service.WorkspaceRole(r.Role.WorkspaceRole)
+	}
+	return ws, nil
+}
+
 func (s *workspaceStore) GetByID(ctx context.Context, id uuid.UUID) (service.Workspace, error) {
 	w, err := s.queries(ctx).GetWorkspaceByID(ctx, toPgUUID(id))
 	if err != nil {

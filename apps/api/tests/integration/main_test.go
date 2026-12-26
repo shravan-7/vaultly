@@ -197,7 +197,12 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	}
 
-	pool, err := pgxpool.New(ctx, connStr)
+	poolConfig, err := pgxpool.ParseConfig(connStr)
+	if err != nil {
+		log.Fatalf("integration harness: parse database url: %v", err)
+	}
+	poolConfig.ConnConfig.Tracer = &queries
+	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {
 		log.Printf("integration tests skipped: connect: %v", err)
 		_ = container.Terminate(ctx)

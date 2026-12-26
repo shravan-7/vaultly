@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -49,6 +50,32 @@ func TestRequireManagerTwoFactor(t *testing.T) {
 				require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
 				assert.Equal(t, "two_factor_required", body.Error.Code)
 			}
+		})
+	}
+}
+
+// The gates use the user the token check read, and look up only one it didn't.
+func TestGates_UseTheCheckedUser(t *testing.T) {
+	id := uuid.New()
+	secured := service.User{ID: id, EmailVerified: true, TOTPEnabled: true}
+	for name, c := range map[string]struct {
+		checked, stored service.User
+		wantStatus      int
+	}{
+		"read with the token":    {secured, service.User{}, http.StatusNoContent},
+		"not read":               {service.User{}, secured, http.StatusNoContent},
+		"read, and not verified": {service.User{ID: id, TOTPEnabled: true}, secured, http.StatusForbidden},
+		"read, without a factor": {service.User{ID: id, EmailVerified: true}, secured, http.StatusForbidden},
+		"someone else was read":  {service.User{ID: uuid.New(), EmailVerified: true, TOTPEnabled: true}, service.User{}, http.StatusForbidden},
+	} {
+		t.Run(name, func(t *testing.T) {
+			users := &userLookupStub{user: c.stored}
+			auth := middleware.NewAuthMiddleware(&tokenValidatorStub{claims: accessClaims(id, uuid.New(), time.Now())},
+				&revocationCheckerStub{user: c.checked})
+			h := auth.RequireAuth()(middleware.RequireVerifiedEmail(users, zap.NewNop())(
+				middleware.RequireOwnerTwoFactor(users, zap.NewNop())(
+					http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))))
+			assert.Equal(t, c.wantStatus, serveBearer(h).Code)
 		})
 	}
 }

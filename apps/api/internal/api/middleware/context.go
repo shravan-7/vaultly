@@ -5,6 +5,8 @@ import (
 	"errors"
 
 	"github.com/google/uuid"
+
+	"github.com/shravan-7/vaultly/internal/service"
 )
 
 // Sentinel errors for UserIDFromContext. These are programming errors — the auth
@@ -43,6 +45,23 @@ func UserIDFromContext(ctx context.Context) (uuid.UUID, error) {
 		return uuid.Nil, errInvalidUserIDType
 	}
 	return id, nil
+}
+
+// userKey carries the user the token check read, so the gates after it needn't
+// read them again.
+type userKey struct{}
+
+func withUser(ctx context.Context, u *service.User) context.Context {
+	return context.WithValue(ctx, userKey{}, u)
+}
+
+// currentUser is the request's user: the one the token check read, or, when
+// it read none (a service token, a deleted account), looked up.
+func currentUser(ctx context.Context, users UserLookup, userID uuid.UUID) (service.User, error) {
+	if u, ok := ctx.Value(userKey{}).(*service.User); ok && u.ID == userID && userID != uuid.Nil {
+		return *u, nil
+	}
+	return users.GetUserByID(ctx, userID)
 }
 
 // refreshTokenIDKey carries the access token's rti claim: the refresh token

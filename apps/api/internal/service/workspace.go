@@ -72,9 +72,11 @@ type WorkspaceStore interface {
 	// ListForMember returns the live workspaces the user is a live member
 	// of, oldest first, each with the user's Role.
 	ListForMember(ctx context.Context, userID uuid.UUID) ([]Workspace, error)
-	// GetByID returns a live workspace regardless of membership, or
-	// ErrWorkspaceNotFound. It carries no counts: every workspace request
-	// reads it.
+	// GetForUser returns a live workspace with userID's Role, which is empty
+	// if they aren't a live member, or ErrWorkspaceNotFound. It carries no
+	// counts: every workspace request reads it.
+	GetForUser(ctx context.Context, id, userID uuid.UUID) (Workspace, error)
+	// GetByID returns a live workspace, or ErrWorkspaceNotFound.
 	GetByID(ctx context.Context, id uuid.UUID) (Workspace, error)
 	// CountContents counts a workspace's live vaults, and the secrets in the
 	// ones viewerID can open (ADR-044).
@@ -212,18 +214,13 @@ func (s *WorkspaceService) Authorize(ctx context.Context, userID, workspaceID uu
 // membership is Authorize from any address: only for leaving, which ends the
 // caller's own access.
 func (s *WorkspaceService) membership(ctx context.Context, userID, workspaceID uuid.UUID) (Workspace, error) {
-	ws, err := s.store.GetByID(ctx, workspaceID)
+	ws, err := s.store.GetForUser(ctx, workspaceID, userID)
 	if err != nil {
 		return Workspace{}, err
 	}
-	m, err := s.members.GetLive(ctx, workspaceID, userID)
-	if errors.Is(err, ErrMembershipNotFound) {
+	if ws.Role == "" {
 		return Workspace{}, ErrWorkspaceForbidden
 	}
-	if err != nil {
-		return Workspace{}, err
-	}
-	ws.Role = m.Role
 	return ws, nil
 }
 

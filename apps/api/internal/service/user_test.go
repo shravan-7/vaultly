@@ -92,20 +92,20 @@ func TestUserService_ResetPassword_RevokesOutstandingAccessTokens(t *testing.T) 
 	// An access token issued a few seconds before the reset (iat is whole seconds).
 	issuedBefore := time.Now().Add(-5 * time.Second).Truncate(time.Second)
 	jti := uuid.New()
-	revoked, err := accessSvc.IsRevoked(ctx, jti, user.ID, issuedBefore, nil)
+	check, err := accessSvc.Check(ctx, jti, user.ID, issuedBefore, nil)
 	require.NoError(t, err)
-	require.False(t, revoked, "precondition: token is live before the reset")
+	require.False(t, check.Revoked, "precondition: token is live before the reset")
 
 	require.NoError(t, svc.ResetPassword(ctx, box.resetToken(ctx, t, svc, user.Email), "NewPassword456!"))
 
-	revoked, err = accessSvc.IsRevoked(ctx, jti, user.ID, issuedBefore, nil)
+	check, err = accessSvc.Check(ctx, jti, user.ID, issuedBefore, nil)
 	require.NoError(t, err)
-	assert.True(t, revoked, "a pre-reset access token must be revoked by the password change")
+	assert.True(t, check.Revoked, "a pre-reset access token must be revoked by the password change")
 
 	// Another user's tokens are untouched.
-	revoked, err = accessSvc.IsRevoked(ctx, uuid.New(), uuid.New(), issuedBefore, nil)
+	check, err = accessSvc.Check(ctx, uuid.New(), uuid.New(), issuedBefore, nil)
 	require.NoError(t, err)
-	assert.False(t, revoked)
+	assert.False(t, check.Revoked)
 }
 
 func TestUserService_RegisterUser(t *testing.T) {

@@ -43,6 +43,12 @@ type Querier interface {
 	// expired, its account and workspace live. Membership is checked after,
 	// by RequireWorkspace.
 	AuthenticateServiceAccountToken(ctx context.Context, tokenHash []byte) (AuthenticateServiceAccountTokenRow, error)
+	// The per-request check, with the token's user, whom the next gates ask about
+	// (no row: there is no such user). A token is revoked if its jti is denylisted,
+	// or if it was issued at or before the user's cutoff. issued_at is the token's
+	// iat, which JWTs carry at second precision, so a token minted in the same
+	// second as the cutoff is treated as revoked (fail closed). See ADR-024.
+	CheckAccessToken(ctx context.Context, arg CheckAccessTokenParams) (CheckAccessTokenRow, error)
 	// Spends a live token and returns what it changes. Conditional, so two
 	// requests racing with one link can't both apply it.
 	ClaimEmailChangeToken(ctx context.Context, tokenHash string) (ClaimEmailChangeTokenRow, error)
@@ -156,6 +162,9 @@ type Querier interface {
 	// Links to send a secret with (ADR-092).
 	CreateSecretRequest(ctx context.Context, arg CreateSecretRequestParams) (SecretRequest, error)
 	CreateSecretVersion(ctx context.Context, arg CreateSecretVersionParams) (SecretVersion, error)
+	CreateSecretVersions(ctx context.Context, arg []CreateSecretVersionsParams) *CreateSecretVersionsBatchResults
+	// CreateSecret for many, sent together.
+	CreateSecrets(ctx context.Context, arg []CreateSecretsParams) *CreateSecretsBatchResults
 	CreateServiceAccount(ctx context.Context, arg CreateServiceAccountParams) error
 	CreateServiceAccountToken(ctx context.Context, arg CreateServiceAccountTokenParams) (ServiceAccountToken, error)
 	// Service accounts and their tokens (Slice 8.1, ADR-065).
@@ -284,6 +293,8 @@ type Querier interface {
 	GetSecretVault(ctx context.Context, arg GetSecretVaultParams) (pgtype.UUID, error)
 	GetSecretVersion(ctx context.Context, arg GetSecretVersionParams) (GetSecretVersionRow, error)
 	GetSecretVersionByID(ctx context.Context, arg GetSecretVersionByIDParams) (SecretVersion, error)
+	// A secret and its current version, from the same moment.
+	GetSecretWithVersion(ctx context.Context, arg GetSecretWithVersionParams) (GetSecretWithVersionRow, error)
 	// One live account, with the list's columns.
 	GetServiceAccount(ctx context.Context, arg GetServiceAccountParams) (GetServiceAccountRow, error)
 	GetShareLink(ctx context.Context, arg GetShareLinkParams) (GetShareLinkRow, error)
@@ -310,11 +321,13 @@ type Querier interface {
 	// only their own" (ADR-042).
 	GetVisibleShareLink(ctx context.Context, arg GetVisibleShareLinkParams) (GetVisibleShareLinkRow, error)
 	GetWebhookDelivery(ctx context.Context, arg GetWebhookDeliveryParams) (WebhookDelivery, error)
-	// Not membership-filtered on purpose: the service must tell "no such
-	// workspace" (404) from "not yours" (403). Runs on every workspace request,
-	// so it counts nothing (Slice 11.4).
 	GetWorkspaceByID(ctx context.Context, id pgtype.UUID) (Workspace, error)
 	GetWorkspaceBySlug(ctx context.Context, slug string) (Workspace, error)
+	// A workspace and user_id's role in it, null if they're no member: not
+	// filtered, as the service must tell "no such workspace" (404) from "not
+	// yours" (403). Runs on every workspace request, so it counts nothing
+	// (Slice 11.4).
+	GetWorkspaceForUser(ctx context.Context, arg GetWorkspaceForUserParams) (GetWorkspaceForUserRow, error)
 	// Whether the account has signed in from any browser but this one.
 	HasOtherDevice(ctx context.Context, arg HasOtherDeviceParams) (bool, error)
 	// An open invitation (not accepted, revoked or expired) to a live workspace.
@@ -333,11 +346,6 @@ type Querier interface {
 	InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) error
 	// The instance audit log (Slice 7.4, ADR-064).
 	InsertInstanceAuditLog(ctx context.Context, arg InsertInstanceAuditLogParams) error
-	// The per-request check: a token is revoked if its jti is denylisted, or if it
-	// was issued at or before the user's cutoff. issued_at is the token's iat,
-	// which JWTs carry at second precision, so a token minted in the same second as
-	// the cutoff is treated as revoked (fail closed). See ADR-024.
-	IsAccessTokenRevoked(ctx context.Context, arg IsAccessTokenRevokedParams) (bool, error)
 	IsLiveMemberByEmail(ctx context.Context, arg IsLiveMemberByEmailParams) (bool, error)
 	LeaveGroups(ctx context.Context, arg LeaveGroupsParams) error
 	// A workspace's requests, pending first, then newest first. requester_id

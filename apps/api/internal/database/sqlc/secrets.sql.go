@@ -422,27 +422,8 @@ type GetSecretParams struct {
 }
 
 type GetSecretRow struct {
-	ID                   pgtype.UUID        `json:"id"`
-	VaultID              pgtype.UUID        `json:"vault_id"`
-	WorkspaceID          pgtype.UUID        `json:"workspace_id"`
-	Type                 SecretType         `json:"type"`
-	Label                string             `json:"label"`
-	Description          string             `json:"description"`
-	Tags                 []string           `json:"tags"`
-	EnvironmentTag       EnvironmentTag     `json:"environment_tag"`
-	CurrentVersionID     pgtype.UUID        `json:"current_version_id"`
-	ExpiresAt            pgtype.Timestamptz `json:"expires_at"`
-	Status               SecretStatus       `json:"status"`
-	CreatedBy            pgtype.UUID        `json:"created_by"`
-	CreatedAt            pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt            pgtype.Timestamptz `json:"updated_at"`
-	DeletedAt            pgtype.Timestamptz `json:"deleted_at"`
-	ExpiryWarnedAt       pgtype.Timestamptz `json:"expiry_warned_at"`
-	OriginID             pgtype.UUID        `json:"origin_id"`
-	RotateEveryDays      pgtype.Int4        `json:"rotate_every_days"`
-	RotatedAt            pgtype.Timestamptz `json:"rotated_at"`
-	RotationWarnedAt     pgtype.Timestamptz `json:"rotation_warned_at"`
-	CurrentVersionNumber pgtype.Int4        `json:"current_version_number"`
+	Secret               Secret      `json:"secret"`
+	CurrentVersionNumber pgtype.Int4 `json:"current_version_number"`
 }
 
 // Includes trashed secrets, so the trash can be viewed and restored.
@@ -450,26 +431,26 @@ func (q *Queries) GetSecret(ctx context.Context, arg GetSecretParams) (GetSecret
 	row := q.db.QueryRow(ctx, getSecret, arg.ID, arg.VaultID, arg.WorkspaceID)
 	var i GetSecretRow
 	err := row.Scan(
-		&i.ID,
-		&i.VaultID,
-		&i.WorkspaceID,
-		&i.Type,
-		&i.Label,
-		&i.Description,
-		&i.Tags,
-		&i.EnvironmentTag,
-		&i.CurrentVersionID,
-		&i.ExpiresAt,
-		&i.Status,
-		&i.CreatedBy,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.DeletedAt,
-		&i.ExpiryWarnedAt,
-		&i.OriginID,
-		&i.RotateEveryDays,
-		&i.RotatedAt,
-		&i.RotationWarnedAt,
+		&i.Secret.ID,
+		&i.Secret.VaultID,
+		&i.Secret.WorkspaceID,
+		&i.Secret.Type,
+		&i.Secret.Label,
+		&i.Secret.Description,
+		&i.Secret.Tags,
+		&i.Secret.EnvironmentTag,
+		&i.Secret.CurrentVersionID,
+		&i.Secret.ExpiresAt,
+		&i.Secret.Status,
+		&i.Secret.CreatedBy,
+		&i.Secret.CreatedAt,
+		&i.Secret.UpdatedAt,
+		&i.Secret.DeletedAt,
+		&i.Secret.ExpiryWarnedAt,
+		&i.Secret.OriginID,
+		&i.Secret.RotateEveryDays,
+		&i.Secret.RotatedAt,
+		&i.Secret.RotationWarnedAt,
 		&i.CurrentVersionNumber,
 	)
 	return i, err
@@ -578,6 +559,65 @@ func (q *Queries) GetSecretVersionByID(ctx context.Context, arg GetSecretVersion
 		&i.CreatedAt,
 		&i.RestoredFromVersionID,
 		&i.ValuesSince,
+	)
+	return i, err
+}
+
+const getSecretWithVersion = `-- name: GetSecretWithVersion :one
+SELECT s.id, s.vault_id, s.workspace_id, s.type, s.label, s.description, s.tags, s.environment_tag, s.current_version_id, s.expires_at, s.status, s.created_by, s.created_at, s.updated_at, s.deleted_at, s.expiry_warned_at, s.origin_id, s.rotate_every_days, s.rotated_at, s.rotation_warned_at, v.id, v.secret_id, v.workspace_id, v.version_number, v.version_label, v.fields_enc, v.created_by, v.created_at, v.restored_from_version_id, v.values_since
+FROM secrets s
+JOIN secret_versions v ON v.id = s.current_version_id
+WHERE s.id = $1
+  AND s.vault_id = $2
+  AND s.workspace_id = $3
+`
+
+type GetSecretWithVersionParams struct {
+	ID          pgtype.UUID `json:"id"`
+	VaultID     pgtype.UUID `json:"vault_id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+}
+
+type GetSecretWithVersionRow struct {
+	Secret        Secret        `json:"secret"`
+	SecretVersion SecretVersion `json:"secret_version"`
+}
+
+// A secret and its current version, from the same moment.
+func (q *Queries) GetSecretWithVersion(ctx context.Context, arg GetSecretWithVersionParams) (GetSecretWithVersionRow, error) {
+	row := q.db.QueryRow(ctx, getSecretWithVersion, arg.ID, arg.VaultID, arg.WorkspaceID)
+	var i GetSecretWithVersionRow
+	err := row.Scan(
+		&i.Secret.ID,
+		&i.Secret.VaultID,
+		&i.Secret.WorkspaceID,
+		&i.Secret.Type,
+		&i.Secret.Label,
+		&i.Secret.Description,
+		&i.Secret.Tags,
+		&i.Secret.EnvironmentTag,
+		&i.Secret.CurrentVersionID,
+		&i.Secret.ExpiresAt,
+		&i.Secret.Status,
+		&i.Secret.CreatedBy,
+		&i.Secret.CreatedAt,
+		&i.Secret.UpdatedAt,
+		&i.Secret.DeletedAt,
+		&i.Secret.ExpiryWarnedAt,
+		&i.Secret.OriginID,
+		&i.Secret.RotateEveryDays,
+		&i.Secret.RotatedAt,
+		&i.Secret.RotationWarnedAt,
+		&i.SecretVersion.ID,
+		&i.SecretVersion.SecretID,
+		&i.SecretVersion.WorkspaceID,
+		&i.SecretVersion.VersionNumber,
+		&i.SecretVersion.VersionLabel,
+		&i.SecretVersion.FieldsEnc,
+		&i.SecretVersion.CreatedBy,
+		&i.SecretVersion.CreatedAt,
+		&i.SecretVersion.RestoredFromVersionID,
+		&i.SecretVersion.ValuesSince,
 	)
 	return i, err
 }

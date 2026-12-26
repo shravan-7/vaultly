@@ -177,6 +177,24 @@ func (s *SecretStore) Get(_ context.Context, ref service.SecretRef) (service.Sec
 	return s.snapshot(sec), nil
 }
 
+func (s *SecretStore) GetWithVersion(ctx context.Context, ref service.SecretRef) (service.Secret, service.SecretVersion, error) {
+	sec, err := s.Get(ctx, ref)
+	if err != nil {
+		return service.Secret{}, service.SecretVersion{}, err
+	}
+	v, err := s.CurrentVersion(ctx, ref)
+	return sec, v, err
+}
+
+func (s *SecretStore) CreateMany(ctx context.Context, recs []*service.NewSecretRecord) error {
+	for _, rec := range recs {
+		if _, err := s.Create(ctx, rec); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *SecretStore) CurrentVersion(_ context.Context, ref service.SecretRef) (service.SecretVersion, error) {
 	workspaceID, vaultID, id := ref.WorkspaceID, ref.VaultID, ref.SecretID
 	s.mu.Lock()

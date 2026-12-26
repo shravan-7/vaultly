@@ -18,7 +18,7 @@ import (
 //   - RevokeAllForUser sets a per-user cutoff: every token issued at or before
 //     it is rejected (a password change ends every session).
 //
-// IsRevoked is the per-request check the auth middleware runs on every
+// Check is the per-request check the auth middleware runs on every
 // signature-valid token.
 type AccessTokenService struct {
 	store AccessTokenRevocationStore
@@ -68,13 +68,13 @@ func (s *AccessTokenService) RevokeAllForUser(ctx context.Context, userID uuid.U
 	return nil
 }
 
-// IsRevoked reports whether an otherwise valid access token has been revoked,
-// either by jti or by the user's cutoff.
+// Check reports whether an otherwise valid access token has been revoked,
+// either by jti or by the user's cutoff, and whose it is.
 //
 // JWT iat has second precision, so a token issued in the same wall-clock second
 // as a cutoff cannot be ordered against it and is treated as revoked (fail
 // closed). In practice that only affects a token minted within one second
 // after a password reset; the client's refresh path recovers.
-func (s *AccessTokenService) IsRevoked(ctx context.Context, jti, userID uuid.UUID, issuedAt time.Time, refreshTokenID *uuid.UUID) (bool, error) {
-	return s.store.IsRevoked(ctx, jti, userID, issuedAt, refreshTokenID)
+func (s *AccessTokenService) Check(ctx context.Context, jti, userID uuid.UUID, issuedAt time.Time, refreshTokenID *uuid.UUID) (TokenCheck, error) {
+	return s.store.Check(ctx, jti, userID, issuedAt, refreshTokenID)
 }

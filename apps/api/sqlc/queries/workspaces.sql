@@ -31,10 +31,19 @@ JOIN workspace_memberships m
 WHERE w.deleted_at IS NULL
 ORDER BY w.created_at, w.id;
 
+-- name: GetWorkspaceForUser :one
+-- A workspace and user_id's role in it, null if they're no member: not
+-- filtered, as the service must tell "no such workspace" (404) from "not
+-- yours" (403). Runs on every workspace request, so it counts nothing
+-- (Slice 11.4).
+SELECT sqlc.embed(w), m.role
+FROM workspaces w
+LEFT JOIN workspace_memberships m
+       ON m.workspace_id = w.id AND m.user_id = @user_id AND m.removed_at IS NULL
+WHERE w.id = @id
+  AND w.deleted_at IS NULL;
+
 -- name: GetWorkspaceByID :one
--- Not membership-filtered on purpose: the service must tell "no such
--- workspace" (404) from "not yours" (403). Runs on every workspace request,
--- so it counts nothing (Slice 11.4).
 SELECT *
 FROM workspaces
 WHERE id = @id

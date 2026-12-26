@@ -24,11 +24,7 @@ func (s *SecretService) Outline(ctx context.Context, ref SecretRef) ([]OutlineFi
 	if _, err := requirePermission(ctx, ref.WorkspaceID, PermRevealSecrets); err != nil {
 		return nil, err
 	}
-	secret, err := s.Get(ctx, ref)
-	if err != nil {
-		return nil, err
-	}
-	version, err := s.store.CurrentVersion(ctx, ref)
+	secret, version, err := s.getWithVersion(ctx, ref)
 	if err != nil {
 		return nil, err
 	}
