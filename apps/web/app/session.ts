@@ -30,6 +30,8 @@ async function renew(): Promise<Answer> {
       const res = await fetch(`${API_BASE_URL}${REFRESH_PATH}`, {
         method: "POST",
         credentials: "include",
+        // Finishes when the page is left meanwhile, so the new cookie arrives.
+        keepalive: true,
         signal,
       });
       if (res.ok) {

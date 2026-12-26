@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { authStore } from "@/lib/auth/store";
 import { rememberSignIns, requireSession, skipIfSignedIn } from "./session";
 
-const answer = vi.fn<(url: string) => Promise<Response>>();
+const answer = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
 const json = (status: number, data?: unknown) =>
   Promise.resolve(new Response(JSON.stringify({ data }), { status }));
 const hrefOf = async (going: Promise<void>) => {
@@ -38,6 +38,12 @@ it("lets the page open when there's a session, asking once", async () => {
   await requireSession("/trash");
   expect(answer).toHaveBeenCalledTimes(2);
   expect(authStore.getState().user).toEqual({ id: "u1" });
+});
+
+it("lets the refresh finish when the page is left meanwhile", async () => {
+  answer.mockImplementation(() => json(401));
+  await hrefOf(requireSession("/vaults"));
+  expect(answer.mock.lastCall?.[1]).toMatchObject({ keepalive: true });
 });
 
 it("opens the page when the API can't be reached: the shell keeps asking", async () => {

@@ -63,6 +63,14 @@ on every device. Nothing was stolen; the user just had two tabs open.
      §1 retry, `409 refresh_superseded`, and the client's §4 retry loop.
    - This is the "reuse interval" that Auth0 and Okta use.
 
+6. **The web client loses as few responses as it can** (*added 2026-12-26*).
+   §5 makes up for one lost response, so two in a row still ended the session.
+   - The refresh on page load is sent with `keepalive`: it finishes, and its
+     cookie is kept, when the page is left meanwhile.
+   - When a refresh gets no answer, the requests waiting for it fail. Sent
+     without a token, their 401 would start a second refresh from a page that
+     is going away.
+
 ## Consequences
 
 - **Cost:** a thief who replays a stolen token within 10 seconds of the
@@ -85,4 +93,5 @@ on every device. Nothing was stolen; the user just had two tabs open.
 - Code: `internal/service/refresh_token.go`, `internal/service/refresh_successor.go`,
   `internal/refreshsuccessor/` (Redis), `sqlc/queries/users.sql`,
   `migrations/000015_refresh_rotated_at.*`, `internal/api/handler/user.go`
-- Web: `lib/auth/refresh.ts`, `lib/auth/constants.ts`
+- Web: `app/session.ts`, `lib/auth/refresh.ts`, `lib/auth/interceptors.ts`,
+  `lib/auth/constants.ts`

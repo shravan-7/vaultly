@@ -26,6 +26,11 @@ refuses a tag without one.
 `NEXT_PUBLIC_API_URL` is now `VITE_API_URL`, and the container needs
 `CONNECT_SRC` set to that origin.
 
+### Fixed
+
+- Reloading or leaving pages in quick succession could sign you out on every
+  device, mostly in Firefox: the browser dropped the renewed session on its way.
+
 ## [0.8.0] - 2026-12-25
 
 In short: a new look and layout, much more to do from search, from lists and on a secret's page, and two fixes
