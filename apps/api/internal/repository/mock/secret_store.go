@@ -473,13 +473,13 @@ func (s *SecretStore) Tags(_ context.Context, workspaceID, _ uuid.UUID) ([]servi
 }
 
 // ExpireDue implements service.SecretExpiryStore over the same rows.
-func (s *SecretStore) ExpireDue(_ context.Context) ([]service.ExpiredSecret, error) {
+func (s *SecretStore) ExpireDue(_ context.Context, limit int) ([]service.ExpiredSecret, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []service.ExpiredSecret
 	now := time.Now()
 	for _, sec := range s.secrets {
-		if sec.Status == service.SecretStatusActive && sec.ExpiresAt != nil && !sec.ExpiresAt.After(now) {
+		if len(out) < limit && sec.Status == service.SecretStatusActive && sec.ExpiresAt != nil && !sec.ExpiresAt.After(now) {
 			sec.Status = service.SecretStatusExpired
 			out = append(out, service.ExpiredSecret{
 				ID: sec.ID, WorkspaceID: sec.WorkspaceID, VaultID: sec.VaultID, Label: sec.Label, ExpiresAt: *sec.ExpiresAt,

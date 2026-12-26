@@ -31,6 +31,10 @@ disk.
 - A request in a workspace asks the database two questions before its own, not
   four or five, which shows most when the database is on another machine.
   Importing 1,000 secrets takes under half the time.
+- The API works on a request for at most 25 seconds, and then stops its queries
+  too. It hashes at most eight passwords at once, so its memory stays bounded
+  (ADR-105).
+- The daily job expires due secrets in batches.
 
 ## [0.9.0] - 2026-12-26
 

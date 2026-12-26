@@ -687,12 +687,12 @@ func (s *secretExpiryStore) Recipients(ctx context.Context, sec *service.Expirin
 	return out, nil
 }
 
-func (s *secretExpiryStore) ExpireDue(ctx context.Context) ([]service.ExpiredSecret, error) {
+func (s *secretExpiryStore) ExpireDue(ctx context.Context, limit int) ([]service.ExpiredSecret, error) {
 	q := sqlc.New(s.pool)
 	if tx, ok := txFromContext(ctx); ok {
 		q = sqlc.New(tx)
 	}
-	rows, err := q.ExpireDueSecrets(ctx)
+	rows, err := q.ExpireDueSecrets(ctx, int32(limit)) //nolint:gosec // a constant
 	if err != nil {
 		return nil, err
 	}

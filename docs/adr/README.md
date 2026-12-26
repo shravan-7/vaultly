@@ -109,3 +109,4 @@ later one changes it: the last column says so.
 | 102 | [One blue on white, open sections, and no vault colors](102-daylight-design.md) | |
 | 103 | [What isn't secret shows before the secret is opened](103-outline-of-a-secret.md) | |
 | 104 | [The web app is files, built by Vite, not a Next.js server](104-the-web-app-as-files.md) | Supersedes 004 |
+| 105 | [What one request, or a crowd of them, may take](105-what-one-request-may-take.md) | |

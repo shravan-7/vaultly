@@ -63,13 +63,7 @@ func TestEveryRouteIsInTheSpec(t *testing.T) {
 // answer, only be found.
 func everything(t *testing.T) chi.Router {
 	t.Helper()
-	h := &Handlers{}
-	v := reflect.ValueOf(h).Elem()
-	for i := range v.NumField() {
-		if f := v.Field(i); f.Kind() == reflect.Pointer {
-			f.Set(reflect.New(f.Type().Elem()))
-		}
-	}
+	h := allHandlers()
 	pass := func(next http.Handler) http.Handler { return next }
 	mw := Middleware{
 		Auth: middleware.NewAuthMiddleware(&jwt.Manager{}, nil), Workspace: pass, Verified: pass,
@@ -81,6 +75,17 @@ func everything(t *testing.T) chi.Router {
 	routes, ok := r.(chi.Router)
 	require.True(t, ok)
 	return routes
+}
+
+func allHandlers() *Handlers {
+	h := &Handlers{}
+	v := reflect.ValueOf(h).Elem()
+	for i := range v.NumField() {
+		if f := v.Field(i); f.Kind() == reflect.Pointer {
+			f.Set(reflect.New(f.Type().Elem()))
+		}
+	}
+	return h
 }
 
 func difference(a, b []string) []string {

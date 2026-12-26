@@ -221,60 +221,65 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, log, accessLogger *zap
 		// Nothing the API returns may be cached (Slice 7.1).
 		r.Use(middleware.NoStore)
 
-		// Auth routes (no auth required for login/register/refresh)
-		r.Route("/auth", func(r chi.Router) { mountAuth(r, h, mw, limits, g) })
-
-		mountPublic(r, h, limits)
-
-		// Protected routes (auth required)
+		// All but the live stream, which stays open, has to end (Deadline).
 		r.Group(func(r chi.Router) {
-			r.Use(mw.Auth.RequireAuth())
-			// Per-user budget (ADR-028). After RequireAuth, so it keys on
-			// the authenticated user, not the IP.
-			r.Use(limits.User)
-			r.Get("/users/me", h.User.GetMe)
-			mountAccount(r, h.Account, g.reverified)
-			if h.Admin != nil {
-				r.Route("/admin", func(r chi.Router) { mountAdmin(r, h.Admin, g.reverified) })
-			}
-			mountSessions(r, h.Sessions)
-			mountNotifications(r, h.Notifications)
-			// Sign out everywhere (ADR-025). Behind auth, unlike /auth/logout,
-			// so the caller is identified by a valid, non-revoked token.
-			r.Post("/auth/logout-all", h.User.LogoutAll)
-			// A fresh verification link for the signed-in user, paced to one a
-			// minute (Slice 2.1, ADR-040).
-			r.Post("/auth/email-verification/resend", h.User.ResendEmailVerification)
-			// Two-factor settings (Slice 4.2, ADR-049).
-			r.Get("/auth/2fa", h.TwoFactor.Status)
-			r.Post("/auth/2fa/totp/setup", h.TwoFactor.SetupTOTP)
-			r.Post("/auth/2fa/totp/enable", h.TwoFactor.EnableTOTP)
-			r.Post("/auth/2fa/totp/disable", h.TwoFactor.DisableTOTP)
-			r.Post("/auth/2fa/backup-codes", h.TwoFactor.RegenerateBackupCodes)
-			// Email codes (Slice 4.3, ADR-050).
-			r.Post("/auth/2fa/email/setup", h.TwoFactor.StartEmailOTP)
-			r.Post("/auth/2fa/email/enable", h.TwoFactor.EnableEmailOTP)
-			r.Post("/auth/2fa/email/disable", h.TwoFactor.DisableEmailOTP)
-			r.Post("/auth/2fa/email/code", h.TwoFactor.SendConfirmCode)
-			// Re-verification before sensitive actions (Slice 4.4, ADR-051).
-			r.Post("/auth/reverify", h.Reverify.Reverify)
-			// The invitee's side (Slice 2.5): the token is in the body.
-			r.Post("/invites/inspect", h.Invite.Inspect)
-			r.Post("/invites/accept", h.Invite.Accept)
+			r.Use(middleware.Deadline(middleware.RequestDeadline))
 
-			// Workspace management (Slice 1.2). The workspace comes from the
-			// path: these routes manage workspaces rather than act in one.
-			// All but the list need a verified email (Slice 4.1, ADR-048).
-			r.Route("/workspaces", func(r chi.Router) { mountWorkspaces(r, h, g) })
+			// Auth routes (no auth required for login/register/refresh)
+			r.Route("/auth", func(r chi.Router) { mountAuth(r, h, mw, limits, g) })
+
+			mountPublic(r, h, limits)
+
+			// Protected routes (auth required)
+			r.Group(func(r chi.Router) {
+				r.Use(mw.Auth.RequireAuth())
+				// Per-user budget (ADR-028). After RequireAuth, so it keys on
+				// the authenticated user, not the IP.
+				r.Use(limits.User)
+				r.Get("/users/me", h.User.GetMe)
+				mountAccount(r, h.Account, g.reverified)
+				if h.Admin != nil {
+					r.Route("/admin", func(r chi.Router) { mountAdmin(r, h.Admin, g.reverified) })
+				}
+				mountSessions(r, h.Sessions)
+				mountNotifications(r, h.Notifications)
+				// Sign out everywhere (ADR-025). Behind auth, unlike /auth/logout,
+				// so the caller is identified by a valid, non-revoked token.
+				r.Post("/auth/logout-all", h.User.LogoutAll)
+				// A fresh verification link for the signed-in user, paced to one a
+				// minute (Slice 2.1, ADR-040).
+				r.Post("/auth/email-verification/resend", h.User.ResendEmailVerification)
+				// Two-factor settings (Slice 4.2, ADR-049).
+				r.Get("/auth/2fa", h.TwoFactor.Status)
+				r.Post("/auth/2fa/totp/setup", h.TwoFactor.SetupTOTP)
+				r.Post("/auth/2fa/totp/enable", h.TwoFactor.EnableTOTP)
+				r.Post("/auth/2fa/totp/disable", h.TwoFactor.DisableTOTP)
+				r.Post("/auth/2fa/backup-codes", h.TwoFactor.RegenerateBackupCodes)
+				// Email codes (Slice 4.3, ADR-050).
+				r.Post("/auth/2fa/email/setup", h.TwoFactor.StartEmailOTP)
+				r.Post("/auth/2fa/email/enable", h.TwoFactor.EnableEmailOTP)
+				r.Post("/auth/2fa/email/disable", h.TwoFactor.DisableEmailOTP)
+				r.Post("/auth/2fa/email/code", h.TwoFactor.SendConfirmCode)
+				// Re-verification before sensitive actions (Slice 4.4, ADR-051).
+				r.Post("/auth/reverify", h.Reverify.Reverify)
+				// The invitee's side (Slice 2.5): the token is in the body.
+				r.Post("/invites/inspect", h.Invite.Inspect)
+				r.Post("/invites/accept", h.Invite.Accept)
+
+				// Workspace management (Slice 1.2). The workspace comes from the
+				// path: these routes manage workspaces rather than act in one.
+				// All but the list need a verified email (Slice 4.1, ADR-048).
+				r.Route("/workspaces", func(r chi.Router) { mountWorkspaces(r, h, g) })
+			})
+
+			mountWorkspaceGroup(r, h, mw, limits, g)
+
+			// Ping endpoint for testing
+			r.Get("/ping", func(w http.ResponseWriter, _ *http.Request) {
+				response.Success(w, http.StatusOK, map[string]any{"message": "pong"})
+			})
 		})
-
-		mountWorkspaceGroup(r, h, mw, limits, g)
 		mountLive(r, h.Live, mw, limits, g)
-
-		// Ping endpoint for testing
-		r.Get("/ping", func(w http.ResponseWriter, _ *http.Request) {
-			response.Success(w, http.StatusOK, map[string]any{"message": "pong"})
-		})
 	})
 
 	return r, nil
