@@ -417,6 +417,22 @@ func (q *Queries) ListShareLinkViews(ctx context.Context, arg ListShareLinkViews
 }
 
 const listShareLinks = `-- name: ListShareLinks :many
+WITH pairs AS MATERIALIZED (
+    -- Each creator and vault once: someone may have made a thousand links into
+    -- one. Materialized, or Postgres checks access before it drops the repeats.
+    SELECT DISTINCT ps.vault_id, pl.created_by
+    FROM share_links pl
+    JOIN secrets ps ON ps.id = pl.secret_id
+    WHERE pl.workspace_id = $2
+      AND ($4::uuid IS NULL OR pl.secret_id = $4::uuid)
+      AND ($5::uuid IS NULL OR pl.created_by = $5::uuid)
+), makers AS MATERIALIZED (
+    -- Those who can still open the vault. Looked up with IN, which hashes
+    -- them: a join compared every link with every pair.
+    SELECT p.vault_id, p.created_by
+    FROM pairs p
+    WHERE can_open_vault(p.vault_id, p.created_by)
+)
 SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.max_views, l.view_count,
        l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view, l.failed_unlocks, l.recipient,
        (l.password_hash IS NOT NULL)::bool AS password_protected,
@@ -438,13 +454,12 @@ CROSS JOIN LATERAL (
                ELSE 'active'
            END AS state
     FROM (SELECT (s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())
-                  AND can_open_vault(s.vault_id, l.created_by))::bool AS secret_live) x
+                  AND (s.vault_id, l.created_by) IN (SELECT mk.vault_id, mk.created_by FROM makers mk))::bool AS secret_live) x
 ) st
 WHERE l.workspace_id = $2
   AND v.deleted_at IS NULL
   AND s.deleted_at IS NULL
-  -- The viewer's access is decided once per vault (Slice 11.4). The creator's,
-  -- above, is asked for each link: each may have another creator.
+  -- The viewer's access is decided once per vault (Slice 11.4).
   AND s.vault_id = ANY(ARRAY(
       SELECT o.id FROM vaults o
       WHERE o.workspace_id = $2 AND o.deleted_at IS NULL

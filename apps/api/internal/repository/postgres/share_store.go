@@ -243,7 +243,7 @@ func (s *shareStore) List(ctx context.Context, workspaceID, viewerID uuid.UUID, 
 	if status != service.ShareStatusAll {
 		stateFilter = pgtype.Text{String: string(status), Valid: true}
 	}
-	rows, err := s.queries(ctx).ListShareLinks(ctx, sqlc.ListShareLinksParams{
+	rows, err := customPlanQueries(ctx, s.pool).ListShareLinks(ctx, sqlc.ListShareLinksParams{
 		WorkspaceID: toPgUUID(workspaceID),
 		ViewerID:    toPgUUID(viewerID),
 		SecretID:    optUUID(secretID),

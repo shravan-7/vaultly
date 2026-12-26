@@ -444,25 +444,32 @@ RETURNING s.id, s.workspace_id, s.vault_id, s.created_by, s.label,
           (s.rotated_at + make_interval(days => s.rotate_every_days))::timestamptz AS due_at,
           v.name AS vault_name, w.name AS workspace_name;
 
--- name: ListSecretsForHealth :many
--- Live secrets in the vaults the viewer can open, with their current values'
--- ciphertext, longest unchanged first (ADR-089), a batch after another.
--- total_count is of what's left, so all of them in the first batch.
-SELECT s.*, cv.version_number AS current_version_number, cv.id AS version_id, cv.fields_enc,
-       v.name AS vault_name, count(*) OVER () AS total_count
+-- name: ListSecretIDsForHealth :many
+-- Live secrets in the vaults the viewer can open, longest unchanged first
+-- (ADR-089), and how many there are.
+SELECT s.id, count(*) OVER () AS total_count
 FROM secrets s
-JOIN vaults v ON v.id = s.vault_id AND v.deleted_at IS NULL
-JOIN secret_versions cv ON cv.id = s.current_version_id
 WHERE s.workspace_id = @workspace_id
   AND s.deleted_at IS NULL
   AND s.vault_id = ANY(ARRAY(
       SELECT o.id FROM vaults o
       WHERE o.workspace_id = @workspace_id AND o.deleted_at IS NULL
         AND can_open_vault(o.id, @viewer_id)))
-  AND (sqlc.narg(after_id)::uuid IS NULL
-       OR (s.rotated_at, s.id) > (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid))
 ORDER BY s.rotated_at, s.id
 LIMIT @page_limit;
+
+-- name: ListSecretsForHealth :many
+-- Those of ids that are still live, with their current values' ciphertext,
+-- in the same order.
+SELECT s.*, cv.version_number AS current_version_number, cv.id AS version_id, cv.fields_enc,
+       v.name AS vault_name
+FROM secrets s
+JOIN vaults v ON v.id = s.vault_id AND v.deleted_at IS NULL
+JOIN secret_versions cv ON cv.id = s.current_version_id
+WHERE s.workspace_id = @workspace_id
+  AND s.deleted_at IS NULL
+  AND s.id = ANY(@ids::uuid[])
+ORDER BY s.rotated_at, s.id;
 
 -- name: ListSecretExpiryRecipients :many
 -- Who is told that a secret expires: the workspace's current owners and

@@ -345,7 +345,9 @@ type Querier interface {
 	// someone no longer a member is left out: nobody can act on it. decided
 	// keeps those an owner or admin has decided on, the last decision first.
 	ListAccessRequests(ctx context.Context, arg ListAccessRequestsParams) ([]ListAccessRequestsRow, error)
-	// Who appears in a workspace's log, for the actor filter.
+	// Who appears in a workspace's log, for the actor filter, each with their
+	// newest entry's email. It steps from one person to the next in
+	// audit_logs_actor_time_idx: DISTINCT would read every entry.
 	ListAuditActors(ctx context.Context, workspaceID pgtype.UUID) ([]ListAuditActorsRow, error)
 	// One page, newest first. The cursor is the (created_at, id) of the last row
 	// of the previous page (keyset pagination: no OFFSET, stable under inserts).
@@ -435,6 +437,9 @@ type Querier interface {
 	// admins, and the secret's creator if they are still a member who can open
 	// the vault. Resolved when the warning is claimed.
 	ListSecretExpiryRecipients(ctx context.Context, arg ListSecretExpiryRecipientsParams) ([]ListSecretExpiryRecipientsRow, error)
+	// Live secrets in the vaults the viewer can open, longest unchanged first
+	// (ADR-089), and how many there are.
+	ListSecretIDsForHealth(ctx context.Context, arg ListSecretIDsForHealthParams) ([]ListSecretIDsForHealthRow, error)
 	// Every version's ciphertext, oldest first: to tell which values are new.
 	ListSecretVersionValues(ctx context.Context, arg ListSecretVersionValuesParams) ([]SecretVersion, error)
 	// A secret's history, newest first, with each creator's email. Scoped
@@ -449,9 +454,8 @@ type Querier interface {
 	// cursor (after_*) pages by key, page_offset by position (the legacy page
 	// parameter).
 	ListSecrets(ctx context.Context, arg ListSecretsParams) ([]ListSecretsRow, error)
-	// Live secrets in the vaults the viewer can open, with their current values'
-	// ciphertext, longest unchanged first (ADR-089), a batch after another.
-	// total_count is of what's left, so all of them in the first batch.
+	// Those of ids that are still live, with their current values' ciphertext,
+	// in the same order.
 	ListSecretsForHealth(ctx context.Context, arg ListSecretsForHealthParams) ([]ListSecretsForHealthRow, error)
 	// Every token the account has had, live first, newest first.
 	ListServiceAccountTokens(ctx context.Context, arg ListServiceAccountTokensParams) ([]ListServiceAccountTokensRow, error)

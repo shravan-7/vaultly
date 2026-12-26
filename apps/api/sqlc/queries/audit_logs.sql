@@ -30,15 +30,14 @@ WHERE workspace_id = @workspace_id
        OR (sqlc.narg(resource_type)::text = 'vault_access' AND action LIKE 'vault.access\_%'))
   AND (sqlc.narg(action)::text IS NULL OR action = sqlc.narg(action)::text)
   -- An event about a vault: the vault itself, or one naming it in metadata
-  -- (secrets, share links, access requests).
+  -- (secrets, share links, access requests). audit_logs_about_vault_idx has
+  -- this expression, and audit_logs_about_person_idx the next.
   AND (sqlc.narg(vault_id)::uuid IS NULL
-       OR (resource_type = 'vault' AND resource_id = sqlc.narg(vault_id)::uuid)
-       OR metadata->>'vaultId' = sqlc.narg(vault_id)::text)
+       OR CASE WHEN resource_type = 'vault' THEN resource_id::text ELSE metadata->>'vaultId' END = sqlc.narg(vault_id)::uuid::text)
   -- An event about a person: their membership, or a grant or request naming
   -- them as userId.
   AND (sqlc.narg(subject_id)::uuid IS NULL
-       OR (resource_type = 'member' AND resource_id = sqlc.narg(subject_id)::uuid)
-       OR metadata->>'userId' = sqlc.narg(subject_id)::text)
+       OR CASE WHEN resource_type = 'member' THEN resource_id::text ELSE metadata->>'userId' END = sqlc.narg(subject_id)::uuid::text)
   AND (sqlc.narg(from_time)::timestamptz IS NULL OR created_at >= sqlc.narg(from_time)::timestamptz)
   AND (sqlc.narg(to_time)::timestamptz IS NULL OR created_at < sqlc.narg(to_time)::timestamptz)
   AND (sqlc.narg(cursor_time)::timestamptz IS NULL
@@ -47,12 +46,27 @@ ORDER BY created_at DESC, id DESC
 LIMIT @page_limit;
 
 -- name: ListAuditActors :many
--- Who appears in a workspace's log, for the actor filter.
-SELECT DISTINCT ON (actor_id) actor_id, actor_email
-FROM audit_logs
-WHERE workspace_id = @workspace_id
-  AND actor_id IS NOT NULL
-ORDER BY actor_id, created_at DESC;
+-- Who appears in a workspace's log, for the actor filter, each with their
+-- newest entry's email. It steps from one person to the next in
+-- audit_logs_actor_time_idx: DISTINCT would read every entry.
+WITH RECURSIVE actors AS (
+    (SELECT a.actor_id, a.actor_email
+     FROM audit_logs a
+     WHERE a.workspace_id = @workspace_id AND a.actor_id IS NOT NULL
+     ORDER BY a.actor_id, a.created_at DESC
+     LIMIT 1)
+    UNION ALL
+    SELECT n.actor_id, n.actor_email
+    FROM actors p
+    CROSS JOIN LATERAL (
+        SELECT l.actor_id, l.actor_email
+        FROM audit_logs l
+        WHERE l.workspace_id = @workspace_id AND l.actor_id > p.actor_id
+        ORDER BY l.actor_id, l.created_at DESC
+        LIMIT 1
+    ) n
+)
+SELECT actor_id, actor_email FROM actors;
 
 -- name: ListKnownSecrets :many
 -- Every secret whose value one person has had (ADR-087): opened, written, or

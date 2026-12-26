@@ -60,11 +60,24 @@ func (q *Queries) InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) 
 }
 
 const listAuditActors = `-- name: ListAuditActors :many
-SELECT DISTINCT ON (actor_id) actor_id, actor_email
-FROM audit_logs
-WHERE workspace_id = $1
-  AND actor_id IS NOT NULL
-ORDER BY actor_id, created_at DESC
+WITH RECURSIVE actors AS (
+    (SELECT a.actor_id, a.actor_email
+     FROM audit_logs a
+     WHERE a.workspace_id = $1 AND a.actor_id IS NOT NULL
+     ORDER BY a.actor_id, a.created_at DESC
+     LIMIT 1)
+    UNION ALL
+    SELECT n.actor_id, n.actor_email
+    FROM actors p
+    CROSS JOIN LATERAL (
+        SELECT l.actor_id, l.actor_email
+        FROM audit_logs l
+        WHERE l.workspace_id = $1 AND l.actor_id > p.actor_id
+        ORDER BY l.actor_id, l.created_at DESC
+        LIMIT 1
+    ) n
+)
+SELECT actor_id, actor_email FROM actors
 `
 
 type ListAuditActorsRow struct {
@@ -72,7 +85,9 @@ type ListAuditActorsRow struct {
 	ActorEmail pgtype.Text `json:"actor_email"`
 }
 
-// Who appears in a workspace's log, for the actor filter.
+// Who appears in a workspace's log, for the actor filter, each with their
+// newest entry's email. It steps from one person to the next in
+// audit_logs_actor_time_idx: DISTINCT would read every entry.
 func (q *Queries) ListAuditActors(ctx context.Context, workspaceID pgtype.UUID) ([]ListAuditActorsRow, error) {
 	rows, err := q.db.Query(ctx, listAuditActors, workspaceID)
 	if err != nil {
@@ -106,15 +121,14 @@ WHERE workspace_id = $1
        OR ($4::text = 'vault_access' AND action LIKE 'vault.access\_%'))
   AND ($5::text IS NULL OR action = $5::text)
   -- An event about a vault: the vault itself, or one naming it in metadata
-  -- (secrets, share links, access requests).
+  -- (secrets, share links, access requests). audit_logs_about_vault_idx has
+  -- this expression, and audit_logs_about_person_idx the next.
   AND ($6::uuid IS NULL
-       OR (resource_type = 'vault' AND resource_id = $6::uuid)
-       OR metadata->>'vaultId' = $6::text)
+       OR CASE WHEN resource_type = 'vault' THEN resource_id::text ELSE metadata->>'vaultId' END = $6::uuid::text)
   -- An event about a person: their membership, or a grant or request naming
   -- them as userId.
   AND ($7::uuid IS NULL
-       OR (resource_type = 'member' AND resource_id = $7::uuid)
-       OR metadata->>'userId' = $7::text)
+       OR CASE WHEN resource_type = 'member' THEN resource_id::text ELSE metadata->>'userId' END = $7::uuid::text)
   AND ($8::timestamptz IS NULL OR created_at >= $8::timestamptz)
   AND ($9::timestamptz IS NULL OR created_at < $9::timestamptz)
   AND ($10::timestamptz IS NULL

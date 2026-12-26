@@ -688,6 +688,52 @@ func (q *Queries) ListSecretExpiryRecipients(ctx context.Context, arg ListSecret
 	return items, nil
 }
 
+const listSecretIDsForHealth = `-- name: ListSecretIDsForHealth :many
+SELECT s.id, count(*) OVER () AS total_count
+FROM secrets s
+WHERE s.workspace_id = $1
+  AND s.deleted_at IS NULL
+  AND s.vault_id = ANY(ARRAY(
+      SELECT o.id FROM vaults o
+      WHERE o.workspace_id = $1 AND o.deleted_at IS NULL
+        AND can_open_vault(o.id, $2)))
+ORDER BY s.rotated_at, s.id
+LIMIT $3
+`
+
+type ListSecretIDsForHealthParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	ViewerID    pgtype.UUID `json:"viewer_id"`
+	PageLimit   int32       `json:"page_limit"`
+}
+
+type ListSecretIDsForHealthRow struct {
+	ID         pgtype.UUID `json:"id"`
+	TotalCount int64       `json:"total_count"`
+}
+
+// Live secrets in the vaults the viewer can open, longest unchanged first
+// (ADR-089), and how many there are.
+func (q *Queries) ListSecretIDsForHealth(ctx context.Context, arg ListSecretIDsForHealthParams) ([]ListSecretIDsForHealthRow, error) {
+	rows, err := q.db.Query(ctx, listSecretIDsForHealth, arg.WorkspaceID, arg.ViewerID, arg.PageLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSecretIDsForHealthRow{}
+	for rows.Next() {
+		var i ListSecretIDsForHealthRow
+		if err := rows.Scan(&i.ID, &i.TotalCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSecretVersionValues = `-- name: ListSecretVersionValues :many
 SELECT v.id, v.secret_id, v.workspace_id, v.version_number, v.version_label, v.fields_enc, v.created_by, v.created_at, v.restored_from_version_id, v.values_since
 FROM secret_versions v
@@ -984,28 +1030,19 @@ func (q *Queries) ListSecrets(ctx context.Context, arg ListSecretsParams) ([]Lis
 
 const listSecretsForHealth = `-- name: ListSecretsForHealth :many
 SELECT s.id, s.vault_id, s.workspace_id, s.type, s.label, s.description, s.tags, s.environment_tag, s.current_version_id, s.expires_at, s.status, s.created_by, s.created_at, s.updated_at, s.deleted_at, s.expiry_warned_at, s.origin_id, s.rotate_every_days, s.rotated_at, s.rotation_warned_at, cv.version_number AS current_version_number, cv.id AS version_id, cv.fields_enc,
-       v.name AS vault_name, count(*) OVER () AS total_count
+       v.name AS vault_name
 FROM secrets s
 JOIN vaults v ON v.id = s.vault_id AND v.deleted_at IS NULL
 JOIN secret_versions cv ON cv.id = s.current_version_id
 WHERE s.workspace_id = $1
   AND s.deleted_at IS NULL
-  AND s.vault_id = ANY(ARRAY(
-      SELECT o.id FROM vaults o
-      WHERE o.workspace_id = $1 AND o.deleted_at IS NULL
-        AND can_open_vault(o.id, $2)))
-  AND ($3::uuid IS NULL
-       OR (s.rotated_at, s.id) > ($4::timestamptz, $3::uuid))
+  AND s.id = ANY($2::uuid[])
 ORDER BY s.rotated_at, s.id
-LIMIT $5
 `
 
 type ListSecretsForHealthParams struct {
-	WorkspaceID pgtype.UUID        `json:"workspace_id"`
-	ViewerID    pgtype.UUID        `json:"viewer_id"`
-	AfterID     pgtype.UUID        `json:"after_id"`
-	AfterAt     pgtype.Timestamptz `json:"after_at"`
-	PageLimit   int32              `json:"page_limit"`
+	WorkspaceID pgtype.UUID   `json:"workspace_id"`
+	Ids         []pgtype.UUID `json:"ids"`
 }
 
 type ListSecretsForHealthRow struct {
@@ -1033,20 +1070,12 @@ type ListSecretsForHealthRow struct {
 	VersionID            pgtype.UUID        `json:"version_id"`
 	FieldsEnc            string             `json:"fields_enc"`
 	VaultName            string             `json:"vault_name"`
-	TotalCount           int64              `json:"total_count"`
 }
 
-// Live secrets in the vaults the viewer can open, with their current values'
-// ciphertext, longest unchanged first (ADR-089), a batch after another.
-// total_count is of what's left, so all of them in the first batch.
+// Those of ids that are still live, with their current values' ciphertext,
+// in the same order.
 func (q *Queries) ListSecretsForHealth(ctx context.Context, arg ListSecretsForHealthParams) ([]ListSecretsForHealthRow, error) {
-	rows, err := q.db.Query(ctx, listSecretsForHealth,
-		arg.WorkspaceID,
-		arg.ViewerID,
-		arg.AfterID,
-		arg.AfterAt,
-		arg.PageLimit,
-	)
+	rows, err := q.db.Query(ctx, listSecretsForHealth, arg.WorkspaceID, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
@@ -1079,7 +1108,6 @@ func (q *Queries) ListSecretsForHealth(ctx context.Context, arg ListSecretsForHe
 			&i.VersionID,
 			&i.FieldsEnc,
 			&i.VaultName,
-			&i.TotalCount,
 		); err != nil {
 			return nil, err
 		}

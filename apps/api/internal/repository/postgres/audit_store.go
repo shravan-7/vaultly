@@ -112,7 +112,7 @@ func (s *auditStore) List(ctx context.Context, workspaceID uuid.UUID, f *service
 		params.CursorTime = pgtype.Timestamptz{Time: after.CreatedAt, Valid: true}
 		params.CursorID = toPgUUID(after.ID)
 	}
-	rows, err := s.queries(ctx).ListAuditLogs(ctx, params)
+	rows, err := customPlanQueries(ctx, s.pool).ListAuditLogs(ctx, params)
 	if err != nil {
 		return nil, err
 	}

@@ -58,7 +58,7 @@ Two slow queries and a setting, all fixed. Before, with the same load (of which 
 | Activity over 60 days, and unusual days | 109–224 ms each |
 | Secrets nobody opened in 90 days | 154–178 ms |
 | Vaults, sorted by the last change | 27–29 ms |
-| Share links | 24–121 ms |
+| Share links | 24–121 ms (faster since, below) |
 | What someone who left knows | 175–216 ms |
 
 ## What costs most now
@@ -66,6 +66,26 @@ Two slow queries and a setting, all fixed. Before, with the same load (of which 
 - **Search**, about 26 ms of Postgres's time each under this load. A term that matches thousands of secrets costs most: all of them are ranked to show the best 50. Terms under three characters can't use the index.
 - **Listing**, about 5 ms: it counts all the vault's secrets to show the total.
 
-- **The share links' list**, which the dashboard also counts, isn't in the load test. It checks for each link, old ones too, whether its creator still has access.
+They grow with the number of secrets.
 
-They grow with the number of secrets or links.
+## The rest of the API
+
+26 December 2026: every endpoint that reads, one request at a time, with the load test's workspace plus a million audit entries and 20,000 share links. These were slow, and are the median of a few requests by the owner:
+
+| | Before | After |
+| --- | --- | --- |
+| Audit log of one person | 1,379 ms | 2 ms |
+| Audit log of a vault little happened in | 1,365 ms | 2 ms |
+| Everyone in the audit log | 1,202 ms | 4 ms |
+| Secret health, 5,000 secrets | 792 ms | 64 ms |
+| Share links | 257 ms | 56 ms |
+| The dashboard | 129 ms | 53 ms |
+
+What still takes over 25 ms: unusual days (173 ms), what someone who left knows (185 ms), activity (48 ms), and a search for two letters (44 ms).
+
+What it found:
+
+1. **Two filters of the audit log had no index**, so a vault or person with few entries took a read of the whole log. The list of people read it all too, and now steps from person to person.
+2. **The access check was planned again in every query.** `can_open_vault` was an SQL function. In PL/pgSQL it keeps its plan: 0.025 ms for a vault, not 0.24.
+3. **The health check sorted all the secrets again for each 200** it read. It now asks for the order once.
+4. **Postgres kept a bad plan for lists with many optional filters.** After five runs on a connection it may settle for one plan for any values, which took three times as long for the share links. Those lists are now planned each time (`custom_plan.go`).
