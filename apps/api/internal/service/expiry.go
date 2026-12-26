@@ -29,10 +29,10 @@ type ExpiredSecret struct {
 }
 
 // SecretExpiryStore persists expiry: it marks every active secret past its
-// expires_at as expired and returns them. It must enlist in the caller's
+// expires_at as expired, up to limit of them, and returns them. It must enlist in the caller's
 // transaction (RunInTx).
 type SecretExpiryStore interface {
-	ExpireDue(ctx context.Context) ([]ExpiredSecret, error)
+	ExpireDue(ctx context.Context, limit int) ([]ExpiredSecret, error)
 }
 
 // ExpiringSecret is a secret the job just claimed to warn of: it expires
@@ -88,6 +88,10 @@ type SecretExpiryMailer interface {
 	SendSecretRotationEmail(ctx context.Context, e *SecretExpiryEmail) error
 }
 
+// secretExpiryBatch bounds how many secrets one transaction expires: after the
+// worker was off for long, there may be thousands.
+const secretExpiryBatch = 500
+
 // secretWarningBatch bounds how many secrets one claim takes.
 const secretWarningBatch = 100
 
@@ -124,13 +128,42 @@ func (s *SecretExpiryService) WithNotifications(n *NotificationService) *SecretE
 }
 
 // ExpireDueSecrets flips every due secret to expired and records a system
-// secret.expired event for each, in the same transaction: a status change
-// never lands without its record (ADR-035). It is idempotent: a second run
-// finds nothing to do.
+// secret.expired event for each, a batch at a time, in the same transaction: a
+// status change never lands without its record (ADR-035). It is idempotent: a
+// second run finds nothing to do.
 func (s *SecretExpiryService) ExpireDueSecrets(ctx context.Context) error {
 	var n int
+	for {
+		batch, err := s.expireBatch(ctx)
+		if err != nil {
+			return err
+		}
+		if batch == 0 {
+			break
+		}
+		n += batch
+	}
+	if s.warnings == nil {
+		s.log.Info("secret expiry check", zap.Int("expired", n))
+		return nil
+	}
+	warned, warnErr := s.warn(ctx, &secretWarning{
+		claim: s.warnings.ClaimWarnings, action: AuditSecretExpiryWarned, dateKey: metaExpiresAt,
+		kind: NotifySecretExpiring, send: s.mailer.SendSecretExpiryEmail,
+	})
+	reminded, remindErr := s.warn(ctx, &secretWarning{
+		claim: s.warnings.ClaimRotations, action: AuditSecretRotationDue, dateKey: "dueAt",
+		kind: NotifySecretRotationDue, send: s.mailer.SendSecretRotationEmail,
+	})
+	s.log.Info("secret expiry check", zap.Int("expired", n), zap.Int("warned", warned), zap.Int("rotationsDue", reminded))
+	return errors.Join(warnErr, remindErr)
+}
+
+// expireBatch expires some of the due secrets, and returns how many.
+func (s *SecretExpiryService) expireBatch(ctx context.Context) (int, error) {
+	n := 0
 	err := s.tx.RunInTx(ctx, func(ctx context.Context) error {
-		expired, err := s.store.ExpireDue(ctx)
+		expired, err := s.store.ExpireDue(ctx, secretExpiryBatch)
 		if err != nil {
 			return err
 		}
@@ -147,23 +180,7 @@ func (s *SecretExpiryService) ExpireDueSecrets(ctx context.Context) error {
 		n = len(expired)
 		return nil
 	})
-	if err != nil {
-		return err
-	}
-	if s.warnings == nil {
-		s.log.Info("secret expiry check", zap.Int("expired", n))
-		return nil
-	}
-	warned, warnErr := s.warn(ctx, &secretWarning{
-		claim: s.warnings.ClaimWarnings, action: AuditSecretExpiryWarned, dateKey: metaExpiresAt,
-		kind: NotifySecretExpiring, send: s.mailer.SendSecretExpiryEmail,
-	})
-	reminded, remindErr := s.warn(ctx, &secretWarning{
-		claim: s.warnings.ClaimRotations, action: AuditSecretRotationDue, dateKey: "dueAt",
-		kind: NotifySecretRotationDue, send: s.mailer.SendSecretRotationEmail,
-	})
-	s.log.Info("secret expiry check", zap.Int("expired", n), zap.Int("warned", warned), zap.Int("rotationsDue", reminded))
-	return errors.Join(warnErr, remindErr)
+	return n, err
 }
 
 // secretWarning is one thing to tell people about a secret: which, how it's

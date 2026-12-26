@@ -4,7 +4,9 @@ package integration
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -113,4 +115,27 @@ func TestTags_WorkspaceAutocomplete(t *testing.T) {
 	require.Equal(t, http.StatusOK, res.statusCode)
 	decodeData(t, res.body, &tags)
 	assert.Empty(t, tags, "tags are per workspace")
+}
+
+// More than one transaction's worth expire in one run, each with its record.
+func TestExpiry_ManyAtOnce(t *testing.T) {
+	e := newPermEnv(t)
+	var env strings.Builder
+	for i := range 600 {
+		fmt.Fprintf(&env, "KEY_%d=value\n", i)
+	}
+	res := e.as(t, "owner", http.MethodPost, "/vaults/"+e.vault+"/imports", map[string]any{
+		"format": "env", "envMode": "variables", "content": env.String(),
+	})
+	require.Equalf(t, http.StatusCreated, res.statusCode, "%s", res.body)
+	_, err := app.pool.Exec(t.Context(), `UPDATE secrets SET expires_at = now() - interval '1 minute' WHERE label LIKE 'KEY_%'`)
+	require.NoError(t, err)
+
+	require.NoError(t, app.secretExpiry.ExpireDueSecrets(t.Context()))
+
+	var expired, events, secrets int
+	require.NoError(t, app.pool.QueryRow(t.Context(), `
+		SELECT (SELECT count(*) FROM secrets WHERE status = 'expired'),
+		       count(*), count(DISTINCT resource_id) FROM audit_logs WHERE action = 'secret.expired'`).Scan(&expired, &events, &secrets))
+	assert.Equal(t, []int{600, 600, 600}, []int{expired, events, secrets})
 }

@@ -390,14 +390,23 @@ WHERE id = @id
 
 -- name: ExpireDueSecrets :many
 -- The daily expiry job (Slice 1.6): active secrets whose expiry has passed
--- become 'expired'. updated_at is left alone: nobody edited them. Returns
--- them so the job can record a system event for each (ADR-035).
-UPDATE secrets
+-- become 'expired', the longest due first. updated_at is left alone: nobody
+-- edited them. Returns them so the job can record a system event for each
+-- (ADR-035).
+WITH due AS MATERIALIZED (
+    SELECT d.id FROM secrets d
+    WHERE d.status = 'active'
+      AND d.expires_at IS NOT NULL
+      AND d.expires_at <= now()
+    ORDER BY d.expires_at
+    LIMIT @batch
+    FOR UPDATE
+)
+UPDATE secrets s
 SET status = 'expired'
-WHERE status = 'active'
-  AND expires_at IS NOT NULL
-  AND expires_at <= now()
-RETURNING id, workspace_id, vault_id, label, expires_at;
+FROM due
+WHERE s.id = due.id
+RETURNING s.id, s.workspace_id, s.vault_id, s.label, s.expires_at;
 
 -- name: ListWorkspaceTags :many
 -- Every tag in use in a workspace (live vaults the user can open, untrashed

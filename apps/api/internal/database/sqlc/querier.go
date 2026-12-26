@@ -236,9 +236,10 @@ type Querier interface {
 	// The grant an approval made has run out (Slice 3.3).
 	ExpireApprovedAccessRequest(ctx context.Context, id pgtype.UUID) (int64, error)
 	// The daily expiry job (Slice 1.6): active secrets whose expiry has passed
-	// become 'expired'. updated_at is left alone: nobody edited them. Returns
-	// them so the job can record a system event for each (ADR-035).
-	ExpireDueSecrets(ctx context.Context) ([]ExpireDueSecretsRow, error)
+	// become 'expired', the longest due first. updated_at is left alone: nobody
+	// edited them. Returns them so the job can record a system event for each
+	// (ADR-035).
+	ExpireDueSecrets(ctx context.Context, batch int32) ([]ExpireDueSecretsRow, error)
 	// Not the ones on their way: their outcome is recorded when it's known.
 	FailPendingWebhookDeliveries(ctx context.Context, arg FailPendingWebhookDeliveriesParams) error
 	// A pending export whose build was lost (Redis flushed, a crash) would block

@@ -91,3 +91,6 @@ What it found:
 4. **Postgres kept a bad plan for lists with many optional filters.** After five runs on a connection it may settle for one plan for any values, which took three times as long for the share links. Those lists are now planned each time (`custom_plan.go`).
 5. **Admitting a request took four queries, five for owners and admins.** It now takes two: the token with its user, and the workspace with their role. That's little on one machine, and a lot when each query crosses a network. A test holds it there (`request_queries_test.go`).
 6. **An import wrote its secrets one by one**, three queries each. It now sends them together: 0.21 s for 1,000, not 0.5.
+7. **A hundred sign-ins at once took the API to 1.4 GiB of memory.** It now peaks at 351 MiB, and the last answer is no later (0.6–0.7 s): at most eight passwords are hashed at once (ADR-105).
+
+The load test's own numbers stayed within their range: there the database is on the same machine, and most of the time goes to the queries themselves.

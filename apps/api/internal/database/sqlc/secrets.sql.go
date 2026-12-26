@@ -328,12 +328,20 @@ func (q *Queries) CreateSecretVersion(ctx context.Context, arg CreateSecretVersi
 }
 
 const expireDueSecrets = `-- name: ExpireDueSecrets :many
-UPDATE secrets
+WITH due AS MATERIALIZED (
+    SELECT d.id FROM secrets d
+    WHERE d.status = 'active'
+      AND d.expires_at IS NOT NULL
+      AND d.expires_at <= now()
+    ORDER BY d.expires_at
+    LIMIT $1
+    FOR UPDATE
+)
+UPDATE secrets s
 SET status = 'expired'
-WHERE status = 'active'
-  AND expires_at IS NOT NULL
-  AND expires_at <= now()
-RETURNING id, workspace_id, vault_id, label, expires_at
+FROM due
+WHERE s.id = due.id
+RETURNING s.id, s.workspace_id, s.vault_id, s.label, s.expires_at
 `
 
 type ExpireDueSecretsRow struct {
@@ -345,10 +353,11 @@ type ExpireDueSecretsRow struct {
 }
 
 // The daily expiry job (Slice 1.6): active secrets whose expiry has passed
-// become 'expired'. updated_at is left alone: nobody edited them. Returns
-// them so the job can record a system event for each (ADR-035).
-func (q *Queries) ExpireDueSecrets(ctx context.Context) ([]ExpireDueSecretsRow, error) {
-	rows, err := q.db.Query(ctx, expireDueSecrets)
+// become 'expired', the longest due first. updated_at is left alone: nobody
+// edited them. Returns them so the job can record a system event for each
+// (ADR-035).
+func (q *Queries) ExpireDueSecrets(ctx context.Context, batch int32) ([]ExpireDueSecretsRow, error) {
+	rows, err := q.db.Query(ctx, expireDueSecrets, batch)
 	if err != nil {
 		return nil, err
 	}

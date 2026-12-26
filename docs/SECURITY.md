@@ -641,7 +641,7 @@ its token.
 | Email OTP codes      | bcrypt    | cost = 10  | Short-lived in Redis; lower cost for lookup speed             |
 | Share link tokens    | SHA-256   | —          | 32-byte random token; SHA-256 sufficient (not a password)     |
 
-User passwords are hashed with **Argon2id** (OWASP Password Storage Cheat Sheet defaults: 19 MiB memory, 2 iterations, parallelism 1) via `golang.org/x/crypto/argon2`. Argon2id is memory-hard and, unlike bcrypt, does not truncate input at 72 bytes. The cost is config-driven (`ARGON2_MEMORY_KIB` / `ARGON2_ITERATIONS` / `ARGON2_PARALLELISM`). See ADR-018.
+User passwords are hashed with **Argon2id** (OWASP Password Storage Cheat Sheet defaults: 19 MiB memory, 2 iterations, parallelism 1) via `golang.org/x/crypto/argon2`. Argon2id is memory-hard and, unlike bcrypt, does not truncate input at 72 bytes. The cost is config-driven (`ARGON2_MEMORY_KIB` / `ARGON2_ITERATIONS` / `ARGON2_PARALLELISM`). At most eight are made at once (ADR-105). See ADR-018.
 
 ---
 

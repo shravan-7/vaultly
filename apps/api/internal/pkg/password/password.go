@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -49,7 +50,14 @@ func DefaultParams() Params {
 // testable and lets config drive the cost.
 type Hasher struct {
 	params Params
+	slots  chan struct{} // one for each hash being made
 }
+
+// maxHashes bounds the hashes made at once. Each takes its memory (19 MiB by
+// default), so without a bound a busy moment took more than a container has.
+// More at once isn't faster (ADR-105), and eight fit in the Helm chart's limit
+// however many cores the machine has.
+const maxHashes = 8
 
 // NewHasher builds a Hasher. A zero-value Params falls back to DefaultParams so
 // callers that don't tune the cost still get a safe configuration.
@@ -57,7 +65,14 @@ func NewHasher(p Params) *Hasher {
 	if p.Memory == 0 || p.Iterations == 0 || p.Parallelism == 0 || p.SaltLength == 0 || p.KeyLength == 0 {
 		p = DefaultParams()
 	}
-	return &Hasher{params: p}
+	return &Hasher{params: p, slots: make(chan struct{}, min(runtime.GOMAXPROCS(0), maxHashes))}
+}
+
+// key derives a key, once there's a slot for it.
+func (h *Hasher) key(plain string, salt []byte, p Params, length uint32) []byte {
+	h.slots <- struct{}{}
+	defer func() { <-h.slots }()
+	return argon2.IDKey([]byte(plain), salt, p.Iterations, p.Memory, p.Parallelism, length)
 }
 
 // Hash returns a PHC-encoded Argon2id hash of plain, suitable for storage.
@@ -66,8 +81,7 @@ func (h *Hasher) Hash(plain string) (string, error) {
 	if _, err := rand.Read(salt); err != nil {
 		return "", err
 	}
-	key := argon2.IDKey([]byte(plain), salt, h.params.Iterations, h.params.Memory, h.params.Parallelism, h.params.KeyLength)
-	return encode(h.params, salt, key), nil
+	return encode(h.params, salt, h.key(plain, salt, h.params, h.params.KeyLength)), nil
 }
 
 // Check reports whether plain matches hash. Only Argon2id hashes verify;
@@ -87,7 +101,7 @@ func (h *Hasher) Check(plain, hash string) bool {
 	// conversions (which unsigned config types eliminate), there is no clean
 	// restructure here, so G115 is suppressed with a scoped, specific nolint.
 	//nolint:gosec // G115: len(key) is the decoded hash size; bounded, cannot overflow uint32.
-	other := argon2.IDKey([]byte(plain), salt, p.Iterations, p.Memory, p.Parallelism, uint32(len(key)))
+	other := h.key(plain, salt, p, uint32(len(key)))
 	return subtle.ConstantTimeCompare(key, other) == 1
 }
 
