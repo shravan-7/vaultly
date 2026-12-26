@@ -438,21 +438,21 @@ func TestVaultAccess_LinksEndWhenTheGrantExpires(t *testing.T) {
 	require.Equal(t, http.StatusCreated, res.statusCode, string(res.body))
 	var link dto.CreatedShareLinkResponse
 	decodeData(t, res.body, &link)
-	res = app.do(t, http.MethodGet, "/api/v1/share/"+link.Token+"?reveal=true", nil)
+	res = app.do(t, http.MethodGet, "/api/v1/share?reveal=true", nil, withShareToken(link.Token))
 	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
 
 	// The grant runs out (as if granted with a short expiry an hour ago).
 	_, err := app.pool.Exec(t.Context(), `UPDATE vault_memberships SET expires_at = created_at + interval '1 millisecond'
 		WHERE user_id = $1 AND vault_id = $2 AND revoked_at IS NULL`, member.id, e.locked)
 	require.NoError(t, err)
-	res = app.do(t, http.MethodGet, "/api/v1/share/"+link.Token+"?reveal=true", nil)
+	res = app.do(t, http.MethodGet, "/api/v1/share?reveal=true", nil, withShareToken(link.Token))
 	assert.Equal(t, http.StatusGone, res.statusCode, string(res.body))
 	assert.NotContains(t, string(res.body), "hunter2")
 
 	// Access given back, by a new grant or a promotion, doesn't wake the
 	// dormant link: sharing again is a new act.
 	app.grantVault(t, e.people["admin"].token, e.ws, e.locked, member.id, nil)
-	res = app.do(t, http.MethodGet, "/api/v1/share/"+link.Token+"?reveal=true", nil)
+	res = app.do(t, http.MethodGet, "/api/v1/share?reveal=true", nil, withShareToken(link.Token))
 	assert.Equal(t, http.StatusGone, res.statusCode, string(res.body))
 	var reason string
 	require.NoError(t, app.pool.QueryRow(t.Context(),
@@ -477,7 +477,7 @@ func TestVaultAccess_PromotionDoesNotWakeDormantLinks(t *testing.T) {
 	res = app.do(t, http.MethodPatch, "/api/v1/workspaces/"+e.ws+"/members/"+member.id+"/role",
 		map[string]string{"role": "admin"}, withBearer(owner.token))
 	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
-	res = app.do(t, http.MethodGet, "/api/v1/share/"+link.Token+"?reveal=true", nil)
+	res = app.do(t, http.MethodGet, "/api/v1/share?reveal=true", nil, withShareToken(link.Token))
 	assert.Equal(t, http.StatusGone, res.statusCode, string(res.body))
 }
 

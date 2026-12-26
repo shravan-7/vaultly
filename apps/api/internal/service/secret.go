@@ -779,7 +779,7 @@ func normalizeFilter(filter *SecretFilter) (SecretFilter, error) {
 	}
 	for _, e := range f.Environments {
 		if !e.Valid() {
-			return SecretFilter{}, invalidField("environmentTag", "unknown environment tag")
+			return SecretFilter{}, invalidField("environment", "unknown environment tag")
 		}
 	}
 	for _, st := range f.Statuses {

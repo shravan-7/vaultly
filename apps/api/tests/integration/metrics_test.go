@@ -31,8 +31,9 @@ func TestMetrics_API(t *testing.T) {
 	srv := httptest.NewServer(app.buildRouter("metrics-auth", 1, 100))
 	defer srv.Close()
 	for _, want := range []int{http.StatusNotFound, http.StatusTooManyRequests} {
-		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, srv.URL+"/api/v1/share/not-a-real-token", http.NoBody)
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, srv.URL+"/api/v1/share", http.NoBody)
 		require.NoError(t, err)
+		withShareToken("not-a-real-token")(req)
 		resp, err := app.client.Do(req)
 		require.NoError(t, err)
 		_ = resp.Body.Close()
@@ -40,7 +41,7 @@ func TestMetrics_API(t *testing.T) {
 	}
 
 	out := scrapeMetrics(t, app.metrics.Handler())
-	assert.Contains(t, out, `vaultly_http_requests_total{method="GET",route="/api/v1/share/{token}",status="429"}`)
+	assert.Contains(t, out, `vaultly_http_requests_total{method="GET",route="/api/v1/share",status="429"}`)
 	assert.Contains(t, out, `vaultly_rate_limit_refusals_total{scope="metrics-auth"} 1`)
 	assert.Contains(t, out, `vaultly_db_pool_connections{state="idle"}`)
 	assert.NotContains(t, out, "not-a-real-token")

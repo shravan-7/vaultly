@@ -248,9 +248,9 @@ func TestMembers_RemovalCutsAccessAndRevokesLinks(t *testing.T) {
 		assert.NotEqual(t, e.ws, w.ID, "the workspace is gone from their list")
 	}
 
-	res = app.do(t, http.MethodGet, "/api/v1/share/"+link.Token, nil)
+	res = app.do(t, http.MethodGet, "/api/v1/share", nil, withShareToken(link.Token))
 	assert.Equal(t, http.StatusGone, res.statusCode, "their link is revoked: %s", res.body)
-	res = app.do(t, http.MethodGet, "/api/v1/share/"+other.Token, nil)
+	res = app.do(t, http.MethodGet, "/api/v1/share", nil, withShareToken(other.Token))
 	assert.Equal(t, http.StatusOK, res.statusCode, "others' links are untouched: %s", res.body)
 
 	revoked := e.auditMeta(t, "share_link.revoked")
@@ -286,7 +286,7 @@ func TestMembers_Leave(t *testing.T) {
 	res = e.leave(t, "member")
 	assert.Equal(t, http.StatusForbidden, res.statusCode, "already gone: %s", res.body)
 
-	res = app.do(t, http.MethodGet, "/api/v1/share/"+link.Token, nil)
+	res = app.do(t, http.MethodGet, "/api/v1/share", nil, withShareToken(link.Token))
 	assert.Equal(t, http.StatusGone, res.statusCode)
 	revoked := e.auditMeta(t, "share_link.revoked")
 	require.Len(t, revoked, 1)

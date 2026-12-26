@@ -2133,7 +2133,7 @@ Setting an expiry less than 7 days away marks it warned at once; changing or
 clearing the date re-arms the warning. System event: `secret.expiry_warned`.
 
 **Query params (Slice 5.4):**
-- `type`, `environment` (or `environmentTag`, `environment_tag`) and `status`
+- `type`, `environment` and `status`
   each take several values, repeated or comma-separated: OR within a filter, AND
   across filters. `status` is `active`, `expired`, `trashed` or `expiring`
   (active secrets expiring within 7 days); it matches the *effective* status, so
@@ -2141,7 +2141,7 @@ clearing the date re-arms the warning. System event: `secret.expiry_warned`.
   runs (ADR-034). Without a status, trashed secrets are left out.
 - `tags` (comma-separated or repeated) with `tagMatch=all` (default: every tag)
   or `any` (at least one).
-- `q` (or the older `search`): a case-insensitive substring of the label,
+- `q`: a case-insensitive substring of the label,
   description or any tag, served by trigram indexes for 3 or more characters.
   Results are ranked: label matches, then description, then tag. Values are
   encrypted and never searched.
@@ -2149,7 +2149,7 @@ clearing the date re-arms the warning. System event: `secret.expiry_warned`.
   expire first, those that never do last). Without it: the best match first when
   searching, then the last updated.
 - Paging: `cursor` and `limit` (default 50, max 100) page by key;
-  `page` and `perPage` page by offset and stay for one more release.
+  `page` and `perPage` page by offset, and count the total.
 
 **Response `200`:** `data` is an array of secret objects (`fields: null`). With `cursor` or
 `limit`, `meta` is `{ nextCursor, hasMore, limit }`; the cursor is opaque and belongs to
@@ -3027,8 +3027,6 @@ Revokes the link immediately; recorded as `share_link.revoked`.
 
 The link's token goes in the header `X-Share-Token`. It's what follows `#` in the link's URL
 (`/share#<token>`), which a browser never sends, so no server or proxy log holds it (ADR-086).
-`GET /share/:token` and `POST /share/:token/unlock` still work, with the token in the path; don't
-use them in new clients.
 
 **Auth required:** No (public). Responses are `Cache-Control: no-store`,
 `Referrer-Policy: no-referrer`. Under the per-IP auth rate limit.

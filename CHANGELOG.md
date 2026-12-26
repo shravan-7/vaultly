@@ -19,6 +19,18 @@ refuses a tag without one.
 locking it. With a million entries they took a few seconds and about 100 MB of
 disk.
 
+### Breaking API changes
+
+These were deprecated, and go before 1.0 promises to keep the API whole
+(ADR-106). No release of the CLI or the GitHub Action used them.
+
+- **Security:** `GET /share/{token}` and `POST /share/{token}/unlock` are gone.
+  A proxy's log could keep the token. Send it in the header `X-Share-Token` to
+  `GET /share` and `POST /share/unlock`. Links already sent still open.
+- `GET /vaults/{id}/secrets` and `GET /secrets/search` no longer know the
+  filters `environmentTag`, `environment_tag` and `search`. Use `environment`
+  and `q`.
+
 ### Changed
 
 - The audit log answers at once for one vault or one person, and so does its

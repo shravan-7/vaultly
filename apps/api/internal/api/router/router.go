@@ -330,12 +330,10 @@ func mountPublic(r chi.Router, h *Handlers, limits RateLimits) {
 		}
 		// Public share links (Slice 1.8, ADR-006); unlock attempts are also
 		// throttled per link.
-		// The token travels in X-Share-Token (ADR-086). In the path, a proxy's
-		// log can keep it; that form stays for links' older clients.
+		// The token travels in X-Share-Token (ADR-086): in the path, a proxy's
+		// log could keep it.
 		r.Get("/share", h.Share.Get)
 		r.Post("/share/unlock", h.Share.Unlock)
-		r.Get("/share/{token}", h.Share.Get)
-		r.Post("/share/{token}/unlock", h.Share.Unlock)
 		// Sending a secret someone asked for (ADR-092): the same header.
 		r.Get("/secret-request", h.SecretRequests.Inspect)
 		r.Post("/secret-request", h.SecretRequests.Answer)
@@ -847,8 +845,8 @@ func accessLevel(path string, status int) zapcore.Level {
 
 // loggedPath is the request path as written to the access log. A share link's
 // token is a bearer credential (only its hash is stored, ADR-036), so the
-// segment after "/share/" is redacted: anyone reading logs could otherwise
-// redeem the link.
+// segment after "/share/" is redacted: a client older than 0.10 still puts it
+// there, and anyone reading logs could otherwise redeem the link.
 func loggedPath(path string) string {
 	segments := strings.Split(path, "/")
 	for i := 0; i < len(segments)-1; i++ {

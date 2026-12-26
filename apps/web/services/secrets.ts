@@ -3,12 +3,10 @@ import { FILE_TIMEOUT_MS, apiClient } from "./api-client";
 import type {
   ApiResponse,
   EnvironmentTag,
-  PageMeta,
   Secret,
   SecretBulkInput,
   SecretHealth,
   SecretsAtHand,
-  SecretStatus,
   RestorePreview,
   SecretVersion,
   VersionComparison,
@@ -19,17 +17,6 @@ import type {
   ImportRequest,
   OutlineField,
 } from "@/types";
-
-export interface SecretListParams {
-  type?: SecretType | undefined;
-  environmentTag?: EnvironmentTag | undefined;
-  /** `expiring`: active secrets expiring within 7 days. */
-  status?: SecretStatus | "expiring" | undefined;
-  tags?: string[] | undefined;
-  search?: string | undefined;
-  page?: number;
-  perPage?: number;
-}
 
 export interface SecretInput {
   type: SecretType;
@@ -101,23 +88,6 @@ export const secretService = {
       { timeout: FILE_TIMEOUT_MS },
     );
     return response.data.data as ImportPlan;
-  },
-
-  async list(
-    vaultId: string,
-    { tags, ...params }: SecretListParams = {},
-  ): Promise<{ secrets: Secret[]; meta: PageMeta }> {
-    const response = await apiClient.get<ApiResponse<Secret[]> & { meta: PageMeta }>(
-      base(vaultId),
-      {
-        params: {
-          ...params,
-          search: params.search || undefined,
-          tags: tags && tags.length > 0 ? tags.join(",") : undefined,
-        },
-      },
-    );
-    return { secrets: response.data.data ?? [], meta: response.data.meta };
   },
 
   /** One page of a vault's secrets by cursor (Slice 5.4). */
