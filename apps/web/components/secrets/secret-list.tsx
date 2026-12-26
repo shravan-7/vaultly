@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { When } from "@/components/app/when";
 import { EmptyState, Kbd, LoadError, buttonStyles, fieldStyles } from "@/components/app";
+import { useShortcut } from "@/hooks/use-shortcut";
 import { useUrlState } from "@/hooks/use-url-state";
 import { relativeDays } from "@/lib/format";
 import {
@@ -91,22 +92,7 @@ export function SecretList({ vault }: { vault?: Vault }) {
   }, [typed, filters.q, state, setState]);
 
   // "/" focuses the search box, as long as nothing else is being typed in.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      const typing =
-        target instanceof HTMLInputElement ||
-        target instanceof HTMLTextAreaElement ||
-        target instanceof HTMLSelectElement ||
-        !!target?.isContentEditable;
-      if (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {
-        event.preventDefault();
-        searchRef.current?.focus();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  useShortcut("/", () => searchRef.current?.focus());
 
   const {
     data,

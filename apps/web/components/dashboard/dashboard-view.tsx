@@ -1,7 +1,8 @@
 import { Link } from "@/components/link";
 import { Search } from "lucide-react";
 import { LoadError } from "@/components/app";
-import { modKey, openCommandPalette } from "@/components/app/command-palette";
+import { openCommandPalette } from "@/components/app/command-palette";
+import { modKey } from "@/lib/mod-key";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { useSession } from "@/lib/auth";
 import { useDashboardSummary } from "@/lib/dashboard/hooks";

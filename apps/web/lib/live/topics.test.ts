@@ -50,3 +50,9 @@ test("after a gap, everything in the workspace", () => {
   refreshAll(client, "w1");
   expect(stale()).toEqual(["vaults", "detail", "webhooks", "audit", "workspaces", "notifications"]);
 });
+
+test("a page's first stream leaves alone what the page has just loaded", () => {
+  client.setQueryData(KEYS.webhooks, {}, { updatedAt: Date.now() - 5_000 });
+  refreshAll(client, "w1", 2_000);
+  expect(stale()).toEqual(["webhooks"]);
+});

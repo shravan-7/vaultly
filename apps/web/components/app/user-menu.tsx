@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Menu } from "@base-ui/react/menu";
-import { Code2, Ellipsis, LogOut, MonitorSmartphone } from "lucide-react";
+import { Code2, Ellipsis, Keyboard, LogOut, MonitorSmartphone } from "lucide-react";
+import { openShortcuts } from "@/components/app/shortcuts-dialog";
 import { toast } from "@/components/app/toast";
 import { useSession } from "@/lib/auth";
 import { initialsFor } from "@/lib/initials";
@@ -139,6 +140,13 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
                 {signingOut === "everywhere" ? "Signing out everywhere" : "Sign out everywhere"}
               </Menu.Item>
               <Menu.Separator className="bg-border mx-1 my-1.5 h-px" />
+              <Menu.Item
+                onClick={openShortcuts}
+                className="text-muted-foreground hover:bg-muted hover:text-foreground data-[highlighted]:bg-muted data-[highlighted]:text-foreground flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors outline-none max-sm:hidden"
+              >
+                <Keyboard size={18} strokeWidth={1.75} aria-hidden="true" className="text-faint" />
+                Keyboard shortcuts
+              </Menu.Item>
               <Menu.Item
                 render={<a href={sourceUrl} target="_blank" rel="noreferrer" />}
                 className="text-muted-foreground hover:bg-muted hover:text-foreground data-[highlighted]:bg-muted data-[highlighted]:text-foreground flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors outline-none"

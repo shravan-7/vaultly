@@ -245,7 +245,7 @@ describe("a new version under an open page", () => {
 
     show(2);
     page.rerender(<SecretDetail vaultId="v1" secretId="s1" />);
-    expect(screen.getByText(/^Secret values are hidden/)).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Values" })).toBeVisible();
     expect(screen.getByTestId("link")).toHaveTextContent(link ?? "none");
   });
 });

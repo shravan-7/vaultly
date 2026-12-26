@@ -10,6 +10,7 @@ import { IdleSignOut } from "@/components/app/idle-sign-out";
 import { LiveUpdates } from "@/components/app/live-updates";
 import { OfflineNotice } from "@/components/app/offline-notice";
 import { PageTop } from "@/components/app/page-top";
+import { ShortcutsDialog } from "@/components/app/shortcuts-dialog";
 import { Sidebar } from "@/components/app/sidebar";
 import { Toaster } from "@/components/app/toast";
 import { TopBar } from "@/components/app/top-bar";
@@ -68,6 +69,7 @@ export function AppLayout() {
         </div>
       </div>
       <CommandPalette />
+      <ShortcutsDialog />
       {/* "Confirm it's you" before sensitive actions (Slice 4.4). */}
       <ReverifyDialog />
     </div>
