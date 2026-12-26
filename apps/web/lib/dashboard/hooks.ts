@@ -15,8 +15,8 @@ export function useDashboardSummary() {
     queryFn: () => dashboardService.summary(),
     enabled: !!current,
     refetchInterval: 60_000,
-    staleTime: 0,
-    refetchOnMount: "always",
+    // The sidebar asks for these too (useNavCounts), a moment before the page.
+    staleTime: 2_000,
   });
 }
 

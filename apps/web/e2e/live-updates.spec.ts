@@ -105,6 +105,11 @@ test("a page asks for its data once, though its stream opens", async ({ page, re
     if (r.method() !== "GET" || !url.startsWith(API_BASE) || url.endsWith("/events")) return;
     asked.set(url, (asked.get(url) ?? 0) + 1);
   });
+  // Late enough that the sidebar has its counts before the page starts.
+  await page.route("**/auth/oauth/accounts", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.continue();
+  });
   await openLive(page, "/dashboard");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await page.waitForLoadState("load");
