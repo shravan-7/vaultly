@@ -367,20 +367,29 @@ func (s *secretStore) VersionValues(ctx context.Context, ref service.SecretRef) 
 	return out, nil
 }
 
-func (s *secretStore) ListForHealth(ctx context.Context, workspaceID, viewerID uuid.UUID, after *service.Secret, limit int) ([]service.SealedSecret, int, error) {
-	params := sqlc.ListSecretsForHealthParams{
+func (s *secretStore) IDsForHealth(ctx context.Context, workspaceID, viewerID uuid.UUID, limit int) ([]uuid.UUID, int, error) {
+	rows, err := s.queries(ctx).ListSecretIDsForHealth(ctx, sqlc.ListSecretIDsForHealthParams{
 		WorkspaceID: toPgUUID(workspaceID), ViewerID: toPgUUID(viewerID),
 		PageLimit: int32(limit), //nolint:gosec // a constant
-	}
-	if after != nil {
-		params.AfterID, params.AfterAt = toPgUUID(after.ID), toPgOptTime(&after.RotatedAt)
-	}
-	rows, err := s.queries(ctx).ListSecretsForHealth(ctx, params)
+	})
 	if err != nil {
 		return nil, 0, err
 	}
+	ids, total := make([]uuid.UUID, len(rows)), 0
+	for i := range rows {
+		ids[i], total = uuid.UUID(rows[i].ID.Bytes), int(rows[i].TotalCount)
+	}
+	return ids, total, nil
+}
+
+func (s *secretStore) ListForHealth(ctx context.Context, workspaceID uuid.UUID, ids []uuid.UUID) ([]service.SealedSecret, error) {
+	rows, err := s.queries(ctx).ListSecretsForHealth(ctx, sqlc.ListSecretsForHealthParams{
+		WorkspaceID: toPgUUID(workspaceID), Ids: toPgUUIDs(ids),
+	})
+	if err != nil {
+		return nil, err
+	}
 	out := make([]service.SealedSecret, len(rows))
-	total := 0
 	for i := range rows {
 		r := &rows[i]
 		out[i] = service.SealedSecret{
@@ -394,9 +403,8 @@ func (s *secretStore) ListForHealth(ctx context.Context, workspaceID, viewerID u
 			}),
 			VaultName: r.VaultName, VersionID: uuid.UUID(r.VersionID.Bytes), FieldsEnc: r.FieldsEnc,
 		}
-		total = int(r.TotalCount)
 	}
-	return out, total, nil
+	return out, nil
 }
 
 func (s *secretStore) Update(ctx context.Context, ref service.SecretRef, u *service.SecretMetadataUpdate) error {

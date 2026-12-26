@@ -201,7 +201,6 @@ CREATE TABLE refresh_tokens (
 );
 
 CREATE UNIQUE INDEX refresh_tokens_token_hash_idx ON refresh_tokens (token_hash);
-CREATE INDEX refresh_tokens_user_id_idx           ON refresh_tokens (user_id);
 CREATE INDEX refresh_tokens_expires_at_idx        ON refresh_tokens (expires_at);
 CREATE INDEX refresh_tokens_family_idx            ON refresh_tokens (user_id, family_id);
 ```
@@ -485,8 +484,9 @@ CREATE INDEX vault_memberships_user_idx
 
 ```sql
 CREATE FUNCTION can_open_vault(p_vault_id UUID, p_user_id UUID) RETURNS boolean
-LANGUAGE sql STABLE AS $$
-    SELECT EXISTS (
+LANGUAGE plpgsql STABLE AS $$  -- 000073: keeps its plan; as SQL it was planned on every call
+BEGIN
+    RETURN EXISTS (
         SELECT 1
         FROM vaults v
         JOIN workspace_memberships m
@@ -499,6 +499,7 @@ LANGUAGE sql STABLE AS $$
                             AND g.revoked_at IS NULL
                             AND (g.expires_at IS NULL OR g.expires_at > now())))
     );
+END;
 $$;
 ```
 
@@ -606,7 +607,6 @@ CREATE TABLE secrets (
     CONSTRAINT secrets_trash_consistent_chk CHECK ((status = 'trashed') = (deleted_at IS NOT NULL))
 );
 
-CREATE INDEX secrets_vault_id_idx       ON secrets (vault_id);
 CREATE INDEX secrets_workspace_id_idx   ON secrets (workspace_id);
 -- 000029 (Slice 5.4): search and the list's sort. pg_trgm makes ILIKE '%x%' use
 -- an index for 3 or more characters; secret_tags_text(tags) is an IMMUTABLE
@@ -662,7 +662,6 @@ CREATE TABLE secret_versions (
 CREATE UNIQUE INDEX secret_versions_number_unique_idx
     ON secret_versions (secret_id, version_number);
 
-CREATE INDEX secret_versions_secret_id_idx    ON secret_versions (secret_id);
 CREATE INDEX secret_versions_workspace_id_idx ON secret_versions (workspace_id);
 
 -- Back-reference FK from secrets to current version
@@ -938,6 +937,15 @@ CREATE INDEX audit_logs_actor_time_idx -- 000069
 -- Filter by resource
 CREATE INDEX audit_logs_resource_idx
     ON audit_logs (workspace_id, resource_type, resource_id);
+
+-- Filter by vault, and by person (000074, 000075). ListAuditLogs has the same
+-- expressions: they're used only while the two agree.
+CREATE INDEX audit_logs_about_vault_idx
+    ON audit_logs (workspace_id, (CASE WHEN resource_type = 'vault' THEN resource_id::text ELSE metadata->>'vaultId' END), created_at DESC, id DESC)
+    WHERE CASE WHEN resource_type = 'vault' THEN resource_id::text ELSE metadata->>'vaultId' END IS NOT NULL;
+CREATE INDEX audit_logs_about_person_idx
+    ON audit_logs (workspace_id, (CASE WHEN resource_type = 'member' THEN resource_id::text ELSE metadata->>'userId' END), created_at DESC, id DESC)
+    WHERE CASE WHEN resource_type = 'member' THEN resource_id::text ELSE metadata->>'userId' END IS NOT NULL;
 
 -- Filter by action type
 CREATE INDEX audit_logs_action_idx
@@ -1248,7 +1256,6 @@ never built; plans were dropped by ADR-056.
 | oauth_accounts        | `oauth_accounts_identity_key`            | `provider, provider_user_id`                         | Unique | OAuth login lookup     |
 | oauth_accounts        | `oauth_accounts_user_provider_key`       | `user_id, provider`                                  | Unique | User → accounts        |
 | refresh_tokens        | `refresh_tokens_token_hash_idx`          | `token_hash`                                         | Unique | Token rotation lookup  |
-| refresh_tokens        | `refresh_tokens_user_id_idx`             | `user_id`                                            | B-tree | Revoke all user tokens |
 | refresh_tokens        | `refresh_tokens_expires_at_idx`          | `expires_at`                                         | B-tree | Cleanup job            |
 | revoked_access_tokens | `revoked_access_tokens_pkey`             | `jti`                                                | Unique | Per-request revocation check |
 | revoked_access_tokens | `revoked_access_tokens_expires_at_idx`   | `expires_at`                                         | B-tree | Scheduled token purge  |
@@ -1265,18 +1272,18 @@ never built; plans were dropped by ADR-056.
 | vault_memberships     | `vault_memberships_user_idx`             | `workspace_id, user_id` WHERE unrevoked              | B-tree | A person's grants      |
 | vault_memberships     | `vault_memberships_open_idx`             | `vault_id, user_id` WHERE unrevoked                  | B-tree | Who can open a vault   |
 | groups                | `groups_name_idx`                        | `workspace_id, lower(name)` WHERE not deleted        | Unique | One name per workspace |
-| secrets               | `secrets_vault_id_idx`                   | `vault_id`                                           | B-tree | Secret list            |
 | secrets               | `secrets_workspace_id_idx`               | `workspace_id`                                       | B-tree | Tenant scoping         |
 | secrets               | `secrets_expires_at_idx`                 | `expires_at` WHERE active                            | B-tree | Expiry cron            |
 | secrets               | `secrets_tags_idx`                       | `tags`                                               | GIN    | Tag filtering          |
 | secret_versions       | `secret_versions_number_unique_idx`      | `secret_id, version_number`                          | Unique | Sequential versioning  |
-| secret_versions       | `secret_versions_secret_id_idx`          | `secret_id`                                          | B-tree | Version history lookup |
 | access_requests       | `access_requests_pending_unique_idx`     | `workspace_id, vault_id, requester_id` WHERE pending | Unique | Duplicate prevention   |
 | access_requests       | `access_requests_grant_expires_idx`      | `grant_expires_at` WHERE approved                    | B-tree | TTL revoke job         |
 | share_links           | `share_links_token_hash_idx`             | `token_hash`                                         | Unique | Link lookup            |
 | share_links           | `share_links_expires_at_idx`             | `expires_at` WHERE active                            | B-tree | Expiry filtering       |
 | audit_logs            | `audit_logs_workspace_time_idx`          | `workspace_id, created_at DESC`                      | B-tree | Primary query          |
 | audit_logs            | `audit_logs_actor_time_idx`              | `workspace_id, actor_id, created_at DESC`            | B-tree | Filter by actor, last active |
+| audit_logs            | `audit_logs_about_vault_idx`             | `workspace_id`, the vault, `created_at DESC, id DESC` | B-tree | One vault's history    |
+| audit_logs            | `audit_logs_about_person_idx`            | `workspace_id`, the person, `created_at DESC, id DESC` | B-tree | One person's history   |
 | audit_logs            | `audit_logs_resource_idx`                | `workspace_id, resource_type, resource_id`           | B-tree | Filter by resource     |
 | audit_logs            | `audit_logs_action_idx`                  | `workspace_id, action`                               | B-tree | Filter by action       |
 | notifications         | `notifications_user_idx`                 | `user_id, created_at DESC, id DESC`                  | B-tree | A person's newest      |

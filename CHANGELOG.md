@@ -13,6 +13,22 @@ refuses a tag without one.
 
 ## [Unreleased]
 
+### Before you upgrade
+
+**There are four migrations.** Two add an index to the audit log without
+locking it. With a million entries they took a few seconds and about 100 MB of
+disk.
+
+### Changed
+
+- The audit log answers at once for one vault or one person, and so does its
+  list of people. With a million entries each took over a second.
+- The secret health check is about ten times as fast, and share links and the
+  dashboard load two to four times as fast in a workspace with thousands of
+  links.
+- Checking whether someone may open a vault, which most requests do, takes a
+  tenth of the database time it did.
+
 ## [0.9.0] - 2026-12-26
 
 In short: a much smaller web image, pages that load sooner, and a fix everyone should have for sign-outs nobody asked

@@ -272,27 +272,39 @@ func updateRotation(sec *service.Secret, u *service.SecretMetadataUpdate) {
 	}
 }
 
-// ListForHealth lists the workspace's live secrets with their ciphertext. The
-// mock knows no vault access, so every vault counts as open.
-func (s *SecretStore) ListForHealth(_ context.Context, workspaceID, _ uuid.UUID, after *service.Secret, limit int) ([]service.SealedSecret, int, error) {
+// IDsForHealth lists the workspace's live secrets. The mock knows no vault
+// access, so every vault counts as open.
+func (s *SecretStore) IDsForHealth(_ context.Context, workspaceID, _ uuid.UUID, limit int) ([]uuid.UUID, int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var out []service.SealedSecret
+	var live []*service.Secret
 	for _, sec := range s.secrets {
-		if sec.WorkspaceID != workspaceID || sec.Status == service.SecretStatusTrashed {
+		if sec.WorkspaceID == workspaceID && sec.Status != service.SecretStatusTrashed {
+			live = append(live, sec)
+		}
+	}
+	slices.SortFunc(live, func(a, b *service.Secret) int { return a.RotatedAt.Compare(b.RotatedAt) })
+	ids := make([]uuid.UUID, 0, len(live))
+	for _, sec := range live {
+		ids = append(ids, sec.ID)
+	}
+	return ids[:min(limit, len(ids))], len(ids), nil
+}
+
+// ListForHealth returns those secrets with their ciphertext, in ids' order.
+func (s *SecretStore) ListForHealth(_ context.Context, _ uuid.UUID, ids []uuid.UUID) ([]service.SealedSecret, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]service.SealedSecret, 0, len(ids))
+	for _, id := range ids {
+		sec, ok := s.secrets[id]
+		if !ok || sec.Status == service.SecretStatusTrashed {
 			continue
 		}
-		v := s.currentVersion(sec.ID)
+		v := s.currentVersion(id)
 		out = append(out, service.SealedSecret{Secret: s.snapshot(sec), VersionID: v.ID, FieldsEnc: v.FieldsEnc})
 	}
-	slices.SortFunc(out, func(a, b service.SealedSecret) int { return a.RotatedAt.Compare(b.RotatedAt) })
-	if after != nil {
-		if at := slices.IndexFunc(out, func(x service.SealedSecret) bool { return x.ID == after.ID }); at >= 0 {
-			out = out[at+1:]
-		}
-	}
-	total := len(out)
-	return out[:min(limit, total)], total, nil
+	return out, nil
 }
 
 // SetRotatedAt backdates a secret's values (tests simulate time passing).

@@ -498,10 +498,12 @@ type SecretStore interface {
 	// SetVersionLabel sets (or, with nil, clears) a version's label, or
 	// ErrSecretVersionNotFound.
 	SetVersionLabel(ctx context.Context, ref SecretRef, versionID uuid.UUID, label *string) error
-	// ListForHealth returns up to limit live secrets in the vaults viewerID can
-	// open, longest unchanged first and starting past after, with their
-	// ciphertext, and how many there are from there on.
-	ListForHealth(ctx context.Context, workspaceID, viewerID uuid.UUID, after *Secret, limit int) ([]SealedSecret, int, error)
+	// IDsForHealth returns up to limit live secrets in the vaults viewerID can
+	// open, longest unchanged first, and how many there are.
+	IDsForHealth(ctx context.Context, workspaceID, viewerID uuid.UUID, limit int) ([]uuid.UUID, int, error)
+	// ListForHealth returns those of ids that are still live, with their
+	// ciphertext, longest unchanged first. It doesn't check who's asking.
+	ListForHealth(ctx context.Context, workspaceID uuid.UUID, ids []uuid.UUID) ([]SealedSecret, error)
 	// ListExpiring returns the next secrets to expire in the workspace, in
 	// vaults viewerID can open (Slice 5.3).
 	ListExpiring(ctx context.Context, workspaceID, viewerID uuid.UUID, limit int) ([]ExpiringSecretSummary, error)

@@ -89,15 +89,15 @@ func (s *SecretService) Health(ctx context.Context, workspaceID uuid.UUID) (Secr
 // checkAll checks up to SecretHealthMax of the secrets the viewer can open, a
 // batch at a time, and says how many there are.
 func (s *SecretService) checkAll(ctx context.Context, workspaceID, viewerID uuid.UUID) (all []SecretHealth, total int, err error) {
+	ids, total, err := s.store.IDsForHealth(ctx, workspaceID, viewerID, SecretHealthMax)
+	if err != nil {
+		return nil, 0, err
+	}
 	users := map[[sha256.Size]byte][]int{} // which secrets have a value
-	var last *Secret
-	for len(all) < SecretHealthMax {
-		sealed, left, err := s.store.ListForHealth(ctx, workspaceID, viewerID, last, secretHealthBatch)
+	for batch := range slices.Chunk(ids, secretHealthBatch) {
+		sealed, err := s.store.ListForHealth(ctx, workspaceID, batch)
 		if err != nil {
 			return nil, 0, err
-		}
-		if last == nil {
-			total = left
 		}
 		for i := range sealed {
 			h, values, err := s.checkHealth(&sealed[i])
@@ -113,10 +113,6 @@ func (s *SecretService) checkAll(ctx context.Context, workspaceID, viewerID uuid
 			}
 			all = append(all, h)
 		}
-		if len(sealed) < secretHealthBatch {
-			break
-		}
-		last = &sealed[len(sealed)-1].Secret
 	}
 	for _, same := range users {
 		linkReused(all, same)
