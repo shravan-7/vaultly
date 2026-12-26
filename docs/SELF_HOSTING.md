@@ -17,24 +17,24 @@ Vaultly runs on one machine with Docker Compose: Postgres, Redis, the API, the b
 Check out the release you'll run, and pin its images:
 
 ```sh
-git clone --branch v0.8.0 https://github.com/shravan-7/vaultly.git
+git clone --branch v0.9.0 https://github.com/shravan-7/vaultly.git
 cd vaultly/deploy
 ```
 
 Releases are listed on the [releases page](https://github.com/shravan-7/vaultly/releases), with their notes from [CHANGELOG.md](../CHANGELOG.md). Each publishes signed images for amd64 and arm64:
 
 ```
-ghcr.io/shravan-7/vaultly-api:0.8.0
-ghcr.io/shravan-7/vaultly-worker:0.8.0
-ghcr.io/shravan-7/vaultly-web:0.8.0
+ghcr.io/shravan-7/vaultly-api:0.9.0
+ghcr.io/shravan-7/vaultly-worker:0.9.0
+ghcr.io/shravan-7/vaultly-web:0.9.0
 ```
 
-In step 2 you'll set `VAULTLY_VERSION=0.8.0` in `.env`, so the stack runs exactly that release; never `latest`. (The images are public once the repository is.) Without it (`local`), Compose builds the images from the checkout instead, which takes a few minutes.
+In step 2 you'll set `VAULTLY_VERSION=0.9.0` in `.env`, so the stack runs exactly that release; never `latest`. (The images are public once the repository is.) Without it (`local`), Compose builds the images from the checkout instead, which takes a few minutes.
 
 To check an image's signature (with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/)):
 
 ```sh
-cosign verify ghcr.io/shravan-7/vaultly-api:0.8.0 \
+cosign verify ghcr.io/shravan-7/vaultly-api:0.9.0 \
   --certificate-identity-regexp '^https://github.com/shravan-7/vaultly/.github/workflows/release.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -48,7 +48,7 @@ cosign verify ghcr.io/shravan-7/vaultly-api:0.8.0 \
 This writes `deploy/.env` (readable only by you) with new random values for the settings below. Then pin the release in it:
 
 ```sh
-VAULTLY_VERSION=0.8.0
+VAULTLY_VERSION=0.9.0
 ```
 
 The secrets it generates:
@@ -259,8 +259,8 @@ You can skip releases; read the notes of each one you skip.
 3. Check out the new release's deploy files, pin it, and restart:
 
    ```sh
-   git fetch --tags && git checkout v0.8.0
-   # set VAULTLY_VERSION=0.8.0 in .env (add the line if it isn't there)
+   git fetch --tags && git checkout v0.9.0
+   # set VAULTLY_VERSION=0.9.0 in .env (add the line if it isn't there)
    docker compose pull
    docker compose up -d
    ```
@@ -638,12 +638,12 @@ The Helm chart runs the API, the worker and the web app on your cluster, against
 3. **Install it:**
 
    ```sh
-   helm install vaultly oci://ghcr.io/shravan-7/charts/vaultly --version 0.8.0 -n vaultly -f values.yaml
+   helm install vaultly oci://ghcr.io/shravan-7/charts/vaultly --version 0.9.0 -n vaultly -f values.yaml
    ```
 
    With another ingress controller, allow request bodies of 8 MiB, and have it send `Strict-Transport-Security`, as Caddy does in the Compose stack and ingress-nginx does by itself.
 
-   To check the chart's signature first, use the `cosign verify` command in [section 1](#1-get-vaultly) with `ghcr.io/shravan-7/charts/vaultly:0.8.0`.
+   To check the chart's signature first, use the `cosign verify` command in [section 1](#1-get-vaultly) with `ghcr.io/shravan-7/charts/vaultly:0.9.0`.
 
    The migrations run first, as a job. Then sign up: the first account is the instance's admin.
 
@@ -709,7 +709,7 @@ It adds a file each time and deletes none. Copy them elsewhere, and prune them, 
 ```sh
 docker run --rm -i --entrypoint /usr/local/bin/migrate \
   --env-file secrets/app.env --env-file secrets/owner.env \
-  ghcr.io/shravan-7/vaultly-api:0.8.0 restore - < vaultly-2026-01-31T023000Z.backup
+  ghcr.io/shravan-7/vaultly-api:0.9.0 restore - < vaultly-2026-01-31T023000Z.backup
 ```
 
 In that order: the later file's `DATABASE_URL`, the owner's, is used. This leaves the vault export files out; people can make them again.

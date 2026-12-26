@@ -13,6 +13,20 @@ refuses a tag without one.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-26
+
+In short: a much smaller web image, pages that load sooner, and a fix everyone should have for sign-outs nobody asked
+for.
+
+### Before you upgrade
+
+Back up first (docs/SELF_HOSTING.md, "Backups"). You can come from any earlier release.
+
+**Breaking configuration changes:** none if you use the published images. If you build your own web image for an API on
+another origin, `NEXT_PUBLIC_API_URL` is now `VITE_API_URL`, and the container needs `CONNECT_SRC` set to that origin.
+
+**There is no migration.**
+
 ### Changed
 
 - The web app is static files now, served by a small Caddy instead of a
@@ -22,16 +36,10 @@ refuses a tag without one.
 - The Content-Security-Policy no longer allows inline styles, and refuses every
   inline script.
 
-**If you build your own web image** for an API on another origin,
-`NEXT_PUBLIC_API_URL` is now `VITE_API_URL`, and the container needs
-`CONNECT_SRC` set to that origin.
-
 ### Fixed
 
 - Reloading or leaving pages in quick succession could sign you out on every
   device, mostly in Firefox: the browser dropped the renewed session on its way.
-- Loading or reloading a page no longer starts with a few refused requests (401)
-  and a second's wait before they're tried again.
 - The dashboard no longer scrolls on into empty space below the page and the
   sidebar.
 
@@ -753,7 +761,8 @@ before this release):
   ADR-059).
 - Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
 
-[Unreleased]: https://github.com/shravan-7/vaultly/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/shravan-7/vaultly/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/shravan-7/vaultly/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/shravan-7/vaultly/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/shravan-7/vaultly/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/shravan-7/vaultly/compare/v0.6.0...v0.6.1
