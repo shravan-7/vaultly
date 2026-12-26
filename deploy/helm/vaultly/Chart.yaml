@@ -3,8 +3,8 @@ name: vaultly
 description: Self-hosted credential and secret sharing for teams. The API, the worker and the web app, on your own Postgres and Redis.
 type: application
 # Both are the release's: the release workflow sets them from the tag.
-version: 0.8.0
-appVersion: "0.8.0"
+version: 0.9.0
+appVersion: "0.9.0"
 # preStop sleep, which the shell-less images need.
 kubeVersion: ">=1.30.0-0"
 home: https://github.com/shravan-7/vaultly
