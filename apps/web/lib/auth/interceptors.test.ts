@@ -92,6 +92,29 @@ describe("auth interceptors: 401 recovery", () => {
     assign.mockRestore();
   });
 
+  // Sent without a token, it would get a 401 and refresh again. The API hands a
+  // session whose new cookie got lost back only once (API ADR-037), so a page
+  // that's being left would use that up, and the next one is signed out.
+  it("doesn't send a request whose refresh was cut off", async () => {
+    authStore.getState().setSession("old-token", {
+      id: "u1",
+      email: "u@example.com",
+      fullName: "U",
+      emailVerified: true,
+    });
+    const cutOff = new AxiosError("Network Error", "ERR_NETWORK");
+    vi.mocked(ensureValidAccessToken).mockRejectedValue(cutOff);
+    const send = vi.fn(unauthorized);
+    const client = axios.create({ adapter: send });
+    __resetInterceptorRegistration();
+    registerAuthInterceptors(client);
+
+    await expect(client.get("/workspaces")).rejects.toBe(cutOff);
+    expect(send).not.toHaveBeenCalled();
+    expect(mockRefresh).not.toHaveBeenCalled();
+    expect(authStore.getState().isAuthenticated).toBe(true);
+  });
+
   // A 401 that survives a successful refresh is the endpoint's answer, not an
   // expired session: retry exactly once, then give up. The retry marker used
   // to be a Symbol, which axios drops when it rebuilds the config, so this
