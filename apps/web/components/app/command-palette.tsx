@@ -12,6 +12,7 @@ import {
   Building2,
   FolderPlus,
   Inbox,
+  Keyboard,
   LogOut,
   MailPlus,
   MonitorSmartphone,
@@ -24,12 +25,14 @@ import { useSession } from "@/lib/auth";
 import { useCan } from "@/lib/workspace/permissions";
 import { NAV_ENTRIES, showNavEntry } from "./nav-entries";
 import { SETTINGS_SECTIONS } from "./settings-nav";
+import { openShortcuts } from "./shortcuts-dialog";
 import { sidebarButton } from "./styles";
 import { toast } from "./toast";
 import { confirmLeave } from "@/lib/leave-guard";
 import { secretService } from "@/services/secrets";
 import type { SecretAtHand } from "@/types";
 import { Kbd } from "./kbd";
+import { modKey } from "@/lib/mod-key";
 import { toggleTheme } from "@/lib/theme-choice";
 
 /**
@@ -74,10 +77,6 @@ export function SearchButton() {
     </button>
   );
 }
-
-/** The key that opens the palette with K, on this computer. */
-export const modKey = () =>
-  typeof navigator === "undefined" || /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
 
 interface CommandItem {
   id: string;
@@ -194,6 +193,14 @@ export function CommandPalette() {
         group: "More",
         icon: Moon,
         run: toggleTheme,
+        stays: true,
+      },
+      {
+        id: "shortcuts",
+        label: "Keyboard shortcuts",
+        group: "More",
+        icon: Keyboard,
+        run: openShortcuts,
         stays: true,
       },
       {

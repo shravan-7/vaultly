@@ -9,6 +9,12 @@ import { useCurrentWorkspace } from "@/lib/workspace/hooks";
 import { onWorkspaceRefusal } from "@/lib/workspace/resolve";
 
 /**
+ * What the page loaded this short a time before its first stream opened isn't
+ * loaded again: that would ask for everything on it twice.
+ */
+const JUST_LOADED_MS = 2_000;
+
+/**
  * LiveUpdates - show changes as they happen (Slice 10.5)
  *
  * Listens for the current workspace's changes and the user's notifications,
@@ -26,7 +32,7 @@ export function LiveUpdates() {
     const changes = gatherTopics((topics) => refreshTopics(queryClient, workspaceId, topics));
     const stop = startLiveStream({
       workspaceId,
-      onOpen: () => refreshAll(queryClient, workspaceId),
+      onOpen: (first) => refreshAll(queryClient, workspaceId, first ? JUST_LOADED_MS : 0),
       onChange: changes.add,
       onRefused: (status, code) => {
         // Signed out elsewhere: any request finds that out, and goes to sign-in.

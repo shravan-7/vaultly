@@ -93,3 +93,27 @@ test("without the stream the app works, and catches up when it's back", async ({
   await seedVault(request, owner, ws, "After");
   await expect(page.getByRole("link", { name: /After/ }).first()).toBeVisible(SOON);
 });
+
+test("a page asks for its data once, though its stream opens", async ({ page, request }) => {
+  const owner = await registerUser(request);
+  await seedWorkspace(request, owner, "Once Co");
+  await signInForFeatureTest(page, owner);
+  await page.goto("about:blank"); // the page signing in led to asks for things too
+  const asked = new Map<string, number>();
+  page.on("request", (r) => {
+    const url = r.url();
+    if (r.method() !== "GET" || !url.startsWith(API_BASE) || url.endsWith("/events")) return;
+    asked.set(url, (asked.get(url) ?? 0) + 1);
+  });
+  // Late enough that the sidebar has its counts before the page starts.
+  await page.route("**/auth/oauth/accounts", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.continue();
+  });
+  await openLive(page, "/dashboard");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.waitForLoadState("load");
+  await page.waitForTimeout(1_500); // what the stream would have asked for again
+  expect(asked.size).toBeGreaterThan(3);
+  expect([...asked].filter(([, times]) => times > 1)).toEqual([]);
+});

@@ -84,3 +84,34 @@ test("on a phone the menu has all of the sidebar", async ({ page, request }) => 
   await expect(menu).toBeHidden();
   await expect(page.getByRole("heading", { name: "Production", level: 1 })).toBeVisible();
 });
+
+test("the keyboard's shortcuts are listed, on ? and in the menu", async ({ page, request }) => {
+  const owner = await registerUser(request);
+  const ws = await seedWorkspace(request, owner, "Keys");
+  await seedVault(request, owner, ws, "Production");
+  await signInForFeatureTest(page, owner);
+  await page.goto("/vaults");
+  const search = page.getByRole("searchbox", { name: "Search vaults" });
+  await expect(search).toBeVisible();
+
+  const list = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await page.keyboard.press("?");
+  await expect(list).toContainText("Search the list");
+  await page.keyboard.press("/");
+  await expect(
+    page.getByRole("searchbox", { name: "Search vaults", includeHidden: true }),
+    "nothing behind the list takes a key",
+  ).not.toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+
+  await page.keyboard.press("/");
+  await expect(search).toBeFocused();
+  await page.keyboard.press("?");
+  await expect(search).toHaveValue("?");
+  await expect(list).toHaveCount(0);
+
+  await page.getByRole("button", { name: /E2E User/ }).click();
+  await page.getByRole("menuitem", { name: "Keyboard shortcuts" }).click();
+  await expect(list).toBeVisible();
+});

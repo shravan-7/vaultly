@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useRef, useState } from "react";
+import { useDeferredValue, useRef, useState } from "react";
 import { Link } from "@/components/link";
 import { useRouter } from "@/lib/navigation";
 import { FolderLock, Lock, Pin, Plus, Search } from "lucide-react";
@@ -17,6 +17,7 @@ import { RequestAccess } from "@/components/access/request-access";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { accessEnds, useNow } from "@/lib/access/expiry";
 import { useAskedFor } from "@/hooks/use-asked-for";
+import { useShortcut } from "@/hooks/use-shortcut";
 import { useUrlState } from "@/hooks/use-url-state";
 import { getErrorMessage } from "@/lib/api-errors";
 import { count } from "@/lib/format";
@@ -111,17 +112,7 @@ function VaultList({
   const searchRef = useRef<HTMLInputElement | null>(null);
 
   // "/" focuses the search, like the registries this page learned from.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
-      const target = event.target as HTMLElement | null;
-      if (target && /^(input|textarea|select)$/i.test(target.tagName)) return;
-      event.preventDefault();
-      searchRef.current?.focus();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  useShortcut("/", () => searchRef.current?.focus());
 
   if (!isPending && !isLoadingError && vaults.length === 0 && !searching) {
     return (
@@ -161,12 +152,13 @@ function VaultList({
             ref={searchRef}
             type="search"
             aria-label="Search vaults"
+            aria-keyshortcuts="/"
             placeholder="Search vaults"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             className={`${fieldStyles} pr-14 pl-10.5`}
           />
-          {/* The "/" shortcut, visible as a key cap (it also rides the aria-label above). */}
+          {/* The "/" shortcut, visible as a key cap (it also rides aria-keyshortcuts above). */}
           <Kbd className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2">/</Kbd>
         </div>
         <select

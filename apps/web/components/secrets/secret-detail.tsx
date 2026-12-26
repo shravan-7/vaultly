@@ -347,7 +347,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
                 open={false}
                 title={
                   <h2 id="values-heading" className="text-foreground text-base tracking-normal">
-                    Secret values are hidden
+                    Values
                   </h2>
                 }
                 action={

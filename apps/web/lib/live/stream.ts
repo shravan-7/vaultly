@@ -19,8 +19,8 @@ const HIDDEN_MS = 15_000;
 
 export interface LiveStreamOptions {
   workspaceId: string;
-  /** Changes before this may have been missed, the first time too. */
-  onOpen: () => void;
+  /** Changes before this may have been missed; `first` when none opened before it. */
+  onOpen: (first: boolean) => void;
   onChange: (topics: string[]) => void;
   /** The API said no, with its error code, if it gave one. */
   onRefused: (status: number, code?: string) => void;
@@ -30,6 +30,7 @@ export interface LiveStreamOptions {
 export function startLiveStream(options: LiveStreamOptions): () => void {
   let stopped = false;
   let failures = 0;
+  let first = true;
   let running: AbortController | null = null;
   let hiddenTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -62,7 +63,8 @@ export function startLiveStream(options: LiveStreamOptions): () => void {
         if (signal.aborted) return 0;
         if (event.name === "ready") {
           failures = 0;
-          options.onOpen();
+          options.onOpen(first);
+          first = false;
         } else if (event.name === "change") {
           options.onChange(topicsOf(event.data));
         }

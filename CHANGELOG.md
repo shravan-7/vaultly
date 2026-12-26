@@ -31,6 +31,11 @@ These were deprecated, and go before 1.0 promises to keep the API whole
   filters `environmentTag`, `environment_tag` and `search`. Use `environment`
   and `q`.
 
+### Added
+
+- A list of the keyboard's shortcuts. Press `?`, or open it from your menu or the
+  command palette.
+
 ### Changed
 
 - The audit log answers at once for one vault or one person, and so does its
@@ -47,6 +52,12 @@ These were deprecated, and go before 1.0 promises to keep the API whole
   too. It hashes at most eight passwords at once, so its memory stays bounded
   (ADR-105).
 - The daily job expires due secrets in batches.
+- On a secret's page the panel of values is called "Values": since 0.8.0 it shows
+  the ones that aren't secret.
+
+### Fixed
+
+- A page no longer loads its data twice as it opens.
 
 ## [0.9.0] - 2026-12-26
 
