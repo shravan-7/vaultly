@@ -35,7 +35,7 @@ uncached. Views that others can change are also refreshed live (below).
 
 The session is owned by a single deep module, `lib/auth/`, whose public surface
 is just `useSession()` (read state + `login`/`logout` actions) and
-`SessionProvider` (wires the interceptors). Everything else — the Zustand store,
+`registerAuthInterceptors()` (called once, in `app/main.tsx`). Everything else — the Zustand store,
 JWT-expiry decode, the refresh strategy, single-flight, and the request/401
 interceptors — is internal. See [ADR 012](../../docs/adr/012-web-session-module.md).
 

@@ -1,12 +1,16 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "@tanstack/react-router";
-import "./fonts.css";
-import "./globals.css";
 import { router } from "./router";
 import { rememberSignIns } from "./session";
+import { registerAuthInterceptors } from "@/lib/auth";
 import { loadSourceUrl } from "@/lib/source-url";
+import { registerWorkspaceInterceptor } from "@/lib/workspace/resolve";
+import { apiClient } from "@/services/api-client";
 
+// Before anything asks the API: a request without its token is refused.
+registerAuthInterceptors(apiClient);
+registerWorkspaceInterceptor(apiClient);
 rememberSignIns();
 void loadSourceUrl();
 

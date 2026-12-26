@@ -19,13 +19,7 @@ vi.mock("./service", () => ({
 }));
 
 import { completeGoogleRequest, loginRequest, logoutAllRequest, logoutRequest } from "./service";
-import {
-  SessionProvider,
-  completeGoogleSignIn,
-  logoutEverywhere,
-  signOutIdle,
-  useSession,
-} from "./session";
+import { completeGoogleSignIn, logoutEverywhere, signOutIdle, useSession } from "./session";
 import { endSessionAt, goToSignIn } from "./sign-in-page";
 import { authStore } from "./store";
 import type { User } from "@/types";
@@ -53,14 +47,10 @@ function Probe() {
 }
 
 function renderProbe() {
-  return render(
-    <SessionProvider>
-      <Probe />
-    </SessionProvider>,
-  );
+  return render(<Probe />);
 }
 
-describe("useSession / SessionProvider", () => {
+describe("useSession", () => {
   beforeEach(() => {
     authStore.getState().clearSession();
     mockLoginRequest.mockReset();

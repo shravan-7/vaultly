@@ -16,7 +16,7 @@ export async function loadSourceUrl(): Promise<void> {
     sourceUrl = resolveSourceUrl(config.sourceUrl);
     listeners.forEach((tell) => tell());
   } catch {
-    // Development has no such file: this project's own source.
+    // No answer: this project's own source.
   }
 }
 
