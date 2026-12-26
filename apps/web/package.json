@@ -55,7 +55,7 @@
     "eslint-plugin-jsx-a11y": "^6.10.2",
     "eslint-plugin-react-hooks": "^7.1.1",
     "happy-dom": "^21.0.4",
-    "knip": "^5.88.1",
+    "knip": "^6.57.0",
     "prettier": "^3.10.3",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "tailwindcss": "^4",
