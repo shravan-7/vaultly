@@ -16,6 +16,7 @@ import (
 
 	"github.com/shravan-7/vaultly/internal/api/middleware"
 	"github.com/shravan-7/vaultly/internal/pkg/jwt"
+	"github.com/shravan-7/vaultly/internal/service"
 )
 
 // tokenValidatorStub is a policy-free stub for middleware.TokenValidator: it
@@ -38,6 +39,7 @@ func (s *tokenValidatorStub) ValidateToken(string) (*jwt.Claims, error) {
 // jti / subject / iat through.
 type revocationCheckerStub struct {
 	revoked bool
+	user    service.User
 	err     error
 
 	called   bool
@@ -46,10 +48,10 @@ type revocationCheckerStub struct {
 	issuedAt time.Time
 }
 
-func (s *revocationCheckerStub) IsRevoked(_ context.Context, jti, userID uuid.UUID, issuedAt time.Time, _ *uuid.UUID) (bool, error) {
+func (s *revocationCheckerStub) Check(_ context.Context, jti, userID uuid.UUID, issuedAt time.Time, _ *uuid.UUID) (service.TokenCheck, error) {
 	s.called = true
 	s.jti, s.userID, s.issuedAt = jti, userID, issuedAt
-	return s.revoked, s.err
+	return service.TokenCheck{Revoked: s.revoked, User: s.user}, s.err
 }
 
 // accessClaims builds the claims a real access token carries: identity plus a

@@ -264,7 +264,7 @@ func (h *TwoFactorHandler) respondWithSession(w http.ResponseWriter, r *http.Req
 	}
 	// Ending every session set a cutoff at this second, and access tokens
 	// carry second-precision iat: one minted in the same second reads as
-	// revoked (fail closed, see AccessTokenService.IsRevoked). Mint in the
+	// revoked (fail closed, see AccessTokenService.Check). Mint in the
 	// next second instead, a sub-second wait on a rare action.
 	if sleepErr := sleepToNextSecond(r.Context()); sleepErr != nil {
 		return // the client went away

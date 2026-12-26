@@ -25,12 +25,12 @@ type TokenValidator interface {
 	ValidateToken(tokenString string) (*jwt.Claims, error)
 }
 
-// RevocationChecker reports whether a signature-valid access token has been
-// revoked: individually by jti (logout), or by the user's cutoff because it was
+// RevocationChecker reports whose a signature-valid access token is, and
+// whether it has been revoked: individually by jti (logout), or by the user's cutoff because it was
 // issued at or before a password change (ADR-024). The concrete
 // *service.AccessTokenService satisfies it; tests supply a stub.
 type RevocationChecker interface {
-	IsRevoked(ctx context.Context, jti, userID uuid.UUID, issuedAt time.Time, refreshTokenID *uuid.UUID) (bool, error)
+	Check(ctx context.Context, jti, userID uuid.UUID, issuedAt time.Time, refreshTokenID *uuid.UUID) (service.TokenCheck, error)
 }
 
 // ServiceTokenChecker authenticates a service account's bearer token
@@ -150,7 +150,7 @@ func (m *AuthMiddleware) authenticateJWT(w http.ResponseWriter, r *http.Request)
 		response.Error(w, apperrors.Unauthorized("Invalid or expired token"))
 		return r, false
 	}
-	revoked, err := m.revocations.IsRevoked(r.Context(), jti, userID, claims.IssuedAt.Time, claims.RefreshTokenID)
+	check, err := m.revocations.Check(r.Context(), jti, userID, claims.IssuedAt.Time, claims.RefreshTokenID)
 	if err != nil {
 		// Fail closed, but with 500 rather than 401: the token is not
 		// known to be bad, and a 401 would push the client into a
@@ -158,18 +158,18 @@ func (m *AuthMiddleware) authenticateJWT(w http.ResponseWriter, r *http.Request)
 		response.Error(w, apperrors.Internal(err, "Failed to verify access token."))
 		return r, false
 	}
-	if revoked {
+	if check.Revoked {
 		response.Error(w, apperrors.Unauthorized("Token has been revoked"))
 		return r, false
 	}
 
-	ctx := WithUserID(r.Context(), userID)
+	ctx := withUser(WithUserID(r.Context(), userID), &check.User)
 	if claims.ExpiresAt != nil {
 		ctx = WithTokenExpiry(ctx, claims.ExpiresAt.Time)
 	}
 	ctx = WithRecheck(ctx, func(ctx context.Context) (bool, error) {
-		revoked, err := m.revocations.IsRevoked(ctx, jti, userID, claims.IssuedAt.Time, claims.RefreshTokenID)
-		return !revoked, err
+		now, err := m.revocations.Check(ctx, jti, userID, claims.IssuedAt.Time, claims.RefreshTokenID)
+		return !now.Revoked, err
 	})
 	if claims.RefreshTokenID != nil {
 		// The session, for re-verification (ADR-051).

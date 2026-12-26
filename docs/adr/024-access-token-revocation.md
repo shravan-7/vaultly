@@ -64,7 +64,8 @@ latency/caching, and scope (per-`jti` or per-user).
    front of the same `AccessTokenRevocationStore` port without changing the
    policy.
 
-4. **One query per authenticated request, no cache.** `IsAccessTokenRevoked` is
+4. **One query per authenticated request, no cache.** `IsAccessTokenRevoked`
+   (`CheckAccessToken` since 0.10, which also reads the user) is
    a single round trip: a primary-key `EXISTS` on the denylist `OR` a
    primary-key lookup of the user's cutoff. Rejected: a short-TTL
    negative-result cache. Its staleness window is exactly a window in which a

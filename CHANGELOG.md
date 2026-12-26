@@ -28,6 +28,9 @@ disk.
   links.
 - Checking whether someone may open a vault, which most requests do, takes a
   tenth of the database time it did.
+- A request in a workspace asks the database two questions before its own, not
+  four or five, which shows most when the database is on another machine.
+  Importing 1,000 secrets takes under half the time.
 
 ## [0.9.0] - 2026-12-26
 

@@ -32,7 +32,7 @@ func checkManagerTwoFactor(w http.ResponseWriter, r *http.Request, users UserLoo
 	if !role.ManagesWorkspace() {
 		return true
 	}
-	u, err := users.GetUserByID(r.Context(), userID)
+	u, err := currentUser(r.Context(), users, userID)
 	switch {
 	case errors.Is(err, service.ErrUserNotFound):
 		response.Error(w, apperrors.Unauthorized("Authentication required."))

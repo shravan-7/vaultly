@@ -14,26 +14,18 @@ SET access_tokens_revoked_at = GREATEST(COALESCE(access_tokens_revoked_at, sqlc.
     updated_at = now()
 WHERE id = sqlc.arg(user_id);
 
--- name: IsAccessTokenRevoked :one
--- The per-request check: a token is revoked if its jti is denylisted, or if it
--- was issued at or before the user's cutoff. issued_at is the token's iat,
--- which JWTs carry at second precision, so a token minted in the same second as
--- the cutoff is treated as revoked (fail closed). See ADR-024.
-SELECT (
+-- name: CheckAccessToken :one
+-- The per-request check, with the token's user, whom the next gates ask about
+-- (no row: there is no such user). A token is revoked if its jti is denylisted,
+-- or if it was issued at or before the user's cutoff. issued_at is the token's
+-- iat, which JWTs carry at second precision, so a token minted in the same
+-- second as the cutoff is treated as revoked (fail closed). See ADR-024.
+SELECT sqlc.embed(u), (
     EXISTS (SELECT 1 FROM revoked_access_tokens r WHERE r.jti = sqlc.arg(jti))
-    OR EXISTS (
-        SELECT 1 FROM users u
-        WHERE u.id = sqlc.arg(user_id)
-          AND u.access_tokens_revoked_at IS NOT NULL
-          AND u.access_tokens_revoked_at >= sqlc.arg(issued_at)::timestamptz
-    )
+    OR COALESCE(u.access_tokens_revoked_at >= sqlc.arg(issued_at)::timestamptz, false)
     -- Or the account is disabled (Slice 9.3): refused at once, whenever
     -- the token was issued.
-    OR EXISTS (
-        SELECT 1 FROM users u
-        WHERE u.id = sqlc.arg(user_id)
-          AND u.disabled_at IS NOT NULL
-    )
+    OR u.disabled_at IS NOT NULL
     -- Or its session was signed out (Slice 7.3): the token's rti names the
     -- refresh token it was minted with, and signing out marks every row
     -- of the family. Or all sessions were ended after that refresh token was
@@ -44,4 +36,6 @@ SELECT (
         WHERE t.id = sqlc.narg(refresh_token_id)::uuid
           AND (t.signed_out_at IS NOT NULL OR (t.revoked_at IS NOT NULL AND t.rotated_at IS NULL))
     )
-)::boolean AS revoked;
+)::boolean AS revoked
+FROM users u
+WHERE u.id = sqlc.arg(user_id);

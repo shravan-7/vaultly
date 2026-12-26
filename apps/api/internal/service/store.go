@@ -179,11 +179,18 @@ type AccessTokenRevocationStore interface {
 	// before revokedAt is rejected. The cutoff never moves backwards.
 	RevokeAllForUser(ctx context.Context, userID uuid.UUID, revokedAt time.Time) error
 
-	// IsRevoked reports whether the token (jti, issued to userID at issuedAt) is
+	// Check reports whether the token (jti, issued to userID at issuedAt) is
 	// denylisted or issued at or before the user's cutoff, or whether the
 	// session it belongs to (refreshTokenID, its rti; nil: none) was signed
-	// out (Slice 7.3).
-	IsRevoked(ctx context.Context, jti, userID uuid.UUID, issuedAt time.Time, refreshTokenID *uuid.UUID) (bool, error)
+	// out (Slice 7.3). The answer carries the user, read with it.
+	Check(ctx context.Context, jti, userID uuid.UUID, issuedAt time.Time, refreshTokenID *uuid.UUID) (TokenCheck, error)
+}
+
+// TokenCheck is what checking an access token found.
+type TokenCheck struct {
+	Revoked bool
+	// User is whose token it is; without an ID if the account was deleted.
+	User User
 }
 
 // SingleUseKind identifies a single-use opaque-token flow. Password-reset and

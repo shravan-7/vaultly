@@ -22,6 +22,25 @@ VALUES (@id, @secret_id, @workspace_id, @version_number, @fields_enc, @created_b
         sqlc.narg(restored_from_version_id), COALESCE(sqlc.narg(values_since)::timestamptz, now()))
 RETURNING *;
 
+-- name: CreateSecrets :batchexec
+-- CreateSecret for many, sent together.
+INSERT INTO secrets (id, vault_id, workspace_id, type, label, description, tags,
+                     environment_tag, current_version_id, expires_at, created_by,
+                     expiry_warned_at, origin_id, rotate_every_days, rotated_at)
+VALUES (@id, @vault_id, @workspace_id, @type, @label, @description, @tags::text[],
+        @environment_tag, @current_version_id, sqlc.narg(expires_at), @created_by,
+        -- An expiry set less than 7 days away is warned of at once: whoever set
+        -- it knows, and nobody is emailed straight away (Slice 5.3).
+        CASE WHEN sqlc.narg(expires_at)::timestamptz < now() + interval '7 days' THEN now() END,
+        sqlc.narg(origin_id), sqlc.narg(rotate_every_days),
+        COALESCE(sqlc.narg(rotated_at)::timestamptz, now()));
+
+-- name: CreateSecretVersions :batchexec
+INSERT INTO secret_versions (id, secret_id, workspace_id, version_number, fields_enc, created_by,
+                             restored_from_version_id, values_since)
+VALUES (@id, @secret_id, @workspace_id, @version_number, @fields_enc, @created_by,
+        sqlc.narg(restored_from_version_id), COALESCE(sqlc.narg(values_since)::timestamptz, now()));
+
 -- name: ListSecretVersionValues :many
 -- Every version's ciphertext, oldest first: to tell which values are new.
 SELECT v.*
@@ -186,9 +205,18 @@ LIMIT @page_limit;
 
 -- name: GetSecret :one
 -- Includes trashed secrets, so the trash can be viewed and restored.
-SELECT s.*, cv.version_number AS current_version_number
+SELECT sqlc.embed(s), cv.version_number AS current_version_number
 FROM secrets s
 LEFT JOIN secret_versions cv ON cv.id = s.current_version_id
+WHERE s.id = @id
+  AND s.vault_id = @vault_id
+  AND s.workspace_id = @workspace_id;
+
+-- name: GetSecretWithVersion :one
+-- A secret and its current version, from the same moment.
+SELECT sqlc.embed(s), sqlc.embed(v)
+FROM secrets s
+JOIN secret_versions v ON v.id = s.current_version_id
 WHERE s.id = @id
   AND s.vault_id = @vault_id
   AND s.workspace_id = @workspace_id;

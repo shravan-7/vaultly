@@ -11,22 +11,13 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const isAccessTokenRevoked = `-- name: IsAccessTokenRevoked :one
-SELECT (
+const checkAccessToken = `-- name: CheckAccessToken :one
+SELECT u.id, u.email, u.password_hash, u.full_name, u.avatar_url, u.email_verified_at, u.totp_secret_enc, u.totp_enabled, u.email_otp_enabled, u.email_otp_attempts, u.email_otp_locked_until, u.created_at, u.updated_at, u.deleted_at, u.access_tokens_revoked_at, u.totp_pending_secret_enc, u.totp_last_step, u.notify_new_sign_in, u.kind, u.is_instance_admin, u.disabled_at, u.passkeys_enabled, (
     EXISTS (SELECT 1 FROM revoked_access_tokens r WHERE r.jti = $1)
-    OR EXISTS (
-        SELECT 1 FROM users u
-        WHERE u.id = $2
-          AND u.access_tokens_revoked_at IS NOT NULL
-          AND u.access_tokens_revoked_at >= $3::timestamptz
-    )
+    OR COALESCE(u.access_tokens_revoked_at >= $2::timestamptz, false)
     -- Or the account is disabled (Slice 9.3): refused at once, whenever
     -- the token was issued.
-    OR EXISTS (
-        SELECT 1 FROM users u
-        WHERE u.id = $2
-          AND u.disabled_at IS NOT NULL
-    )
+    OR u.disabled_at IS NOT NULL
     -- Or its session was signed out (Slice 7.3): the token's rti names the
     -- refresh token it was minted with, and signing out marks every row
     -- of the family. Or all sessions were ended after that refresh token was
@@ -34,33 +25,65 @@ SELECT (
     -- rotation is over, and so is what was minted with it.
     OR EXISTS (
         SELECT 1 FROM refresh_tokens t
-        WHERE t.id = $4::uuid
+        WHERE t.id = $3::uuid
           AND (t.signed_out_at IS NOT NULL OR (t.revoked_at IS NOT NULL AND t.rotated_at IS NULL))
     )
 )::boolean AS revoked
+FROM users u
+WHERE u.id = $4
 `
 
-type IsAccessTokenRevokedParams struct {
+type CheckAccessTokenParams struct {
 	Jti            pgtype.UUID        `json:"jti"`
-	UserID         pgtype.UUID        `json:"user_id"`
 	IssuedAt       pgtype.Timestamptz `json:"issued_at"`
 	RefreshTokenID pgtype.UUID        `json:"refresh_token_id"`
+	UserID         pgtype.UUID        `json:"user_id"`
 }
 
-// The per-request check: a token is revoked if its jti is denylisted, or if it
-// was issued at or before the user's cutoff. issued_at is the token's iat,
-// which JWTs carry at second precision, so a token minted in the same second as
-// the cutoff is treated as revoked (fail closed). See ADR-024.
-func (q *Queries) IsAccessTokenRevoked(ctx context.Context, arg IsAccessTokenRevokedParams) (bool, error) {
-	row := q.db.QueryRow(ctx, isAccessTokenRevoked,
+type CheckAccessTokenRow struct {
+	User    User `json:"user"`
+	Revoked bool `json:"revoked"`
+}
+
+// The per-request check, with the token's user, whom the next gates ask about
+// (no row: there is no such user). A token is revoked if its jti is denylisted,
+// or if it was issued at or before the user's cutoff. issued_at is the token's
+// iat, which JWTs carry at second precision, so a token minted in the same
+// second as the cutoff is treated as revoked (fail closed). See ADR-024.
+func (q *Queries) CheckAccessToken(ctx context.Context, arg CheckAccessTokenParams) (CheckAccessTokenRow, error) {
+	row := q.db.QueryRow(ctx, checkAccessToken,
 		arg.Jti,
-		arg.UserID,
 		arg.IssuedAt,
 		arg.RefreshTokenID,
+		arg.UserID,
 	)
-	var revoked bool
-	err := row.Scan(&revoked)
-	return revoked, err
+	var i CheckAccessTokenRow
+	err := row.Scan(
+		&i.User.ID,
+		&i.User.Email,
+		&i.User.PasswordHash,
+		&i.User.FullName,
+		&i.User.AvatarUrl,
+		&i.User.EmailVerifiedAt,
+		&i.User.TotpSecretEnc,
+		&i.User.TotpEnabled,
+		&i.User.EmailOtpEnabled,
+		&i.User.EmailOtpAttempts,
+		&i.User.EmailOtpLockedUntil,
+		&i.User.CreatedAt,
+		&i.User.UpdatedAt,
+		&i.User.DeletedAt,
+		&i.User.AccessTokensRevokedAt,
+		&i.User.TotpPendingSecretEnc,
+		&i.User.TotpLastStep,
+		&i.User.NotifyNewSignIn,
+		&i.User.Kind,
+		&i.User.IsInstanceAdmin,
+		&i.User.DisabledAt,
+		&i.User.PasskeysEnabled,
+		&i.Revoked,
+	)
+	return i, err
 }
 
 const revokeAccessToken = `-- name: RevokeAccessToken :exec

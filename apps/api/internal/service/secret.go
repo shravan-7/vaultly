@@ -462,11 +462,15 @@ type SecretRef struct {
 type SecretStore interface {
 	// Create writes the secret and its first version together.
 	Create(ctx context.Context, rec *NewSecretRecord) (Secret, error)
+	// CreateMany is Create for many, sent together.
+	CreateMany(ctx context.Context, recs []*NewSecretRecord) error
 	List(ctx context.Context, workspaceID, vaultID uuid.UUID, f *SecretFilter, limit, offset int) (SecretPage, error)
 	// Search lists secrets across the vaults viewerID can open, by keyset.
 	Search(ctx context.Context, workspaceID, viewerID uuid.UUID, f *SecretFilter, limit int) ([]SecretSearchResult, error)
 	// Get returns a secret (trashed included), or ErrSecretNotFound.
 	Get(ctx context.Context, ref SecretRef) (Secret, error)
+	// GetWithVersion is Get with the current version, from the same moment.
+	GetWithVersion(ctx context.Context, ref SecretRef) (Secret, SecretVersion, error)
 	// CurrentVersion returns the secret's current version, or ErrSecretNotFound.
 	CurrentVersion(ctx context.Context, ref SecretRef) (SecretVersion, error)
 	// LockForUpdate locks a live secret for the rest of the transaction, or
@@ -859,6 +863,13 @@ func (s *SecretService) Get(ctx context.Context, ref SecretRef) (Secret, error) 
 	return s.store.Get(ctx, ref)
 }
 
+func (s *SecretService) getWithVersion(ctx context.Context, ref SecretRef) (Secret, SecretVersion, error) {
+	if err := openVault(ctx, s.vaults, ref.WorkspaceID, ref.VaultID, PermView); err != nil {
+		return Secret{}, SecretVersion{}, err
+	}
+	return s.store.GetWithVersion(ctx, ref)
+}
+
 // Reveal returns a secret's metadata and its decrypted current values. This
 // is the only path that decrypts (SECURITY.md §2.4).
 func (s *SecretService) Reveal(ctx context.Context, ref SecretRef, userID uuid.UUID) (Secret, SecretFields, error) {
@@ -885,11 +896,7 @@ func (s *SecretService) reveal(ctx context.Context, ref SecretRef, userID uuid.U
 	if _, err := requirePermission(ctx, ref.WorkspaceID, PermRevealSecrets); err != nil {
 		return Secret{}, nil, err
 	}
-	secret, err := s.Get(ctx, ref)
-	if err != nil {
-		return Secret{}, nil, err
-	}
-	version, err := s.store.CurrentVersion(ctx, ref)
+	secret, version, err := s.getWithVersion(ctx, ref)
 	if err != nil {
 		return Secret{}, nil, err
 	}

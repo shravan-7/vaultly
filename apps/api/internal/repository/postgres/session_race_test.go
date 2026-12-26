@@ -135,9 +135,9 @@ func TestPasswordReset_NoSessionOutlivesIt(t *testing.T) {
 		refused := func(refreshTokenID uuid.UUID) bool {
 			t.Helper()
 			// Issued after the cutoff, as one made slowly could be.
-			revoked, err := access.IsRevoked(ctx, uuid.New(), user.ID, time.Now().Add(time.Minute), &refreshTokenID)
+			check, err := access.Check(ctx, uuid.New(), user.ID, time.Now().Add(time.Minute), &refreshTokenID)
 			require.NoError(t, err)
-			return revoked
+			return check.Revoked
 		}
 		assert.False(t, refused(first.ID), "a rotated token's session goes on")
 		assert.False(t, refused(second.ID))

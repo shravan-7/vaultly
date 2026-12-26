@@ -266,7 +266,7 @@ A disabled account is refused by the per-request revocation query, and `CreateRe
 
 - A row is only needed until `expires_at`. After that, signature validation rejects the token anyway. Expired rows are removed by the worker's scheduled token purge (`CRON_PURGE_SCHEDULE`, ADR-029), along with expired password-reset and email-verification tokens. Expired refresh tokens are kept while their user still has a live session (reuse detection needs them), with a 90-day cap.
 - `users.access_tokens_revoked_at` is the per-user cutoff set by a password change (inside the ADR-019 transaction). Every access token with `iat <=` the cutoff is rejected. The cutoff only moves forward (`GREATEST`).
-- The auth middleware checks both in a single query per authenticated request (`IsAccessTokenRevoked`).
+- The auth middleware checks both in a single query per authenticated request (`CheckAccessToken`), which also reads the user for the gates after it.
 
 ---
 

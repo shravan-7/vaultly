@@ -77,10 +77,8 @@ func (s *SecretService) Import(ctx context.Context, workspaceID, vaultID, userID
 		return ImportPlan{}, ErrImportEmpty
 	}
 	err = s.tx.RunInTx(ctx, func(ctx context.Context) error {
-		for _, rec := range records {
-			if _, createErr := s.store.Create(ctx, rec); createErr != nil {
-				return createErr
-			}
+		if createErr := s.store.CreateMany(ctx, records); createErr != nil {
+			return createErr
 		}
 		return s.audit.Record(ctx, &AuditEvent{
 			WorkspaceID: workspaceID, ActorID: actor(userID), Action: AuditVaultImported,

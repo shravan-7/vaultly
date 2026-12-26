@@ -2,9 +2,11 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/shravan-7/vaultly/internal/database"
@@ -54,15 +56,22 @@ func (s *accessTokenStore) RevokeAllForUser(ctx context.Context, userID uuid.UUI
 	})
 }
 
-func (s *accessTokenStore) IsRevoked(ctx context.Context, jti, userID uuid.UUID, issuedAt time.Time, refreshTokenID *uuid.UUID) (bool, error) {
-	var rti pgtype.UUID
-	if refreshTokenID != nil {
-		rti = toPgUUID(*refreshTokenID)
-	}
-	return s.queries(ctx).IsAccessTokenRevoked(ctx, sqlc.IsAccessTokenRevokedParams{
+func (s *accessTokenStore) Check(ctx context.Context, jti, userID uuid.UUID, issuedAt time.Time, refreshTokenID *uuid.UUID) (service.TokenCheck, error) {
+	r, err := s.queries(ctx).CheckAccessToken(ctx, sqlc.CheckAccessTokenParams{
 		Jti:            toPgUUID(jti),
 		UserID:         toPgUUID(userID),
 		IssuedAt:       toPgTime(issuedAt),
-		RefreshTokenID: rti,
+		RefreshTokenID: optUUID(refreshTokenID),
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return service.TokenCheck{Revoked: true}, nil
+	}
+	if err != nil {
+		return service.TokenCheck{}, err
+	}
+	check := service.TokenCheck{Revoked: r.Revoked}
+	if !r.User.DeletedAt.Valid {
+		check.User = toUser(&r.User)
+	}
+	return check, nil
 }

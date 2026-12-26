@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/shravan-7/vaultly/internal/service"
 )
 
 // AccessTokenStore is an in-memory service.AccessTokenRevocationStore for
@@ -53,17 +55,18 @@ func (s *AccessTokenStore) RevokeAllForUser(_ context.Context, userID uuid.UUID,
 	return nil
 }
 
-func (s *AccessTokenStore) IsRevoked(_ context.Context, jti, userID uuid.UUID, issuedAt time.Time, _ *uuid.UUID) (bool, error) {
+// Check knows no users, so its answer carries none.
+func (s *AccessTokenStore) Check(_ context.Context, jti, userID uuid.UUID, issuedAt time.Time, _ *uuid.UUID) (service.TokenCheck, error) {
 	if s.Err != nil {
-		return false, s.Err
+		return service.TokenCheck{}, s.Err
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if _, ok := s.revoked[jti]; ok {
-		return true, nil
+		return service.TokenCheck{Revoked: true}, nil
 	}
 	cutoff, ok := s.cutoffs[userID]
-	return ok && !cutoff.Before(issuedAt), nil
+	return service.TokenCheck{Revoked: ok && !cutoff.Before(issuedAt)}, nil
 }
 
 // Denylisted reports whether jti is on the denylist (test inspection).

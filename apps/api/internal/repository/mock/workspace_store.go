@@ -207,6 +207,20 @@ func (s *WorkspaceStore) ListMembers(_ context.Context, workspaceID uuid.UUID, r
 	return page, nil
 }
 
+// GetForUser returns a workspace with the user's role.
+func (s *WorkspaceStore) GetForUser(ctx context.Context, id, userID uuid.UUID) (service.Workspace, error) {
+	w, err := s.GetByID(ctx, id)
+	if err != nil {
+		return service.Workspace{}, err
+	}
+	m, err := s.GetLive(ctx, id, userID)
+	if err != nil && !errors.Is(err, service.ErrMembershipNotFound) {
+		return service.Workspace{}, err
+	}
+	w.Role = m.Role
+	return w, nil
+}
+
 func (s *WorkspaceStore) GetByID(_ context.Context, id uuid.UUID) (service.Workspace, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -208,11 +208,7 @@ func (s *SecretService) copyTo(ctx context.Context, ref SecretRef, userID, to uu
 	if _, err := s.store.LockForUpdate(ctx, ref); err != nil {
 		return uuid.Nil, err
 	}
-	sec, err := s.store.Get(ctx, ref)
-	if err != nil {
-		return uuid.Nil, err
-	}
-	version, err := s.store.CurrentVersion(ctx, ref)
+	sec, version, err := s.store.GetWithVersion(ctx, ref)
 	if err != nil {
 		return uuid.Nil, err
 	}

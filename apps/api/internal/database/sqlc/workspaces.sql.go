@@ -121,9 +121,6 @@ WHERE id = $1
   AND deleted_at IS NULL
 `
 
-// Not membership-filtered on purpose: the service must tell "no such
-// workspace" (404) from "not yours" (403). Runs on every workspace request,
-// so it counts nothing (Slice 11.4).
 func (q *Queries) GetWorkspaceByID(ctx context.Context, id pgtype.UUID) (Workspace, error) {
 	row := q.db.QueryRow(ctx, getWorkspaceByID, id)
 	var i Workspace
@@ -165,6 +162,49 @@ func (q *Queries) GetWorkspaceBySlug(ctx context.Context, slug string) (Workspac
 		&i.DeletedAt,
 		&i.PeopleIpRanges,
 		&i.ServiceAccountIpRanges,
+	)
+	return i, err
+}
+
+const getWorkspaceForUser = `-- name: GetWorkspaceForUser :one
+SELECT w.id, w.name, w.slug, w.type, w.owner_id, w.logo_url, w.created_at, w.updated_at, w.deleted_at, w.people_ip_ranges, w.service_account_ip_ranges, m.role
+FROM workspaces w
+LEFT JOIN workspace_memberships m
+       ON m.workspace_id = w.id AND m.user_id = $1 AND m.removed_at IS NULL
+WHERE w.id = $2
+  AND w.deleted_at IS NULL
+`
+
+type GetWorkspaceForUserParams struct {
+	UserID pgtype.UUID `json:"user_id"`
+	ID     pgtype.UUID `json:"id"`
+}
+
+type GetWorkspaceForUserRow struct {
+	Workspace Workspace         `json:"workspace"`
+	Role      NullWorkspaceRole `json:"role"`
+}
+
+// A workspace and user_id's role in it, null if they're no member: not
+// filtered, as the service must tell "no such workspace" (404) from "not
+// yours" (403). Runs on every workspace request, so it counts nothing
+// (Slice 11.4).
+func (q *Queries) GetWorkspaceForUser(ctx context.Context, arg GetWorkspaceForUserParams) (GetWorkspaceForUserRow, error) {
+	row := q.db.QueryRow(ctx, getWorkspaceForUser, arg.UserID, arg.ID)
+	var i GetWorkspaceForUserRow
+	err := row.Scan(
+		&i.Workspace.ID,
+		&i.Workspace.Name,
+		&i.Workspace.Slug,
+		&i.Workspace.Type,
+		&i.Workspace.OwnerID,
+		&i.Workspace.LogoUrl,
+		&i.Workspace.CreatedAt,
+		&i.Workspace.UpdatedAt,
+		&i.Workspace.DeletedAt,
+		&i.Workspace.PeopleIpRanges,
+		&i.Workspace.ServiceAccountIpRanges,
+		&i.Role,
 	)
 	return i, err
 }

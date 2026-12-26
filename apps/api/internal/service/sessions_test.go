@@ -54,9 +54,9 @@ func TestSessionRevoker_RevokeAllForUser_EndsRefreshAndAccess(t *testing.T) {
 
 	require.NoError(t, st.sessions.RevokeAllForUser(ctx, userID))
 
-	revoked, err := st.access.IsRevoked(ctx, uuid.New(), userID, issuedBefore, nil)
+	check, err := st.access.Check(ctx, uuid.New(), userID, issuedBefore, nil)
 	require.NoError(t, err)
-	assert.True(t, revoked, "an access token issued before must be rejected")
+	assert.True(t, check.Revoked, "an access token issued before must be rejected")
 
 	_, _, err = st.refresh.Rotate(ctx, refreshTok.Token, time.Hour, "127.0.0.1", "ua")
 	require.ErrorIs(t, err, service.ErrInvalidRefreshToken, "the refresh token must be revoked")
@@ -94,7 +94,7 @@ func TestRefreshTokenService_Replay_AlsoRevokesAccessTokens(t *testing.T) {
 	_, _, err = st.refresh.Rotate(ctx, tok.Token, time.Hour, "127.0.0.1", "ua") // replay
 	require.ErrorIs(t, err, service.ErrRefreshTokenReused)
 
-	revoked, err := st.access.IsRevoked(ctx, uuid.New(), userID, issuedBefore, nil)
+	check, err := st.access.Check(ctx, uuid.New(), userID, issuedBefore, nil)
 	require.NoError(t, err)
-	assert.True(t, revoked, "replay detection must cut off already-issued access tokens")
+	assert.True(t, check.Revoked, "replay detection must cut off already-issued access tokens")
 }
