@@ -23,7 +23,7 @@ export function AdminNav() {
   return (
     <nav
       aria-label="Admin sections"
-      className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0"
+      className="relative flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0"
     >
       {SECTIONS.map(({ href, label, icon: Icon }) => {
         const current = href === "/admin" ? pathname === href : pathname.startsWith(href);
@@ -32,7 +32,7 @@ export function AdminNav() {
             key={href}
             href={href}
             aria-current={current ? "page" : undefined}
-            className={`flex h-10 shrink-0 items-center gap-3 rounded-lg px-3 text-base font-medium whitespace-nowrap transition-colors ${rowTone(current)}`}
+            className={`flex h-11 shrink-0 items-center gap-3 rounded-lg px-3 text-base font-medium whitespace-nowrap transition-colors lg:h-10 ${rowTone(current)}`}
           >
             <Icon
               size={18}

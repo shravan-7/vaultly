@@ -71,7 +71,7 @@ export function Modal({
             </div>
             <Dialog.Close
               aria-label="Close"
-              className="text-faint hover:bg-muted hover:text-foreground -m-1.5 flex size-10 shrink-0 items-center justify-center rounded-sm transition-colors"
+              className="text-faint hover:bg-muted hover:text-foreground -m-1.5 flex size-11 shrink-0 items-center justify-center rounded-sm transition-colors lg:size-10"
             >
               <X size={17} strokeWidth={1.75} aria-hidden="true" />
             </Dialog.Close>

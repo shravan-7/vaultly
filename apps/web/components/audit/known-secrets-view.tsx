@@ -157,11 +157,11 @@ function Row({ secret: s, onMarkDone }: { secret: KnownSecret; onMarkDone?: () =
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3.5">
       <div className="min-w-0 flex-1 basis-56">
         {s.vaultTrashed ? (
-          <p className="text-foreground truncate text-base font-semibold">{s.label}</p>
+          <p className="text-foreground text-base font-semibold break-words">{s.label}</p>
         ) : (
           <Link
             href={`/vaults/${s.vaultId}/secrets/${s.id}`}
-            className="text-foreground block truncate text-base font-semibold"
+            className="text-foreground block text-base font-semibold break-words"
           >
             {s.label}
           </Link>

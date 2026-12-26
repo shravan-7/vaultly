@@ -279,7 +279,7 @@ function VaultRow({ vault }: { vault: Vault }) {
           <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
             <Link
               href={`/vaults/${vault.id}`}
-              className="text-foreground truncate text-base font-semibold after:absolute after:inset-0"
+              className="text-foreground text-base font-semibold break-words after:absolute after:inset-0"
             >
               {vault.name}
             </Link>
@@ -350,7 +350,7 @@ function PinButton({ vault }: { vault: Vault }) {
           { onError: (err) => toast.error("Couldn't change your pins", getErrorMessage(err)) },
         )
       }
-      className="text-faint hover:text-foreground hover:bg-background relative z-10 flex size-10 shrink-0 items-center justify-center rounded-lg transition-colors"
+      className="text-faint hover:text-foreground hover:bg-background relative z-10 flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors lg:size-10"
     >
       <Pin
         size={17}

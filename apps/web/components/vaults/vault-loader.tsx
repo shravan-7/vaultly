@@ -4,6 +4,7 @@ import { KeyRound, Lock } from "lucide-react";
 import { RequestAccess } from "@/components/access/request-access";
 import { EmptyState, LoadError, buttonStyles } from "@/components/app";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
+import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useAtExpiry } from "@/lib/access/expiry";
 import { getErrorCode } from "@/lib/api-errors";
 import { useVault } from "@/lib/vaults/hooks";
@@ -37,6 +38,8 @@ function LoadVault({
   children: (vault: Vault) => React.ReactNode;
 }) {
   const { data: vault, isPending, isError, isLoadingError, error, refetch } = useVault(vaultId);
+  // An open vault's page names its own tab.
+  useDocumentTitle(vault?.access === "none" ? vault.name : undefined);
   // Whether this page has shown the vault open, so losing access reads as
   // "no longer" rather than "never".
   const [openedId, setOpenedId] = useState<string | null>(null);
@@ -52,11 +55,12 @@ function LoadVault({
   if (isError && getErrorCode(error) === "not_found") {
     return (
       <EmptyState
+        headingLevel={1}
         icon={KeyRound}
         title="Vault not found"
         description="It may have been deleted, or it belongs to another workspace."
         action={
-          <Link href="/vaults" className={`${buttonStyles.outline}`}>
+          <Link href="/vaults" className={buttonStyles.outline}>
             Back to vaults
           </Link>
         }
@@ -68,6 +72,7 @@ function LoadVault({
   if (vault.access === "none") {
     return (
       <EmptyState
+        headingLevel={1}
         icon={Lock}
         title={
           hadAccess ? "Your access to this vault ended" : `You don't have access to ${vault.name}`
@@ -76,7 +81,7 @@ function LoadVault({
         action={
           <div className="flex flex-col items-center gap-4">
             <RequestAccess vaultId={vault.id} vaultName={vault.name} />
-            <Link href="/vaults" className={`${buttonStyles.ghost}`}>
+            <Link href="/vaults" className={buttonStyles.ghost}>
               Back to vaults
             </Link>
           </div>

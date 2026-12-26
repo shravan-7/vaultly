@@ -156,7 +156,7 @@ function HealthList() {
                 <div className="min-w-0 flex-1 basis-56">
                   <Link
                     href={`/vaults/${s.vaultId}/secrets/${s.id}`}
-                    className="text-foreground block truncate text-base font-semibold"
+                    className="text-foreground block text-base font-semibold break-words"
                   >
                     {s.label}
                   </Link>
@@ -172,7 +172,7 @@ function HealthList() {
                 </ul>
                 <Link
                   href={`/vaults/${s.vaultId}/secrets/${s.id}/edit`}
-                  aria-label={`Change ${s.label}`}
+                  aria-label={`Change it: ${s.label}`}
                   className={buttonStyles.outline}
                 >
                   Change it

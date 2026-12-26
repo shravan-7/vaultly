@@ -136,7 +136,7 @@ export function OpenWebsite({ address }: { address: string }) {
       rel="noopener noreferrer"
       aria-label="Open website"
       title="Open website"
-      className="text-muted-foreground hover:text-foreground hover:bg-muted flex size-10 items-center justify-center rounded-lg transition-colors"
+      className="text-muted-foreground hover:text-foreground hover:bg-muted flex size-11 items-center justify-center rounded-lg transition-colors lg:size-10"
     >
       <ExternalLink size={17} strokeWidth={1.75} aria-hidden="true" />
     </a>
@@ -209,7 +209,7 @@ function OpenedValue({
               type="button"
               onClick={() => setShown(!shown)}
               aria-label={shown ? `Hide ${label}` : `Show ${label}`}
-              className="text-muted-foreground hover:text-foreground hover:bg-muted flex size-10 items-center justify-center rounded-lg transition-colors"
+              className="text-muted-foreground hover:text-foreground hover:bg-muted flex size-11 items-center justify-center rounded-lg transition-colors lg:size-10"
             >
               {shown ? (
                 <EyeOff size={17} strokeWidth={1.75} />

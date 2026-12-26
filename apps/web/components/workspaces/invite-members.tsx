@@ -296,8 +296,8 @@ export function OpenInvites({ workspace }: { workspace: Workspace }) {
       <ul aria-label="Open invites" className="divide-border divide-y">
         {invites.map((inv) => (
           <li key={inv.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5">
-            <div className="min-w-0 flex-1">
-              <p className="text-foreground truncate text-base font-semibold">{inv.email}</p>
+            <div className="min-w-0 flex-1 basis-60">
+              <p className="text-foreground text-base font-semibold break-words">{inv.email}</p>
               <p className="text-muted-foreground text-sm">
                 {inv.role} · by {inv.inviterName} ·{" "}
                 {inv.expired ? "expired" : `expires ${formatDateTime(inv.expiresAt)}`}
@@ -310,7 +310,7 @@ export function OpenInvites({ workspace }: { workspace: Workspace }) {
               )}
             </div>
             {ASSIGNABLE_ROLES[workspace.role].includes(inv.role) ? (
-              <div className="flex gap-1">
+              <div className="flex gap-1 max-sm:-ml-4">
                 <button
                   type="button"
                   className={buttonStyles.ghost}

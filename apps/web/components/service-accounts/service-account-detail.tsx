@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useDocumentTitle } from "@/hooks/use-document-title";
 import { Link } from "@/components/link";
 import { useRouter } from "@/lib/navigation";
 import { useForm } from "react-hook-form";
@@ -91,6 +92,7 @@ function Detail({ id }: { id: string }) {
 }
 
 function AccountPage({ account }: { account: ServiceAccountDetail }) {
+  useDocumentTitle(account.name);
   const router = useRouter();
   const actions = useServiceAccountActions();
   const [minting, setMinting] = useState(false);
@@ -130,7 +132,7 @@ function AccountPage({ account }: { account: ServiceAccountDetail }) {
         </Link>
         <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="truncate text-2xl">{account.name}</h2>
+            <h2 className="text-2xl break-words">{account.name}</h2>
             <p className="text-muted-foreground mt-1 text-sm tabular-nums">
               Created {formatDate(account.createdAt)}
               {account.createdByName ? ` by ${account.createdByName}` : ""}
@@ -281,7 +283,7 @@ function TokensTable({
       role="region"
       aria-label="Tokens, scrolls sideways"
       tabIndex={0}
-      className="border-border bg-card overflow-x-auto rounded-xl border"
+      className="border-border bg-card relative overflow-x-auto rounded-xl border"
     >
       <table className="w-full min-w-[560px] text-left">
         <thead>
@@ -325,7 +327,7 @@ function TokensTable({
                   {live && (
                     <button
                       type="button"
-                      className={`${buttonStyles.ghost} h-8 px-3`}
+                      className={buttonStyles.ghost}
                       aria-label={`Revoke ${t.name}`}
                       onClick={() => onRevoke(t)}
                     >

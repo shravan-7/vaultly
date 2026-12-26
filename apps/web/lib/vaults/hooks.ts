@@ -54,7 +54,7 @@ export function useVaults(search: string, enabled = true) {
 }
 
 /** Every vault the caller can see, however many: for pickers. */
-export function useAllVaults() {
+export function useAllVaults(enabled = true) {
   const { current } = useCurrentWorkspace();
   return useQuery({
     queryKey: workspaceScopedKey(current?.id, "vaults", "all"),
@@ -63,7 +63,7 @@ export function useAllVaults() {
         const { vaults, meta } = await vaultService.list({ page, perPage: VAULT_PAGE_SIZE });
         return { items: vaults, meta };
       }),
-    enabled: !!current,
+    enabled: enabled && !!current,
   });
 }
 

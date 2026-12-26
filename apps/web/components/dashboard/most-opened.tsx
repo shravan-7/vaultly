@@ -79,7 +79,7 @@ export function VaultReach({ mayAdd }: { mayAdd: boolean }) {
       ) : data.vaults.length === 0 ? (
         <Note>There are no vaults yet.</Note>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full text-base sm:table-fixed">
             <thead>
               <tr className="text-muted-foreground border-border border-b text-left text-sm">

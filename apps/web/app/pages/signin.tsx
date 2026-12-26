@@ -236,7 +236,6 @@ export default function LoginPage() {
                     aria-describedby={errors.password ? "password-error" : undefined}
                     {...register("password")}
                     className={`${fieldStyles} pr-14`}
-                    placeholder="••••••••"
                   />
                   <button
                     type="button"

@@ -289,6 +289,15 @@
   input[type="radio"] {
     border-radius: 9999px;
   }
+  /* A finger gets more than the box, unless a label around it is the target. */
+  input:is([type="checkbox"], [type="radio"]):not(label > input) {
+    position: relative;
+  }
+  input:is([type="checkbox"], [type="radio"]):not(label > input)::after {
+    content: "";
+    position: absolute;
+    inset: -0.9rem;
+  }
   input:is([type="checkbox"], [type="radio"]):is(:checked, :indeterminate) {
     border-color: var(--primary);
     background-color: var(--primary);
@@ -318,6 +327,14 @@
   ::selection {
     background: var(--selection-bg);
     color: var(--selection-ink);
+  }
+
+  /* What's sticky never covers the field that has the focus. */
+  html {
+    scroll-padding-top: 4.5rem;
+  }
+  html:has(.save-bar) {
+    scroll-padding-bottom: 7rem;
   }
 
   :focus-visible {

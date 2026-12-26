@@ -50,13 +50,13 @@ export function TagInput({
   return (
     <div>
       <div
-        className={`${fieldStyles} flex flex-wrap items-center gap-1.5 py-2`}
+        className={`${fieldStyles} focus-within:border-brand focus-within:outline-focus-ring flex flex-wrap items-center gap-1.5 py-2 focus-within:outline-2`}
         aria-invalid={error ? true : undefined}
       >
         {value.map((tag) => (
           <span
             key={tag}
-            className="border-border text-foreground inline-flex items-center gap-1 rounded-sm border py-0.5 pr-1 pl-2 text-sm tabular-nums"
+            className="border-border text-foreground inline-flex items-center gap-1 rounded-sm border py-0.5 pr-0 pl-2 text-sm tabular-nums"
           >
             {tag}
             <button
@@ -64,7 +64,7 @@ export function TagInput({
               aria-label={`Remove tag ${tag}`}
               disabled={disabled}
               onClick={() => onChange(value.filter((t) => t !== tag))}
-              className="text-faint hover:text-foreground flex size-4 items-center justify-center"
+              className="text-faint hover:text-foreground -my-1 flex size-7 items-center justify-center"
             >
               <X size={11} strokeWidth={2} aria-hidden="true" />
             </button>

@@ -97,7 +97,7 @@ export default function ResetPasswordPage() {
       <form method="post" onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
         <AuthField
           id="password"
-          label={`New password · min ${MIN_PASSWORD_LENGTH} chars`}
+          label={`New password (at least ${MIN_PASSWORD_LENGTH} characters)`}
           error={errors.password?.message}
         >
           <PasswordInput
@@ -106,7 +106,6 @@ export default function ResetPasswordPage() {
             disabled={isSubmitting}
             aria-invalid={errors.password ? true : undefined}
             aria-describedby={errors.password ? "password-error" : undefined}
-            placeholder="••••••••"
             {...register("password")}
           />
           {strength && <StrengthMeter strength={strength} />}
@@ -122,7 +121,6 @@ export default function ResetPasswordPage() {
             disabled={isSubmitting}
             aria-invalid={errors.confirmPassword ? true : undefined}
             aria-describedby={errors.confirmPassword ? "confirmPassword-error" : undefined}
-            placeholder="••••••••"
             {...register("confirmPassword")}
           />
         </AuthField>

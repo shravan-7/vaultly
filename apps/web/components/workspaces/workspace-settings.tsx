@@ -58,7 +58,7 @@ export function WorkspaceSettings() {
         title="No workspace yet"
         description="Create a workspace first; its settings live here."
         action={
-          <Link href="/workspaces?new=1" className={`${buttonStyles.primary}`}>
+          <Link href="/workspaces?new=1" className={buttonStyles.primary}>
             Create workspace
           </Link>
         }

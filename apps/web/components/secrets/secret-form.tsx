@@ -22,6 +22,7 @@ import {
 } from "@/components/app";
 import { generateSecretValue } from "@/lib/secrets/generate";
 import { VaultSelect } from "@/components/vaults/vault-select";
+import { useDocumentTitle } from "@/hooks/use-document-title";
 import { getErrorMessage } from "@/lib/api-errors";
 import { useIdle } from "@/hooks/use-idle";
 import { useLeaveGuard } from "@/hooks/use-leave-guard";
@@ -83,6 +84,7 @@ export function SecretForm({
   secret?: Secret;
 }) {
   const router = useRouter();
+  useDocumentTitle(secret && `Edit ${secret.label}`);
   const [type, setType] = useState<SecretType | null>(secret?.type ?? null);
   const [dirty, setDirty] = useState(false);
   const backHref = !vault
@@ -473,7 +475,7 @@ function SecretFields({
           </div>
         </fieldset>
 
-        <div className="bg-background border-border sticky bottom-0 z-20 -mx-1 flex flex-wrap items-center justify-end gap-3 border-t px-1 py-4">
+        <div className="save-bar bg-background border-border sticky bottom-0 z-20 -mx-1 flex flex-wrap items-center justify-end gap-3 border-t px-1 py-4">
           {formError && (
             <p role="alert" className="text-error min-w-0 flex-1 basis-60 text-sm">
               {formError}
@@ -583,7 +585,7 @@ export function ValueField({
             type="button"
             onClick={() => setShown(!shown)}
             aria-label={shown ? `Hide ${field.label}` : `Show ${field.label}`}
-            className="text-faint hover:text-foreground absolute top-1 right-1 flex size-9 items-center justify-center transition-colors"
+            className="text-faint hover:text-foreground absolute top-0.5 right-0 flex size-11 items-center justify-center transition-colors lg:top-1 lg:right-1 lg:size-9"
           >
             {shown ? <EyeOff size={17} strokeWidth={1.75} /> : <Eye size={17} strokeWidth={1.75} />}
           </button>
@@ -611,7 +613,7 @@ export function ValueField({
               aria-label={`Generate ${field.label.toLowerCase()}`}
               aria-expanded={generating}
               aria-controls={generating ? `${id}-generator` : undefined}
-              className="text-faint hover:text-foreground absolute top-1/2 right-10 flex size-9 -translate-y-1/2 items-center justify-center transition-colors"
+              className="text-faint hover:text-foreground absolute top-1/2 right-11 flex size-11 -translate-y-1/2 items-center justify-center transition-colors lg:right-10 lg:size-9"
             >
               <WandSparkles size={17} strokeWidth={1.75} />
             </button>
@@ -621,7 +623,7 @@ export function ValueField({
               type="button"
               onClick={() => setShown(!shown)}
               aria-label={shown ? `Hide ${field.label}` : `Show ${field.label}`}
-              className="text-faint hover:text-foreground absolute top-1/2 right-1 flex size-9 -translate-y-1/2 items-center justify-center transition-colors"
+              className="text-faint hover:text-foreground absolute top-1/2 right-0 flex size-11 -translate-y-1/2 items-center justify-center transition-colors lg:right-1 lg:size-9"
             >
               {shown ? (
                 <EyeOff size={17} strokeWidth={1.75} />
@@ -798,7 +800,7 @@ function CustomFieldRow({
             type="button"
             onClick={() => setShown(!shown)}
             aria-label={shown ? `Hide custom field ${n}` : `Show custom field ${n}`}
-            className="text-faint hover:text-foreground absolute top-1 right-1 flex size-9 items-center justify-center transition-colors"
+            className="text-faint hover:text-foreground absolute top-0.5 right-0 flex size-11 items-center justify-center transition-colors lg:top-1 lg:right-1 lg:size-9"
           >
             {shown ? <EyeOff size={17} strokeWidth={1.75} /> : <Eye size={17} strokeWidth={1.75} />}
           </button>
@@ -819,7 +821,7 @@ function CustomFieldRow({
           onClick={onRemove}
           disabled={disabled}
           aria-label={`Remove custom field ${n}`}
-          className="text-faint hover:text-foreground hover:bg-muted flex size-9 items-center justify-center rounded-lg transition-colors"
+          className="text-faint hover:text-foreground hover:bg-muted flex size-11 items-center justify-center rounded-lg transition-colors lg:size-9"
         >
           <X size={17} strokeWidth={1.75} />
         </button>

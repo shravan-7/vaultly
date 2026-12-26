@@ -37,7 +37,7 @@ export function SecretRequestList() {
         {requests.map((r) => (
           <li key={r.id} className="flex flex-wrap items-center gap-x-5 gap-y-2 py-3.5">
             <div className="min-w-0 flex-1 basis-56">
-              <p className="text-foreground truncate text-base font-semibold">{r.label}</p>
+              <p className="text-foreground text-base font-semibold break-words">{r.label}</p>
               <p className="text-muted-foreground mt-0.5 text-sm">
                 {secretTypeSpec(r.type).label} for{" "}
                 <Link href={`/vaults/${r.vaultId}`} className="underline underline-offset-2">

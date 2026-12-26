@@ -48,7 +48,7 @@ export function getErrorMessage(error: unknown): string {
       .join(", ");
   }
 
-  return errorData?.message ?? "An unexpected error occurred";
+  return errorData?.message ?? "Something went wrong. Try again in a moment.";
 }
 
 export function getErrorCode(error: unknown): string | null {

@@ -25,7 +25,9 @@ export function Person({
       </span>
       <div className="min-w-0">
         <p className="flex min-w-0 items-center gap-2 leading-snug">
-          <span className="text-foreground truncate text-base font-semibold">{name || email}</span>
+          <span className="text-foreground text-base font-semibold break-words">
+            {name || email}
+          </span>
           {marks}
         </p>
         {children && (

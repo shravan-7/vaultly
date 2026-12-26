@@ -58,7 +58,7 @@ export function MembersView() {
         title="No workspace yet"
         description="Create a workspace first; its members live here."
         action={
-          <Link href="/workspaces?new=1" className={`${buttonStyles.primary}`}>
+          <Link href="/workspaces?new=1" className={buttonStyles.primary}>
             Create workspace
           </Link>
         }
@@ -184,7 +184,7 @@ function MembersTable({
           )}
         </div>
       )}
-      <div className="border-border bg-card overflow-hidden rounded-xl border">
+      <div className="border-border bg-card relative overflow-x-auto rounded-xl border">
         {/* On a phone each row is a card. The roles are spelled out because
             a table that isn't displayed as one loses them. */}
         <table role="table" className="block w-full text-left sm:table">
@@ -323,7 +323,7 @@ function MemberRow({
             <Link
               href={knownSecretsHref(member.userId)}
               className="text-brand mt-1 mr-3 inline-block text-sm underline"
-              aria-label={`Secrets ${name} knows`}
+              aria-label={`Secrets they know: ${name}`}
             >
               Secrets they know
             </Link>
@@ -351,7 +351,7 @@ function MemberRow({
       </td>
       <td
         role="cell"
-        className="text-muted-foreground text-sm sm:px-5 sm:py-3.5"
+        className="text-muted-foreground text-sm whitespace-nowrap sm:px-5 sm:py-3.5"
         title={`Joined ${formatDate(member.joinedAt)}`}
       >
         {!showActions ? (
@@ -371,7 +371,7 @@ function MemberRow({
           {manageable && (
             <button
               type="button"
-              className={`${buttonStyles.ghost} h-8 px-3`}
+              className={buttonStyles.ghost}
               aria-label={`Remove ${name}`}
               onClick={onRemove}
             >

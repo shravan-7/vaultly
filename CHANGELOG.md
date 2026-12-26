@@ -54,10 +54,30 @@ These were deprecated, and go before 1.0 promises to keep the API whole
 - The daily job expires due secrets in batches.
 - On a secret's page the panel of values is called "Values": since 0.8.0 it shows
   the ones that aren't secret.
+- Home and a secret's recent activity show something done several times in a row
+  as one line with a count. The audit log still lists each.
+- Home in a workspace without secrets shows what to do first, not a page of zeros.
+- On a phone, a list of secrets gives its room to their names, and the audit log
+  starts with its entries: the filters are behind a button.
+- The count beside "Access requests" is for those who decide them. Your own
+  requests no longer count.
+- Security in Settings lists five sessions, and the rest when asked, and says
+  what to do when you have no backup codes left.
 
 ### Fixed
 
 - A page no longer loads its data twice as it opens.
+- Pages hold still while they load: Home, a secret, sign-in, and the pages a link
+  opens.
+- No page scrolls sideways on a phone, or with text at twice its size.
+- A field with the keyboard's focus has a clear outline, and the bar with "Save"
+  no longer covers it.
+- Buttons and tabs are big enough for a finger on a phone, and voice control finds
+  every link by the words on it.
+- On Access, a filter no longer changes "By vault" back to "By person".
+- A long secret's name no longer hides the way back to its vault, and long names
+  can be read in full in most lists.
+- The tab names the group, service account or webhook that's open.
 
 ## [0.9.0] - 2026-12-26
 

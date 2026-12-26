@@ -11,7 +11,7 @@ export function AuthLayout() {
   return (
     <div className="bg-background text-foreground flex min-h-screen flex-col font-sans antialiased">
       <main id="main" className="flex flex-1 flex-col">
-        <div className="relative flex flex-1 items-center justify-center px-4 py-12">
+        <div className="relative flex flex-1 items-start justify-center px-4 py-12 sm:items-center">
           <div className="w-full max-w-[400px]">
             <Outlet />
           </div>

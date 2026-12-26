@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { useDocumentTitle } from "@/hooks/use-document-title";
 import { Link } from "@/components/link";
 import { useRouter } from "@/lib/navigation";
 import { ArrowLeft, UsersRound } from "lucide-react";
@@ -57,6 +58,7 @@ function Detail({ id }: { id: string }) {
 }
 
 function GroupPage({ group }: { group: GroupDetail }) {
+  useDocumentTitle(group.name);
   const router = useRouter();
   const actions = useGroupActions();
   const people = useGrantees();
@@ -87,7 +89,7 @@ function GroupPage({ group }: { group: GroupDetail }) {
         </Link>
         <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="truncate text-2xl">{group.name}</h2>
+            <h2 className="text-2xl break-words">{group.name}</h2>
             <p className="text-muted-foreground mt-1 text-sm tabular-nums">
               Created {formatDate(group.createdAt)}
             </p>
@@ -256,12 +258,12 @@ function ItemsSection({
                 {item.href ? (
                   <Link
                     href={item.href}
-                    className="text-foreground block truncate text-base font-semibold hover:underline"
+                    className="text-foreground block text-base font-semibold break-words hover:underline"
                   >
                     {item.name}
                   </Link>
                 ) : (
-                  <span className="text-foreground block truncate text-base font-semibold">
+                  <span className="text-foreground block text-base font-semibold break-words">
                     {item.name}
                   </span>
                 )}

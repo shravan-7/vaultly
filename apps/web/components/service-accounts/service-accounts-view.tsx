@@ -100,7 +100,7 @@ function AccountsTable({ accounts }: { accounts: ServiceAccount[] }) {
         role="region"
         aria-label="Service accounts, scrolls sideways"
         tabIndex={0}
-        className="border-border bg-card overflow-x-auto rounded-xl border"
+        className="border-border bg-card relative overflow-x-auto rounded-xl border"
       >
         <table className="w-full min-w-[560px] text-left">
           <thead>

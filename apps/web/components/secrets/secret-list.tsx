@@ -27,7 +27,7 @@ import {
 } from "@/lib/secrets/filters";
 import { useSecrets, useWorkspaceTags, type ListedSecret } from "@/lib/secrets/hooks";
 import { SECRET_TYPES, secretTypeSpec } from "@/lib/secrets/types";
-import { useAllVaults } from "@/lib/vaults/hooks";
+import { useAllVaults, useSidebarVaults } from "@/lib/vaults/hooks";
 import { useCan } from "@/lib/workspace/permissions";
 import { ENVIRONMENT_TAGS, type Secret, type Vault } from "@/types";
 import { AskSecretButton } from "@/components/shares/ask-secret-dialog";
@@ -200,6 +200,8 @@ export function SecretList({ vault }: { vault?: Vault }) {
   const addTag = (tag: string) =>
     !filters.tags.includes(tag) && setFilters({ ...filters, tags: [...filters.tags, tag] });
 
+  const noVaults = useSidebarVaults().data?.total === 0;
+
   if (!isPending && !isLoadingError && secrets.length === 0 && !filtered) {
     return (
       <EmptyState
@@ -208,12 +210,19 @@ export function SecretList({ vault }: { vault?: Vault }) {
         description={
           vault
             ? "Secrets you store in this vault are encrypted at rest and only decrypted when you reveal them."
-            : "Secrets from every vault you can open are listed here."
+            : noVaults
+              ? "Secrets are kept in vaults. Make a vault first, then store a secret in it."
+              : "Secrets from every vault you can open are listed here."
         }
         action={
           canCreate && (
             <span className="flex flex-wrap justify-center gap-3">
               {newButton}
+              {!vault && noVaults && (
+                <Link href="/vaults" className={buttonStyles.primary}>
+                  Go to vaults
+                </Link>
+              )}
               {vault && (
                 <Link href={`/vaults/${vault.id}/import`} className={buttonStyles.outline}>
                   <FileUp size={17} strokeWidth={1.75} aria-hidden="true" />
@@ -319,18 +328,14 @@ export function SecretList({ vault }: { vault?: Vault }) {
               key={f.key}
               type="button"
               onClick={f.clear}
-              className="border-border text-foreground inline-flex h-8 items-center gap-1.5 rounded-sm border px-2.5 text-sm"
+              className="border-border text-foreground inline-flex h-11 items-center gap-1.5 rounded-lg border px-3 text-sm lg:h-9"
               aria-label={`Remove filter ${f.label}`}
             >
               {f.label}
               <X size={13} strokeWidth={2} aria-hidden="true" />
             </button>
           ))}
-          <button
-            type="button"
-            className={`${buttonStyles.ghost} h-8 px-2.5 text-sm`}
-            onClick={clearFilters}
-          >
+          <button type="button" className={`${buttonStyles.ghost} text-sm`} onClick={clearFilters}>
             Clear all
           </button>
           {vault && <SaveFilterButton vaultId={vault.id} filters={filters} />}
@@ -456,7 +461,7 @@ function SecretRow({
         )}
         <span
           aria-hidden="true"
-          className="bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-lg"
+          className="bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-lg max-sm:hidden"
         >
           <Icon size={18} strokeWidth={1.75} />
         </span>
@@ -464,7 +469,8 @@ function SecretRow({
           <div className="flex min-w-0 items-center gap-2">
             <Link
               href={`/vaults/${secret.vaultId}/secrets/${secret.id}`}
-              className="text-foreground truncate text-base font-semibold after:absolute after:inset-0"
+              title={secret.label}
+              className="text-foreground line-clamp-2 text-base font-semibold break-words after:absolute after:inset-0"
             >
               {secret.label}
             </Link>
@@ -478,7 +484,7 @@ function SecretRow({
       </div>
       <div
         className={`order-1 col-span-full flex flex-wrap items-center gap-x-3 gap-y-1.5 pr-4 empty:hidden xl:order-none xl:contents ${
-          onTick ? "pl-[100px] sm:pl-[104px]" : "pl-[70px] sm:pl-[74px]"
+          onTick ? "pl-[46px] sm:pl-[104px]" : "pl-4 sm:pl-[74px]"
         }`}
       >
         <span className="flex flex-wrap items-center gap-1.5 empty:hidden max-xl:mt-1.5 xl:px-3 xl:empty:flex">
@@ -503,7 +509,10 @@ function SecretRow({
         {secret.status !== "trashed" && (
           <>
             <RowActions secret={secret} />
-            <FavoriteButton secretId={secret.id} label={secret.label} />
+            {/* On a phone the name needs the room; the star is on the secret's page. */}
+            <span className="max-sm:hidden">
+              <FavoriteButton secretId={secret.id} label={secret.label} />
+            </span>
           </>
         )}
       </div>
@@ -516,16 +525,21 @@ function RowActions({ secret }: { secret: Secret }) {
   const allowed = useCan();
   const sharingOn = useShareLinksEnabled();
   const [sharing, setSharing] = useState(false);
+  const shares = allowed("share_secrets") && sharingOn;
   return (
     <>
       {allowed("reveal_secrets") && <CopySecret secret={secret} className="hover:bg-background" />}
-      {secret.status === "active" && allowed("share_secrets") && sharingOn && (
+      {shares && secret.status !== "active" && (
+        // Its place, so the buttons stay in line down the list.
+        <span className="size-11 shrink-0 max-sm:hidden lg:size-10" />
+      )}
+      {secret.status === "active" && shares && (
         <button
           type="button"
           aria-label={`Share ${secret.label}`}
           title="Share"
           onClick={() => setSharing(true)}
-          className="text-muted-foreground hover:text-foreground hover:bg-background flex size-10 shrink-0 items-center justify-center rounded-lg transition-colors max-sm:hidden"
+          className="text-muted-foreground hover:text-foreground hover:bg-background flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors max-sm:hidden lg:size-10"
         >
           <Share2 size={17} strokeWidth={1.75} aria-hidden="true" />
         </button>
@@ -610,7 +624,7 @@ function FilterPanel({
                 type="button"
                 aria-pressed={filters.tags.includes(tag)}
                 onClick={() => onChange({ ...filters, tags: toggle(filters.tags, tag) })}
-                className={`inline-flex h-8 items-center rounded-sm border px-2.5 text-sm transition-colors ${
+                className={`inline-flex h-11 items-center rounded-lg border px-3 text-sm transition-colors lg:h-9 ${
                   filters.tags.includes(tag)
                     ? "border-brand-line bg-brand-wash text-brand"
                     : "border-border text-muted-foreground"

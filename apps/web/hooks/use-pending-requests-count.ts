@@ -5,8 +5,8 @@ import { accessRequestService } from "@/services/access-requests";
 
 /**
  * Pending access-request count for the effective workspace — the number
- * the Access requests badge carries. Admins and owners see the whole
- * queue; members see their own pending submissions. Refreshes once a
+ * the Access requests badge carries. For those who decide them: one's own
+ * requests wait on someone else. Refreshes once a
  * minute while the shell is mounted. While the count is in flight the
  * caller can tell, so a gauge never shows a confident zero it does not
  * have yet.

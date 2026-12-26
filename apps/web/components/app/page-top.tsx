@@ -75,13 +75,15 @@ function Crumbs() {
 interface Step {
   label: string | undefined;
   href?: string;
+  /** What gives way when the trail is too long: a secret's name; a vault's only past its share. */
+  gives?: "first" | "then";
 }
 
 function VaultCrumbs({ id }: { id: string }) {
   const { data: vault } = useVault(id);
   const [, , , kind, secretId, action] = usePathname().split("/");
   const root = { label: "Vaults", href: "/vaults" };
-  const inVault = { label: vault?.name, href: `/vaults/${id}` };
+  const inVault: Step = { label: vault?.name, href: `/vaults/${id}`, gives: "then" };
   if (kind === "secrets" && secretId && UUID.test(secretId)) {
     return <SecretCrumbs vaultId={id} id={secretId} before={[root, inVault]} action={action} />;
   }
@@ -106,12 +108,14 @@ function SecretCrumbs({
     <Trail
       steps={[
         ...before,
-        { label: secret?.label, href: `/vaults/${vaultId}/secrets/${id}` },
+        { label: secret?.label, href: `/vaults/${vaultId}/secrets/${id}`, gives: "first" },
         ...(inside ? [{ label: inside }] : []),
       ]}
     />
   );
 }
+
+const GIVES = { first: "min-w-16", then: "max-w-[40%] shrink-0" };
 
 /** The steps down to the page; the last is the page itself. One still loading holds its place. */
 function Trail({ steps }: { steps: Step[] }) {
@@ -124,7 +128,10 @@ function Trail({ steps }: { steps: Step[] }) {
             <span className="bg-muted block h-3 w-20 rounded-sm" aria-hidden="true" />
           );
           return (
-            <li key={i} className="flex min-w-0 items-center gap-2">
+            <li
+              key={i}
+              className={`flex items-center gap-2 ${step.gives ? GIVES[step.gives] : "shrink-0"}`}
+            >
               {i > 0 && (
                 <ChevronRight
                   size={17}
@@ -140,7 +147,7 @@ function Trail({ steps }: { steps: Step[] }) {
               ) : (
                 <Link
                   href={step.href}
-                  className="text-muted-foreground hover:text-foreground truncate py-1 transition-colors"
+                  className="text-muted-foreground hover:text-foreground -my-2.5 truncate py-2.5 transition-colors"
                 >
                   {text}
                 </Link>

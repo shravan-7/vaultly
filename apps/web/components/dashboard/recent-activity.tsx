@@ -1,6 +1,7 @@
 import { LoadError } from "@/components/app";
 import { Loading } from "@/components/app/loading";
 import { ActivityRow } from "@/components/audit/activity-row";
+import { inRuns } from "@/components/audit/runs";
 import { useAuditLog } from "@/lib/audit/hooks";
 import { Section, MoreLink, Note, rowList } from "@/components/app/section";
 
@@ -8,7 +9,7 @@ import { Section, MoreLink, Note, rowList } from "@/components/app/section";
  * so the query never fires where the API would refuse it. */
 export function RecentActivity({ className }: { className?: string }) {
   const { data: auditPages, isPending, isLoadingError, refetch } = useAuditLog({});
-  const recent = (auditPages?.pages[0]?.entries ?? []).slice(0, 8);
+  const recent = inRuns(auditPages?.pages[0]?.entries ?? []).slice(0, 8);
   return (
     <Section
       title="Recent activity"
@@ -23,8 +24,8 @@ export function RecentActivity({ className }: { className?: string }) {
         <Note>Nothing has happened here yet.</Note>
       ) : (
         <ul className={rowList}>
-          {recent.map((entry) => (
-            <ActivityRow key={entry.id} entry={entry} />
+          {recent.map(({ entry, times }) => (
+            <ActivityRow key={entry.id} entry={entry} times={times} />
           ))}
         </ul>
       )}

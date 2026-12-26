@@ -53,7 +53,7 @@ export function CopyButton({
         type="button"
         onClick={() => void copy()}
         aria-label={`Copy ${what}`}
-        className={`text-muted-foreground hover:text-foreground hover:bg-muted flex size-10 shrink-0 items-center justify-center rounded-lg transition-colors ${className}`}
+        className={`text-muted-foreground hover:text-foreground hover:bg-muted flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors lg:size-10 ${className}`}
       >
         {copied ? <Check size={17} strokeWidth={2} /> : <Copy size={17} strokeWidth={1.75} />}
       </button>

@@ -38,10 +38,10 @@ export function TwoFactorGate({ children }: { children: React.ReactNode }) {
         turn on two-factor authentication to continue.
       </p>
       <div className="mt-6 flex flex-wrap justify-center gap-3">
-        <Link href="/settings/security" className={`${buttonStyles.primary}`}>
+        <Link href="/settings/security" className={buttonStyles.primary}>
           Set up now
         </Link>
-        <Link href="/workspaces" className={`${buttonStyles.ghost}`}>
+        <Link href="/workspaces" className={buttonStyles.ghost}>
           Switch workspace
         </Link>
       </div>

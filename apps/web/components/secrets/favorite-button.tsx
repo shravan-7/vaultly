@@ -14,19 +14,21 @@ export function FavoriteButton({
 }) {
   const atHand = useSecretsAtHand();
   const set = useSetFavorite(secretId);
-  if (!atHand.data) return null;
-  const favorite = atHand.data.favorites.some((s) => s.id === secretId);
+  if (atHand.isLoadingError) return null;
+  // Its place is held in a list, so the row doesn't move as it comes in.
+  if (!atHand.data && label) return <span className="size-11 shrink-0 lg:size-10" />;
+  const favorite = !!atHand.data?.favorites.some((s) => s.id === secretId);
   return (
     <button
       type="button"
       aria-pressed={favorite}
-      disabled={set.isPending}
+      disabled={!atHand.data || set.isPending}
       aria-label={label && `Favorite: ${label}`}
       title={label && (favorite ? "Remove from favorites" : "Add to favorites")}
       className={
         label
-          ? "text-muted-foreground hover:text-foreground hover:bg-background flex size-10 shrink-0 items-center justify-center rounded-lg transition-colors"
-          : buttonStyles.ghost
+          ? "text-muted-foreground hover:text-foreground hover:bg-background flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors lg:size-10"
+          : `${buttonStyles.ghost} max-sm:w-11 max-sm:px-0!`
       }
       onClick={() =>
         set.mutate(!favorite, {
@@ -40,7 +42,7 @@ export function FavoriteButton({
         aria-hidden="true"
         className={favorite ? "text-brand fill-current" : ""}
       />
-      {!label && "Favorite"}
+      {!label && <span className="max-sm:sr-only">Favorite</span>}
     </button>
   );
 }

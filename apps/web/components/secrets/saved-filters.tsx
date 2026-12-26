@@ -88,7 +88,7 @@ export function SavedFiltersMenu({
               <button
                 type="button"
                 aria-label={`Rename ${f.name}`}
-                className="text-faint hover:text-foreground flex size-10 items-center justify-center rounded-sm"
+                className="text-faint hover:text-foreground flex size-11 items-center justify-center rounded-sm lg:size-10"
                 onClick={() => setRenaming(f)}
               >
                 <Pencil size={15} strokeWidth={1.75} aria-hidden="true" />
@@ -96,7 +96,7 @@ export function SavedFiltersMenu({
               <button
                 type="button"
                 aria-label={`Delete ${f.name}`}
-                className="text-faint hover:text-error flex size-10 items-center justify-center rounded-sm"
+                className="text-faint hover:text-error flex size-11 items-center justify-center rounded-sm lg:size-10"
                 onClick={() => setDeleting(f)}
               >
                 <Trash2 size={15} strokeWidth={1.75} aria-hidden="true" />

@@ -110,7 +110,7 @@ export function PublicShareView({ token }: { token: string }) {
       </div>
 
       {phase.kind === "loading" && (
-        <Loading className="bg-card border-border h-48 rounded-xl border" />
+        <Loading className="bg-card border-border h-72 rounded-xl border" />
       )}
 
       {phase.kind === "gone" && (

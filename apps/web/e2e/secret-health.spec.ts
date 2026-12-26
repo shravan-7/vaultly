@@ -51,7 +51,7 @@ test("a secret says when it's due to change; Health lists what's worth changing"
   await weak.click();
   await expect(list.getByRole("listitem").filter({ has: page.getByRole("link") })).toHaveCount(1);
   await expect(list.getByRole("link", { name: "Old router", exact: true })).toBeVisible();
-  await expect(list.getByRole("link", { name: "Change Old router" })).toHaveAttribute(
+  await expect(list.getByRole("link", { name: "Change it: Old router" })).toHaveAttribute(
     "href",
     /\/edit$/,
   );

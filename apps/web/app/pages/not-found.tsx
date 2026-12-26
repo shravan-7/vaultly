@@ -1,5 +1,6 @@
 import { Link } from "@/components/link";
 import { buttonStyles } from "@/components/app/styles";
+import { useDocumentTitle } from "@/hooks/use-document-title";
 
 /**
  * Not Found - a URL that leads nowhere
@@ -8,6 +9,7 @@ import { buttonStyles } from "@/components/app/styles";
  * or to sign-in.
  */
 export default function NotFound() {
+  useDocumentTitle("Not found");
   return (
     <main
       id="main"

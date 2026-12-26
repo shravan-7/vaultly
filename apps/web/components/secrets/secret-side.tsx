@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { LoadError, Person } from "@/components/app";
 import { When } from "@/components/app/when";
 import { Loading } from "@/components/app/loading";
+import { inRuns } from "@/components/audit/runs";
 import { sentence } from "@/components/audit/sentence";
 import { Section, MoreLink, Note, rowList } from "@/components/app/section";
 import { auditLogHref } from "@/lib/audit/filters";
@@ -117,7 +118,7 @@ export function SecretActivity({ secretId }: { secretId: string }) {
   const { data, isPending, isLoadingError, refetch } = useAuditLog({ resourceId: secretId });
   const nameOf = useNameOf();
   const tellingEmail = useTellingEmail();
-  const recent = (data?.pages[0]?.entries ?? []).slice(0, SHOWN);
+  const recent = inRuns(data?.pages[0]?.entries ?? []).slice(0, SHOWN);
   return (
     <Section
       title="Recent activity"
@@ -131,7 +132,7 @@ export function SecretActivity({ secretId }: { secretId: string }) {
         <Note>Nothing yet.</Note>
       ) : (
         <ul className={rowList}>
-          {recent.map((e) => (
+          {recent.map(({ entry: e, times }) => (
             <li key={e.id} className="py-3 text-base">
               <p className="break-words">
                 <span
@@ -145,6 +146,7 @@ export function SecretActivity({ secretId }: { secretId: string }) {
                 </span>
               </p>
               <When at={e.createdAt} className="text-muted-foreground text-sm" />
+              {times > 1 && <span className="text-muted-foreground text-sm"> · {times} times</span>}
               {tellingEmail(e.actorId, e.actorEmail) && (
                 <span className="text-muted-foreground text-sm break-words">
                   {" "}

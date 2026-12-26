@@ -63,8 +63,8 @@ export function TransferOwnership({ workspace }: { workspace: Workspace }) {
             first.
           </p>
         ) : (
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+            <div className="min-w-0">
               <label htmlFor="transfer-to" className={labelStyles}>
                 New owner
               </label>
@@ -72,7 +72,7 @@ export function TransferOwnership({ workspace }: { workspace: Workspace }) {
                 id="transfer-to"
                 value={target?.userId ?? ""}
                 onChange={(e) => setTargetId(e.target.value)}
-                className={`${fieldStyles} mt-2 w-auto!`}
+                className={`${fieldStyles} mt-2 w-auto! max-w-full`}
               >
                 {list.map((m) => (
                   <option key={m.userId} value={m.userId}>

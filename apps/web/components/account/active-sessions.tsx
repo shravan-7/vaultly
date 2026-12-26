@@ -9,6 +9,9 @@ import { formatDateTime } from "@/lib/format";
 import { accountService, type ActiveSession } from "@/services/account";
 import { Loading } from "@/components/app/loading";
 
+/** How many are listed before being asked for the rest; this one comes first. */
+const SHOWN = 5;
+
 /**
  * ActiveSessions - where this account is signed in (Slice 7.3, API ADR-063)
  *
@@ -31,6 +34,7 @@ export function ActiveSessions() {
     onError: (err) => toast.error("Couldn't sign it out", getErrorMessage(err)),
   });
 
+  const [all, setAll] = useState(false);
   const others = (sessions ?? []).filter((s) => !s.current);
 
   const onSignOutOthers = async () => {
@@ -70,7 +74,7 @@ export function ActiveSessions() {
       )}
       {sessions && (
         <ul className="divide-border divide-y" aria-label="Sessions">
-          {sessions.map((s) => (
+          {(all ? sessions : sessions.slice(0, SHOWN)).map((s) => (
             <SessionRow
               key={s.id}
               session={s}
@@ -79,6 +83,16 @@ export function ActiveSessions() {
             />
           ))}
         </ul>
+      )}
+
+      {!all && sessions && sessions.length > SHOWN && (
+        <button
+          type="button"
+          className={`${buttonStyles.outline} mb-4`}
+          onClick={() => setAll(true)}
+        >
+          Show all {sessions.length}
+        </button>
       )}
 
       <NewSignInEmails />
@@ -148,14 +162,14 @@ function NewSignInEmails() {
   const on = me?.notifyNewSignIn ?? true;
 
   return (
-    <div className="border-border flex flex-wrap items-center justify-between gap-4 border-t py-4">
+    <div className="border-border flex items-center justify-between gap-4 border-t py-4">
       <label htmlFor="notify-new-sign-in" className="text-muted-foreground max-w-[56ch] text-base">
         Email me when my account signs in from a browser it hasn&apos;t used before
       </label>
       <input
         id="notify-new-sign-in"
         type="checkbox"
-        className="accent-brand size-4"
+        className="accent-brand size-4 shrink-0"
         checked={on}
         disabled={!me || toggle.isPending}
         onChange={(e) => toggle.mutate(e.target.checked)}

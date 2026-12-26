@@ -81,7 +81,7 @@ test("removing someone leads to the secrets they know, until each has a new valu
   await signInForFeatureTest(page, owner);
   await page.goto("/settings/members");
   const row = page.getByRole("row").filter({ hasText: leaver });
-  await expect(row.getByRole("link", { name: /^Secrets .* knows$/ })).toHaveAttribute(
+  await expect(row.getByRole("link", { name: /^Secrets they know: / })).toHaveAttribute(
     "href",
     `/audit-log/known?person=${id}`,
   );
