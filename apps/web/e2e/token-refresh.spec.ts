@@ -145,6 +145,22 @@ test.describe("access-token expiry recovery against the live API", () => {
     await expect(page).toHaveURL(/\/vaults$/);
   });
 
+  test("a reload asks for nothing before it has a token", async ({ page, request }) => {
+    const email = await registerUser(request);
+    await seedWorkspace(request, email, "Acme");
+    await signInForFeatureTest(page, email);
+    const asked: string[] = [];
+    page.on("response", (res) => {
+      if (!res.url().startsWith(API_BASE) || res.request().method() === "OPTIONS") return;
+      asked.push(`${res.status()} ${new URL(res.url()).pathname}`);
+    });
+    await page.goto("/vaults");
+    await expect(page.getByRole("heading", { name: "Vaults", exact: true })).toBeVisible();
+    await expect.poll(() => asked.filter((a) => a.endsWith("/workspaces"))).not.toEqual([]);
+    await expect.poll(() => asked.filter((a) => a.endsWith("/vaults"))).not.toEqual([]);
+    expect(asked.filter((a) => a.startsWith("401"))).toEqual([]);
+  });
+
   test("signing in again after the session ended goes back to where you were", async ({
     page,
     context,

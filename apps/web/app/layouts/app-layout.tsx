@@ -24,7 +24,7 @@ import { WorkspaceFromLink } from "@/components/app/workspace-from-link";
  * its place.
  *
  * Session lifecycle (token refresh, 401 recovery) is handled by the session
- * module's request interceptor, wired at the root via <SessionProvider>, so
+ * module's request interceptor, wired as the app starts (app/main.tsx), so
  * this layout needs no auth wiring of its own — except one: a fresh tab
  * shares the refresh cookie but not the session, so <SessionBootstrap>
  * adopts it here before the gates and pages below wait on it.

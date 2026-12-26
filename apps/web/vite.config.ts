@@ -38,8 +38,21 @@ function precompress(): Plugin {
   };
 }
 
+/** /config.json in development, as the web server answers it (Caddyfile). */
+function config(): Plugin {
+  return {
+    name: "config",
+    configureServer({ middlewares }) {
+      middlewares.use("/config.json", (_, res) => {
+        res.setHeader("Content-Type", "application/json");
+        res.end(JSON.stringify({ sourceUrl: process.env.SOURCE_URL ?? "" }));
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), precompress()],
+  plugins: [react(), tailwindcss(), config(), precompress()],
   resolve: { alias: { "@": root } },
   server: { port: 3000, strictPort: true },
   // Nothing inlined: the Content-Security-Policy allows no data: fonts.

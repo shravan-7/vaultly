@@ -10,7 +10,8 @@ import { authStore } from "./store";
 
 /**
  * Axios interceptors that own token attachment and 401 recovery on the shared
- * `apiClient`. Registered exactly once by `SessionProvider`.
+ * `apiClient`. Registered once, as the app starts (app/main.tsx): a component's
+ * effect would come after its children's first requests.
  */
 
 // A string key, not a Symbol: axios rebuilds the config for a retry with

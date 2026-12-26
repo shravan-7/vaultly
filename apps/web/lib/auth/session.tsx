@@ -1,6 +1,4 @@
-import { useEffect } from "react";
 import type { LoginRequest, LoginResponse } from "@/types";
-import { apiClient } from "@/services/api-client";
 import { queryClient } from "@/lib/query-client";
 import { useWorkspaceStore } from "@/lib/workspace/store";
 import {
@@ -12,7 +10,6 @@ import {
   verifyPasskeyRequest,
   verifyTwoFactorRequest,
 } from "./service";
-import { registerAuthInterceptors } from "./interceptors";
 import { authStore } from "./store";
 import { markActive } from "./activity";
 import { endSessionAt, goToSignIn } from "./sign-in-page";
@@ -152,15 +149,4 @@ export function useSession() {
     logout,
     logoutEverywhere,
   };
-}
-
-/**
- * Client provider that wires the auth interceptors onto the shared `apiClient`
- * exactly once on mount. Carries no UI and holds no state of its own.
- */
-export function SessionProvider({ children }: { children: React.ReactNode }) {
-  useEffect(() => {
-    registerAuthInterceptors(apiClient);
-  }, []);
-  return <>{children}</>;
 }

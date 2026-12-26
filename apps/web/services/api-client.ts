@@ -12,7 +12,7 @@ export const FILE_TIMEOUT_MS = 5 * 60_000;
 /**
  * Shared HTTP transport for the app. Deliberately free of auth concerns: the
  * session module (`lib/auth`) attaches the token + 401-recovery interceptors to
- * this instance via `SessionProvider`. Non-auth callers can use it directly.
+ * this instance as the app starts. Non-auth callers can use it directly.
  */
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
