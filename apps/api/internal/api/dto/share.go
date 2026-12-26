@@ -86,7 +86,7 @@ type PublicShareResponse struct {
 	CustomFields      []CustomField     `json:"customFields"`
 }
 
-// UnlockShareRequest is the POST /share/{token}/unlock body.
+// UnlockShareRequest is the POST /share/unlock body.
 type UnlockShareRequest struct {
 	Password string `json:"password" validate:"required,max=72"`
 }

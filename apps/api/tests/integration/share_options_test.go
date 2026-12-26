@@ -115,7 +115,7 @@ func TestShareOptions_LifetimeUnlockCap(t *testing.T) {
 	s := e.create(t, map[string]any{"type": "password", "label": "P", "fields": map[string]string{"password": "p"}})
 	link := e.share(t, s.ID, map[string]any{"ttl": "7d", "password": "correct horse"})
 	unlock := func(pw string) response {
-		return app.do(t, http.MethodPost, "/api/v1/share/"+link.Token+"/unlock", map[string]string{"password": pw})
+		return app.do(t, http.MethodPost, "/api/v1/share/unlock", map[string]string{"password": pw}, withShareToken(link.Token))
 	}
 
 	_, err := app.pool.Exec(t.Context(), `UPDATE share_links SET failed_unlocks = 698 WHERE id = $1`, link.ID)
@@ -163,11 +163,12 @@ func TestShareOptions_LifetimeCapHoldsUnderConcurrency(t *testing.T) {
 	for range 8 {
 		wg.Go(func() {
 			req, err := http.NewRequestWithContext(context.Background(), http.MethodPost,
-				app.server.URL+"/api/v1/share/"+link.Token+"/unlock", strings.NewReader(`{"password":"nope nope"}`))
+				app.server.URL+"/api/v1/share/unlock", strings.NewReader(`{"password":"nope nope"}`))
 			if err != nil {
 				return
 			}
 			req.Header.Set("Content-Type", "application/json")
+			withShareToken(link.Token)(req)
 			if resp, doErr := app.client.Do(req); doErr == nil {
 				codes <- resp.StatusCode
 				_ = resp.Body.Close()
@@ -223,7 +224,7 @@ func TestShareOptions_PublicMetadata(t *testing.T) {
 	assert.NotContains(t, string(res.body), testFullName)
 	assert.NotContains(t, string(res.body), wsName)
 
-	un := app.do(t, http.MethodPost, "/api/v1/share/"+protected.Token+"/unlock", map[string]string{"password": "correct horse"})
+	un := app.do(t, http.MethodPost, "/api/v1/share/unlock", map[string]string{"password": "correct horse"}, withShareToken(protected.Token))
 	require.Equal(t, http.StatusOK, un.statusCode)
 	var unlocked dto.UnlockShareResponse
 	decodeData(t, un.body, &unlocked)
@@ -244,7 +245,7 @@ func TestShareOptions_LockedLinkRefusesAnUnlockedReveal(t *testing.T) {
 	e := newSecretEnv(t)
 	s := e.create(t, map[string]any{"type": "password", "label": "P", "fields": map[string]string{"password": "p"}})
 	link := e.share(t, s.ID, map[string]any{"ttl": "7d", "password": "correct horse"})
-	un := app.do(t, http.MethodPost, "/api/v1/share/"+link.Token+"/unlock", map[string]string{"password": "correct horse"})
+	un := app.do(t, http.MethodPost, "/api/v1/share/unlock", map[string]string{"password": "correct horse"}, withShareToken(link.Token))
 	require.Equal(t, http.StatusOK, un.statusCode)
 	var unlocked dto.UnlockShareResponse
 	decodeData(t, un.body, &unlocked)

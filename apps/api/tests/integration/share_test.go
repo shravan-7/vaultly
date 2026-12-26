@@ -31,7 +31,7 @@ func withUnlock(token string) requestOpt {
 // publicGet calls the public share endpoint with no credentials at all.
 func publicGet(t *testing.T, token, query string, opts ...requestOpt) response {
 	t.Helper()
-	return app.do(t, http.MethodGet, "/api/v1/share/"+token+query, nil, opts...)
+	return app.do(t, http.MethodGet, "/api/v1/share"+query, nil, append(opts, withShareToken(token))...)
 }
 
 // withShareToken sends the link's token as the web app does: in a header.
@@ -69,6 +69,21 @@ func TestShare_TokenInHeader(t *testing.T) {
 		res = app.do(t, http.MethodGet, "/api/v1/share", nil, opts...)
 		assert.Equal(t, http.StatusNotFound, res.statusCode)
 	}
+}
+
+// The API takes no token in the path, where a proxy's log could keep it
+// (ADR-106).
+func TestShare_NoTokenInThePath(t *testing.T) {
+	app.resetTables(t)
+	e := newSecretEnv(t)
+	s := e.create(t, map[string]any{"type": "password", "label": "P", "fields": map[string]string{"password": "p"}})
+	link := e.share(t, s.ID, map[string]any{"ttl": "1h", "maxViews": 1})
+
+	res := app.do(t, http.MethodGet, "/api/v1/share/"+link.Token+"?reveal=true", nil)
+	assert.Equal(t, http.StatusNotFound, res.statusCode)
+	res = app.do(t, http.MethodPost, "/api/v1/share/"+link.Token+"/unlock", map[string]string{"password": "p"})
+	assert.Equal(t, http.StatusNotFound, res.statusCode)
+	assert.Equal(t, http.StatusOK, publicGet(t, link.Token, "?reveal=true").statusCode, "and the view isn't spent")
 }
 
 // Slice 1.8 end to end: a link opens without an account, shows the version
@@ -143,11 +158,12 @@ func TestShare_ViewLimitHoldsUnderConcurrency(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			req, err := http.NewRequestWithContext(context.Background(), http.MethodGet,
-				app.server.URL+"/api/v1/share/"+link.Token+"?reveal=true", http.NoBody)
+				app.server.URL+"/api/v1/share?reveal=true", http.NoBody)
 			if err != nil {
 				codes <- 0
 				return
 			}
+			withShareToken(link.Token)(req)
 			resp, err := app.client.Do(req)
 			if err != nil {
 				codes <- 0
@@ -191,7 +207,7 @@ func TestShare_PasswordProtected(t *testing.T) {
 	assert.NotContains(t, string(res.body), "guarded-value")
 
 	unlock := func(pw string) response {
-		return app.do(t, http.MethodPost, "/api/v1/share/"+link.Token+"/unlock", map[string]string{"password": pw})
+		return app.do(t, http.MethodPost, "/api/v1/share/unlock", map[string]string{"password": pw}, withShareToken(link.Token))
 	}
 	res = unlock("wrong password")
 	assert.Equal(t, http.StatusUnauthorized, res.statusCode)
@@ -317,8 +333,8 @@ func TestShare_UnlockLockoutIsPerVisitor(t *testing.T) {
 	s := e.create(t, map[string]any{"type": "password", "label": "P", "fields": map[string]string{"password": "v"}})
 	link := e.share(t, s.ID, map[string]any{"ttl": "1h", "password": "correct horse"})
 	unlockFrom := func(ip, pw string) response {
-		return app.do(t, http.MethodPost, "/api/v1/share/"+link.Token+"/unlock",
-			map[string]string{"password": pw}, func(r *http.Request) { r.Header.Set("X-Forwarded-For", ip) })
+		return app.do(t, http.MethodPost, "/api/v1/share/unlock",
+			map[string]string{"password": pw}, withShareToken(link.Token), func(r *http.Request) { r.Header.Set("X-Forwarded-For", ip) })
 	}
 	for range 10 {
 		require.Equal(t, http.StatusUnauthorized, unlockFrom("203.0.113.9", "guess guess").statusCode)

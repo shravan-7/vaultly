@@ -122,23 +122,19 @@ func multi(q url.Values, names ...string) []string {
 // defaultKeysetLimit is the page size of a cursor listing without a limit.
 const defaultKeysetLimit = 50
 
-// listFilter reads the list query: type, environment (environmentTag,
-// environment_tag), status (each repeatable or comma-separated: OR within a
-// filter, AND across), tags with tagMatch=all|any, q (or search), and the
-// paging: cursor/limit (keyset) or page/perPage (offset, kept for one
-// release).
+// listFilter reads the list query: type, environment, status (each repeatable
+// or comma-separated: OR within a filter, AND across), tags with
+// tagMatch=all|any, q, and the paging: cursor/limit (keyset) or page/perPage
+// (offset).
 func listFilter(q url.Values) (filter service.SecretFilter, limit int, err error) {
 	filter = service.SecretFilter{
 		Tags:   multi(q, "tags", "tag"),
 		Search: q.Get("q"),
 	}
-	if filter.Search == "" {
-		filter.Search = q.Get("search")
-	}
 	for _, t := range multi(q, "type") {
 		filter.Types = append(filter.Types, service.SecretType(t))
 	}
-	for _, e := range multi(q, "environment", "environmentTag", "environment_tag") {
+	for _, e := range multi(q, "environment") {
 		filter.Environments = append(filter.Environments, service.EnvironmentTag(e))
 	}
 	for _, st := range multi(q, "status") {

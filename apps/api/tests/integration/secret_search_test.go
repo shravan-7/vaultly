@@ -110,7 +110,7 @@ func TestSecretSearch_Ranking(t *testing.T) {
 	assert.Equal(t, []string{"Zebra label", "billing notes", "billing tags"}, labels(p), "label, then description, then tag")
 	p, _ = e.listSecrets(t, "viewer", e.vault, "?q=ILLING")
 	assert.Len(t, p.Data, 2, "case-insensitive substring")
-	p, _ = e.listSecrets(t, "viewer", e.vault, "?search=zebra")
+	p, _ = e.listSecrets(t, "viewer", e.vault, "?q=zebra")
 	assert.Len(t, p.Data, 3, "the old search parameter still works")
 	p, _ = e.listSecrets(t, "viewer", e.vault, "?q=100%25")
 	assert.Empty(t, p.Data, "wildcards are literal")

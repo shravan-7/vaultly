@@ -110,3 +110,4 @@ later one changes it: the last column says so.
 | 103 | [What isn't secret shows before the secret is opened](103-outline-of-a-secret.md) | |
 | 104 | [The web app is files, built by Vite, not a Next.js server](104-the-web-app-as-files.md) | Supersedes 004 |
 | 105 | [What one request, or a crowd of them, may take](105-what-one-request-may-take.md) | |
+| 106 | [What goes before 1.0 promises to keep it](106-last-removals-before-1-0.md) | |

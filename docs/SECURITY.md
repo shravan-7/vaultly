@@ -581,7 +581,8 @@ SHA-256 is used (rather than bcrypt) for share link tokens because:
 
 The token follows `#` in the URL. A browser keeps that part to itself, so the token reaches no
 proxy's log; the page sends it to the API in a header, `X-Share-Token` (ADR-086). Links made
-before this, with the token in the path, keep working until they end.
+before this open a page with the token in its path, which sends it the same way. The API
+itself takes a token in the path no more (ADR-106).
 
 ### 5.2 Access Control Layers
 
@@ -608,7 +609,7 @@ All checks happen in the service layer before any decryption is attempted.
 - Ten wrong passwords lock out the visitor making them for 15 minutes, so someone holding the URL can't lock out the real recipient. Visitors are counted per link and client address, with IPv6 grouped by /64. Per-link caps of 30 per 15 minutes and 100 per day bound a guess spread across many addresses (at most ~700 over a 7-day link). Both use Redis counters, as for account lockout. Each failure is audited as `share_link.unlock_failed`, each success as `share_link.unlocked`.
 - A link also takes at most 700 wrong passwords in its whole life (`share_links.failed_unlocks`, counted atomically, ADR-055), however many addresses they come from; after that it refuses every unlock, even with the right password, and shows as `locked` to its creator. This is what bounds a 30-day link.
 - Until a protected link is unlocked, its public metadata omits the secret's label and type, and the sharer's name and the workspace's name.
-- The plaintext password is never logged, and neither is the share token: it travels in a header, and for older links the API access log redacts the path segment after `/share/`.
+- The plaintext password is never logged, and neither is the share token: it travels in a header, and if an old client puts it in the path, the API access log redacts it.
 
 ### 5.4 Audit Trail
 

@@ -77,7 +77,7 @@ export function listing(people) {
 export function search(people) {
   const p = pick(people);
   const q = pick(data.searches);
-  const res = http.get(`${base}/secrets/search?search=${encodeURIComponent(q)}`, { headers: p.headers, tags: { op: "search" } });
+  const res = http.get(`${base}/secrets/search?q=${encodeURIComponent(q)}`, { headers: p.headers, tags: { op: "search" } });
   check(res, { searched: (r) => r.status === 200 && r.json("data").length > 0 });
 }
 

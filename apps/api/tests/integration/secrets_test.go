@@ -284,10 +284,9 @@ func TestSecrets_TrashRestoreAndFilters(t *testing.T) {
 	}
 	assert.Equal(t, 2, total(""))
 	assert.Equal(t, 1, total("?type=api_key"))
-	assert.Equal(t, 1, total("?environmentTag=staging"))
-	assert.Equal(t, 1, total("?environment_tag=production"))
+	assert.Equal(t, 1, total("?environment=staging"))
 	assert.Equal(t, 1, total("?tags=billing"))
-	assert.Equal(t, 2, total("?search=BILLING"), "label, description or tag")
+	assert.Equal(t, 2, total("?q=BILLING"), "label, description or tag")
 
 	res := e.do(t, http.MethodDelete, "/"+a.ID, nil)
 	require.Equal(t, http.StatusOK, res.statusCode)
