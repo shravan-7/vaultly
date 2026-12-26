@@ -11,7 +11,7 @@ const nav = vi.hoisted(() => ({ search: "", replace: vi.fn() }));
 const list = vi.hoisted(() => vi.fn());
 const said = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn(), success: vi.fn() }));
 
-vi.mock("next/navigation", () => {
+vi.mock("@/lib/navigation", () => {
   const router = { replace: nav.replace };
   return {
     useRouter: () => router,

@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { LoadError, Modal, buttonStyles, labelStyles, toast } from "@/components/app";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";

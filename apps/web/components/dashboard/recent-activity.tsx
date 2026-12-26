@@ -1,5 +1,3 @@
-"use client";
-
 import { LoadError } from "@/components/app";
 import { Loading } from "@/components/app/loading";
 import { ActivityRow } from "@/components/audit/activity-row";

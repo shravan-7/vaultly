@@ -5,7 +5,7 @@ import type { SecretAtHand, WorkspaceRole } from "@/types";
 
 let role: WorkspaceRole = "member";
 const push = vi.hoisted(() => vi.fn());
-vi.mock("next/navigation", () => ({
+vi.mock("@/lib/navigation", () => ({
   useRouter: () => ({ push }),
   usePathname: () => "/dashboard",
 }));

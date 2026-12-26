@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { CalendarClock, FolderInput, RotateCcw, Tags, Trash2 } from "lucide-react";
 import {

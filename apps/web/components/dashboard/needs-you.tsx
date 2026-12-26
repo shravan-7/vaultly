@@ -1,7 +1,5 @@
-"use client";
-
 import { useState } from "react";
-import Link from "next/link";
+import { Link } from "@/components/link";
 import { LoadError, buttonStyles } from "@/components/app";
 import { Loading } from "@/components/app/loading";
 import { ApproveDialog, RejectDialog, requesterName } from "@/components/access/decide-dialogs";

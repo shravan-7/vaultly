@@ -13,6 +13,19 @@ refuses a tag without one.
 
 ## [Unreleased]
 
+### Changed
+
+- The web app is static files now, served by a small Caddy instead of a
+  Node.js server: the image is under a third of the size and idles on a quarter
+  of the memory. Its name, port, health check and `SOURCE_URL` are the same, and
+  an older `docker-compose.yml` still works with it (ADR-104).
+- The Content-Security-Policy no longer allows inline styles, and refuses every
+  inline script.
+
+**If you build your own web image** for an API on another origin,
+`NEXT_PUBLIC_API_URL` is now `VITE_API_URL`, and the container needs
+`CONNECT_SRC` set to that origin.
+
 ## [0.8.0] - 2026-12-25
 
 In short: a new look and layout, much more to do from search, from lists and on a secret's page, and two fixes

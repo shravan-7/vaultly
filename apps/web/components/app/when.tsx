@@ -1,5 +1,3 @@
-"use client";
-
 import { useSyncExternalStore } from "react";
 import { formatDateTime, timeAgo } from "@/lib/format";
 
@@ -25,11 +23,7 @@ function subscribe(onTick: () => void) {
 /** When something happened, as people say it: "5 min ago". Pointing at it gives the exact time. */
 export function When({ at, className }: { at: string; className?: string }) {
   // The clock may be a minute behind what has just happened: that's "just now".
-  const now = useSyncExternalStore(
-    subscribe,
-    () => minute,
-    () => minute,
-  );
+  const now = useSyncExternalStore(subscribe, () => minute);
   return (
     <time dateTime={at} title={formatDateTime(at)} className={className}>
       {timeAgo(at, now)}

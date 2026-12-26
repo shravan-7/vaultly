@@ -1,12 +1,9 @@
 /**
  * Session module constants.
  *
- * Centralized so the refresh-cookie name and refresh timing policy have a
- * single source of truth shared by the auth module and the server-edge proxy.
+ * One place for the refresh timing and paths, shared by the auth module and
+ * app/session.ts.
  */
-
-/** Name of the HttpOnly refresh-token cookie set by the API. */
-export const REFRESH_COOKIE = "vaultly_refresh";
 
 /**
  * Proactive refresh skew, in seconds. The access token is refreshed when its

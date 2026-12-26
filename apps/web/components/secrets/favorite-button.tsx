@@ -1,5 +1,3 @@
-"use client";
-
 import { Star } from "lucide-react";
 import { buttonStyles, toast } from "@/components/app";
 import { getErrorMessage } from "@/lib/api-errors";

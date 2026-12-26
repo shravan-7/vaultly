@@ -1,5 +1,3 @@
-"use client";
-
 import { useCallback } from "react";
 import type { WorkspaceRole } from "@/types";
 import { useCurrentWorkspace } from "./hooks";

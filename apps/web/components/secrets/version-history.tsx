@@ -1,5 +1,3 @@
-"use client";
-
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { Eye, GitCompare, RotateCcw } from "lucide-react";
 import {

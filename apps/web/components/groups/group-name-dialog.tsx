@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { Modal, buttonStyles, fieldErrorStyles, fieldStyles, labelStyles } from "@/components/app";
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";

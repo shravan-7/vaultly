@@ -78,7 +78,7 @@ All IDs are UUID v4 strings: `"550e8400-e29b-41d4-a716-446655440000"`
 
 Access tokens expire in 15 minutes. Use `POST /auth/refresh` (with the refresh token cookie) to obtain a new access token transparently.
 
-The refresh token is stored in an `HttpOnly; Secure; SameSite=Strict` cookie named `vaultly_refresh`. It is attached automatically by the browser and by Next.js middleware — it does not appear in response bodies.
+The refresh token is stored in an `HttpOnly; Secure; SameSite=Strict` cookie named `vaultly_refresh`. It is attached automatically by the browser — it does not appear in response bodies.
 
 **The CLI (Slice 8.2, ADR-066).** `vaultly login` signs in through the browser ([Device sign-in](#device-sign-in-for-the-cli-slice-82-adr-066)) and receives the same session a browser does, with both tokens in the response body. Having no cookies, it refreshes with `{ "refreshToken": "…" }` in the body of `POST /auth/refresh`, and gets the rotated one back in the body.
 

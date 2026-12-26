@@ -1,5 +1,3 @@
-"use client";
-
 import { LoadError } from "@/components/app";
 import {
   useNotificationPreferences,

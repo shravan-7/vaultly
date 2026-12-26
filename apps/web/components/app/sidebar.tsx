@@ -1,5 +1,3 @@
-"use client";
-
 import { useSyncExternalStore } from "react";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { SearchButton } from "./command-palette";
@@ -42,11 +40,10 @@ function subscribeToCollapsed(callback: () => void) {
 }
 
 const readCollapsed = () => localStorage.getItem(COLLAPSED_KEY) === "1";
-const readCollapsedServer = () => false;
 
 /** The rail's collapsed state. */
 function useSidebarCollapsed() {
-  return useSyncExternalStore(subscribeToCollapsed, readCollapsed, readCollapsedServer);
+  return useSyncExternalStore(subscribeToCollapsed, readCollapsed);
 }
 
 /** Flip the rail between its two widths. */

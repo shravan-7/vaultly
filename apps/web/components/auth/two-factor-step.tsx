@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useRef, useState } from "react";
 import { codeFieldStyles, labelStyles } from "@/components/app/styles";
 import { authPrimaryClass, authSecondaryClass } from "@/components/auth/auth-sheet";

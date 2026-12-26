@@ -1,21 +1,13 @@
-"use client";
-
 import { useSyncExternalStore } from "react";
 
 const noSubscription = () => () => {};
 
 /**
- * Read a value from `window.location` during render without an effect.
- * Returns null on the server and during hydration, then the real value, so
- * server and client markup agree. It doesn't track later URL changes; the
- * pages that use it read the URL once, on arrival.
+ * Read a value from `window.location` during render. It doesn't track later
+ * URL changes; the pages that use it read the URL once, on arrival.
  */
-export function useLocationValue<T>(read: (location: Location) => T): T | null {
-  return useSyncExternalStore(
-    noSubscription,
-    () => read(window.location),
-    () => null,
-  );
+export function useLocationValue<T>(read: (location: Location) => T): T {
+  return useSyncExternalStore(noSubscription, () => read(window.location));
 }
 
 /** A `#key=value` parameter from the URL fragment ("" if absent). */

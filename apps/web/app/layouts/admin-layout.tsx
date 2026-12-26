@@ -1,0 +1,29 @@
+import { Outlet } from "@tanstack/react-router";
+import { PageHeader } from "@/components/app";
+import { AdminNav, AdminOnly } from "@/components/admin/admin-frame";
+
+/**
+ * Admin Layout - the instance's admin area (Slice 9.3)
+ *
+ * For instance admins: the accounts on this Vaultly, the settings in
+ * effect with the worker's health, and the instance audit log. Being an
+ * admin opens no workspace: secrets stay with their workspaces.
+ */
+export function AdminLayout() {
+  return (
+    <div>
+      <PageHeader
+        title="Instance admin"
+        description="Everyone with an account on this Vaultly, and how it's running. No workspace's secrets are visible here."
+      />
+      <AdminOnly>
+        <div className="mt-9 grid gap-9 lg:grid-cols-[208px_minmax(0,1fr)] lg:gap-14">
+          <AdminNav />
+          <div className="min-w-0">
+            <Outlet />
+          </div>
+        </div>
+      </AdminOnly>
+    </div>
+  );
+}

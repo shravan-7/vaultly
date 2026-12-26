@@ -1,7 +1,5 @@
-"use client";
-
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/navigation";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Check, TerminalSquare, TriangleAlert, X } from "lucide-react";
 import {

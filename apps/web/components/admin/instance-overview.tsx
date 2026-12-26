@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery } from "@tanstack/react-query";
 import { scheduleText } from "@/lib/schedule";
 import { formatDateTime } from "@/lib/format";

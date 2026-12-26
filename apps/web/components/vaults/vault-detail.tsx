@@ -1,8 +1,6 @@
-"use client";
-
 import { useState } from "react";
-import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Link } from "@/components/link";
+import { usePathname, useRouter, useSearchParams } from "@/lib/navigation";
 import { Download, FileUp, Inbox, Pencil, Trash2 } from "lucide-react";
 import { ConfirmDialog, PageHeader, tabBar, tabStyle, toast } from "@/components/app";
 import { MoreMenu, type MoreItem } from "@/components/app/more-menu";

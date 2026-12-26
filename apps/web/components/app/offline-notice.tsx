@@ -1,5 +1,3 @@
-"use client";
-
 import { useSyncExternalStore } from "react";
 import { WifiOff } from "lucide-react";
 
@@ -14,11 +12,7 @@ function subscribe(callback: () => void) {
 
 /** Says so when the browser has no connection: what's on screen may be old. */
 export function OfflineNotice() {
-  const online = useSyncExternalStore(
-    subscribe,
-    () => navigator.onLine,
-    () => true,
-  );
+  const online = useSyncExternalStore(subscribe, () => navigator.onLine);
   if (online) return null;
   return (
     <p

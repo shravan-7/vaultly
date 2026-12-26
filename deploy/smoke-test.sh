@@ -98,7 +98,7 @@ instance=$(c "$url/api/v1/instance")
 echo "$instance" | grep -q '"setupRequired":true' || fail "/instance: $instance"
 echo "$instance" | grep -q '"signupMode":"closed"' || fail "/instance: $instance"
 c -f -o /dev/null "$url/signup" || fail "the sign-up page didn't load"
-c -f -L "$url/" | grep -q 'git.example.com/smoke/vaultly' || fail "the sign-in page doesn't link SOURCE_URL"
+c -f "$url/config.json" | grep -q 'git.example.com/smoke/vaultly' || fail "the web app isn't told SOURCE_URL"
 c -f "$url/robots.txt" | grep -qx 'Disallow: /' || fail "robots.txt lets crawlers in"
 step "the web app serves the domain, configured at run time"
 

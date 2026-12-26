@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import Link from "next/link";
+import { Link } from "@/components/link";
 
 /** One part of a page: a heading, what's in it, and where there's more. No box around it. */
 export function Section({

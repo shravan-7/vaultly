@@ -11,7 +11,7 @@ vi.mock("@/lib/workspace/permissions", async (importOriginal) => {
   const real = await importOriginal<typeof Permissions>();
   return { ...real, useCan: () => (p: Permission) => real.can(role, p) };
 });
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("@/lib/navigation", () => ({ useRouter: () => router }));
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 let foundIn: string | null = null;
 const revealField = vi.fn<(field: string) => Promise<string>>();

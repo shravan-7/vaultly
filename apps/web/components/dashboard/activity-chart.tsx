@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { LoadError } from "@/components/app";
 import { Loading } from "@/components/app/loading";

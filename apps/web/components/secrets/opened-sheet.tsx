@@ -1,5 +1,3 @@
-"use client";
-
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { ExternalLink, Eye, EyeOff } from "lucide-react";
 import { CopyButton } from "@/components/app/copy-button";

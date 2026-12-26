@@ -1,7 +1,5 @@
-"use client";
-
 import { useCallback, useState } from "react";
-import Link from "next/link";
+import { Link } from "@/components/link";
 import { KeyRound, Lock } from "lucide-react";
 import { RequestAccess } from "@/components/access/request-access";
 import { EmptyState, LoadError, buttonStyles } from "@/components/app";

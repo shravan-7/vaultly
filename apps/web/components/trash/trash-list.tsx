@@ -1,5 +1,3 @@
-"use client";
-
 import { RotateCcw } from "lucide-react";
 import { buttonStyles, toast } from "@/components/app";
 import { getErrorMessage } from "@/lib/api-errors";

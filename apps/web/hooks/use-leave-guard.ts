@@ -1,7 +1,5 @@
-"use client";
-
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/navigation";
 import { leavingUnasked, setLeaveGuard } from "@/lib/leave-guard";
 
 /**
@@ -12,7 +10,7 @@ import { leavingUnasked, setLeaveGuard } from "@/lib/leave-guard";
  * (with the browser's own question) a reload or a closed tab. `asking` says
  * a question is open; `leave` and `stay` answer it.
  *
- * Next.js can't block a navigation, so Back is caught with an extra history
+ * Back is caught without the router's help, with an extra history
  * entry for the same page: Back uses that one up, and the page is still
  * here to ask. Save with router.replace(), which takes the extra entry's place.
  */

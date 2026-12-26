@@ -1,5 +1,3 @@
-"use client";
-
 import { ScrollText } from "lucide-react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { EmptyState, buttonStyles } from "@/components/app";

@@ -1,6 +1,4 @@
-"use client";
-
-import { usePathname } from "next/navigation";
+import { usePathname } from "@/lib/navigation";
 import { useNavCounts } from "@/hooks/use-nav-counts";
 import { useSession } from "@/lib/auth";
 import { useCurrentWorkspace } from "@/lib/workspace/hooks";

@@ -1,6 +1,4 @@
-"use client";
-
-import Link from "next/link";
+import { Link } from "@/components/link";
 import { Check } from "lucide-react";
 import { buttonStyles } from "@/components/app";
 import { firstSteps, useHiddenFirstSteps } from "@/lib/workspace/first-steps";

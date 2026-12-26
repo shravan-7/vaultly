@@ -1,0 +1,64 @@
+# Serves the built web app (ADR-104): files, the security headers, and the
+# instance's settings the browser needs. The image has it (docker/web.Dockerfile),
+# and `npm start` and the browser tests use it too.
+{
+	admin off
+	auto_https off
+	persist_config off
+	# Told to stop, it finishes what it's sending, but not at any price.
+	grace_period 3s
+}
+
+:{$PORT:3000} {
+	root * /srv
+
+	header {
+		# Every script and style is a file of the app's own, so the policy is the
+		# same for every page. Inline ones are refused, whoever wrote them.
+		# CONNECT_SRC: the API's origin, when it isn't this one.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' {$CONNECT_SRC}; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		# For browsers without CSP frame-ancestors.
+		X-Frame-Options DENY
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "accelerometer=(), autoplay=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=()"
+		-Server
+	}
+
+	# A link's token is in the address of these: no request may mention it.
+	@token path /share /share/* /send /invite /verify-email /confirm-email /reset-password
+	header @token >Referrer-Policy no-referrer
+
+	handle /healthz {
+		header Cache-Control no-store
+		respond "ok"
+	}
+
+	# Read when the server starts, so one image serves any operator's fork (ADR-056).
+	handle /config.json {
+		header Cache-Control no-store
+		header Content-Type application/json
+		respond `{"sourceUrl":"{$SOURCE_URL}"}`
+	}
+
+	# Names change with their content. One that isn't there is a 404, never the
+	# page: a tab left open during an upgrade must not get HTML for a script.
+	handle /assets/* {
+		@gone not file
+		respond @gone 404
+		header Cache-Control "public, max-age=31536000, immutable"
+		header @gone >Cache-Control no-store
+		file_server {
+			precompressed br gzip
+		}
+	}
+
+	# Any other address is a page's, and index.html finds which.
+	handle {
+		encode
+		header Cache-Control no-cache
+		header /manifest.webmanifest Content-Type application/manifest+json
+		try_files {path} /index.html
+		file_server
+	}
+}

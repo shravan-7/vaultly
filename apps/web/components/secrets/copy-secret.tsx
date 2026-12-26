@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { Menu } from "@base-ui/react/menu";
 import { ChevronDown, ExternalLink } from "lucide-react";

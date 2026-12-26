@@ -1,5 +1,3 @@
-"use client";
-
 import { CopyButton } from "@/components/app/copy-button";
 import { buttonStyles } from "@/components/app";
 

@@ -1,8 +1,6 @@
-"use client";
-
 import { useEffect, useState, useSyncExternalStore } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Link } from "@/components/link";
+import { useRouter } from "@/lib/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleX, UserPlus } from "lucide-react";
 import { buttonStyles, toast } from "@/components/app";
@@ -30,18 +28,16 @@ const noSubscription = () => () => {};
 /**
  * The invite: its token from the link's fragment on arrival, then from this
  * tab's session storage, so it survives a detour through sign-in or sign-up
- * (?next=/invite), or was left there by a notification. It's dropped from the address bar once stored; null
- * until the client has read it.
+ * (?next=/invite), or was left there by a notification. It's dropped from the address bar once stored.
  */
-function useInviteToken(): string | null {
+function useInviteToken(): string {
   const fromLink = useLocationValue((location) => fragmentParam(location, "token"));
   useEffect(() => {
     if (!fromLink) return;
     storePendingInvite(fromLink);
     window.history.replaceState(null, "", "/invite");
   }, [fromLink]);
-  const stored = useSyncExternalStore(noSubscription, readPendingInvite, () => null);
-  if (fromLink === null || stored === null) return null;
+  const stored = useSyncExternalStore(noSubscription, readPendingInvite);
   return fromLink || stored;
 }
 
@@ -73,17 +69,7 @@ export function InviteView() {
         </Link>
       </div>
       <div aria-live="polite">
-        {token === null ? (
-          <p className="text-muted-foreground text-base" aria-busy="true">
-            Opening your invitation…
-          </p>
-        ) : token === "" ? (
-          <Dead />
-        ) : !isAuthenticated ? (
-          <SignedOut />
-        ) : (
-          <Invitation token={token} />
-        )}
+        {token === "" ? <Dead /> : !isAuthenticated ? <SignedOut /> : <Invitation token={token} />}
       </div>
     </div>
   );

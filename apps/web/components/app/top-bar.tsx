@@ -1,7 +1,5 @@
-"use client";
-
 import { useEffect, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname } from "@/lib/navigation";
 import { Menu, X } from "lucide-react";
 import { SearchButton } from "./command-palette";
 import { NAV_ENTRIES, areaOf, isCurrentPath } from "./nav-entries";

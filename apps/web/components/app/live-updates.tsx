@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ME_QUERY_KEY } from "@/lib/account/hooks";

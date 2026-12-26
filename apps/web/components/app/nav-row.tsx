@@ -1,6 +1,4 @@
-"use client";
-
-import Link from "next/link";
+import { Link } from "@/components/link";
 import { Tooltip } from "@base-ui/react/tooltip";
 
 /** The chosen row, in the sidebar's lists and in Settings. */

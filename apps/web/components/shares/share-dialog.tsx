@@ -1,5 +1,3 @@
-"use client";
-
 import { useId, useState } from "react";
 import { Controller, useForm, useWatch, type Control } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";

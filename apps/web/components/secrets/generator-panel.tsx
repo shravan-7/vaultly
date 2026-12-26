@@ -1,5 +1,3 @@
-"use client";
-
 import { useCallback, useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { buttonStyles, fieldStyles, labelStyles, toast } from "@/components/app";

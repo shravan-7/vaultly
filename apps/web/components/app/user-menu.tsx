@@ -1,12 +1,10 @@
-"use client";
-
 import { useState } from "react";
 import { Menu } from "@base-ui/react/menu";
 import { Code2, Ellipsis, LogOut, MonitorSmartphone } from "lucide-react";
 import { toast } from "@/components/app/toast";
 import { useSession } from "@/lib/auth";
 import { initialsFor } from "@/lib/initials";
-import { useSourceUrl } from "@/components/site-context";
+import { useSourceUrl } from "@/lib/source-url";
 import { THEME_OPTIONS } from "@/components/app/theme-choice";
 import type { ThemeChoice } from "@/lib/theme-choice";
 import { useThemeChoice } from "@/hooks/use-theme-choice";
@@ -27,8 +25,8 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
   const { choice: themeChoice, choose: chooseTheme } = useThemeChoice();
   const [signingOut, setSigningOut] = useState<"here" | "everywhere" | null>(null);
 
-  // Pre-hydration (persisted session not yet read): skeleton bars where
-  // the name and address will land, so the block doesn't pop in.
+  // No session yet (the API is away): skeleton bars where the name and
+  // address will land, so the block doesn't pop in.
   if (!user) {
     return (
       <div

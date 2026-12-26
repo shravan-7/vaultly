@@ -1,14 +1,12 @@
-"use client";
-
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname } from "@/lib/navigation";
 import { fieldError } from "@/components/secrets/field-error";
 import { copySecret } from "@/lib/clipboard";
 import { useSecretSearch, useSecretsAtHand } from "@/lib/secrets/hooks";
 import { mainField, secretTypeSpec } from "@/lib/secrets/types";
 import { useShareLinksEnabled } from "@/lib/shares/hooks";
 import { useVaults } from "@/lib/vaults/hooks";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/navigation";
 import { Dialog } from "@base-ui/react/dialog";
 import {
   Building2,

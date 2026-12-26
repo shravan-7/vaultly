@@ -1,5 +1,3 @@
-"use client";
-
 import { useQuery } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
 import { authSecondaryClass } from "@/components/auth/auth-sheet";

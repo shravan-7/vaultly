@@ -108,3 +108,4 @@ later one changes it: the last column says so.
 | 101 | [A sidebar with the vaults in it, and tabs for the rest](101-the-app-shell.md) | |
 | 102 | [One blue on white, open sections, and no vault colors](102-daylight-design.md) | |
 | 103 | [What isn't secret shows before the secret is opened](103-outline-of-a-secret.md) | |
+| 104 | [The web app is files, built by Vite, not a Next.js server](104-the-web-app-as-files.md) | Supersedes 004 |

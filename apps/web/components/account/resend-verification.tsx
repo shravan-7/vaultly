@@ -1,5 +1,3 @@
-"use client";
-
 import { useResendVerification } from "@/lib/account/hooks";
 
 /**

@@ -1,7 +1,5 @@
-"use client";
-
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/navigation";
 import { ConfirmDialog, buttonStyles } from "@/components/app";
 import { forgetLocalSession } from "@/lib/auth";
 import { accountService } from "@/services/account";

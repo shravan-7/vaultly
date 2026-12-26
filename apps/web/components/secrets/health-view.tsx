@@ -1,7 +1,5 @@
-"use client";
-
 import { useState } from "react";
-import Link from "next/link";
+import { Link } from "@/components/link";
 import { HeartPulse, RotateCw } from "lucide-react";
 import { EmptyState, LoadError, PageHeader, buttonStyles, fieldStyles } from "@/components/app";
 import { Loading } from "@/components/app/loading";

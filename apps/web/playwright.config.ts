@@ -37,8 +37,8 @@ import {
  *   with Google" (Slice 4.6), started in the API's shell like the worker.
  * - Fake GitHub (:18091): `cmd/fakegithub`, for "Continue with GitHub"
  *   (Slice 4.7), started the same way.
- * - Web (:13000): a production build (`next build && next start`) into
- *   `.next-e2e`, pointed at the E2E API.
+ * - Web (:13000): the built app in `dist-e2e`, pointed at the E2E API and
+ *   served as the image serves it (scripts/serve.sh, which needs Docker).
  *
  * Prerequisite: `docker compose up -d postgres redis mailpit`.
  */
@@ -84,7 +84,7 @@ export default defineConfig({
         " && go build -o ./bin/e2e-fakeoidc ./cmd/fakeoidc && { ./bin/e2e-fakeoidc > ./bin/e2e-fakeoidc.log 2>&1 & }" +
         // And the fake GitHub (Slice 4.7).
         " && go build -o ./bin/e2e-fakegithub ./cmd/fakegithub && { ./bin/e2e-fakegithub > ./bin/e2e-fakegithub.log 2>&1 & }" +
-        " && exec go run ./cmd/api",
+        " && go build -o ./bin/e2e-api ./cmd/api && exec ./bin/e2e-api",
       url: `${API_ORIGIN}/readyz`,
       reuseExistingServer: false,
       timeout: 180_000,
@@ -142,18 +142,21 @@ export default defineConfig({
       },
     },
     {
-      command: `npm run build && npm run start -- --port ${WEB_PORT}`,
+      command: "npx vite build --outDir dist-e2e && exec scripts/serve.sh",
       url: WEB_ORIGIN,
       reuseExistingServer: false,
-      timeout: 300_000,
+      timeout: 180_000,
+      // Docker removes the container when it's asked to stop, not when killed.
+      gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
       stdout: "ignore",
-      stderr: "pipe",
+      stderr: "ignore",
       env: {
-        NEXT_DIST_DIR: ".next-e2e",
-        NEXT_PUBLIC_API_URL: API_BASE,
-        // Read at request time, not build time (Slice 6.2).
+        PORT: String(WEB_PORT),
+        WEB_DIST: "dist-e2e",
+        VITE_API_URL: API_BASE,
+        CONNECT_SRC: API_ORIGIN,
+        // Read when the server starts, not when the app is built (Slice 6.2).
         SOURCE_URL: E2E_SOURCE_URL,
-        NEXT_TELEMETRY_DISABLED: "1",
       },
     },
   ],

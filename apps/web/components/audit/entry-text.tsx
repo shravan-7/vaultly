@@ -1,6 +1,4 @@
-"use client";
-
-import Link from "next/link";
+import { Link } from "@/components/link";
 import { useNameOf, withEmail } from "@/lib/audit/hooks";
 import { shownEmail } from "@/lib/service-accounts/identity";
 import type { AuditEntry } from "@/types";

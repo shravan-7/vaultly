@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useState } from "react";
 import { CopyButton } from "@/components/app/copy-button";
 import { canMakeCodes, oneTimeCode, parseOneTimeKey } from "@/lib/secrets/one-time";

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { IpGate } from "./ip-gate";
 
 const state = vi.hoisted(() => ({ path: "/vaults", ipAllowed: false as boolean | undefined }));
-vi.mock("next/navigation", () => ({ usePathname: () => state.path }));
+vi.mock("@/lib/navigation", () => ({ usePathname: () => state.path }));
 vi.mock("@/lib/workspace/hooks", () => ({
   useCurrentWorkspace: () => ({
     current: { name: "Acme", ipAllowed: state.ipAllowed },

@@ -1,6 +1,4 @@
-"use client";
-
-import Link from "next/link";
+import { Link } from "@/components/link";
 import { Building2, Plus, Settings2 } from "lucide-react";
 import { EmptyState, LoadError, PageHeader, buttonStyles, Mark } from "@/components/app";
 import { useAskedFor } from "@/hooks/use-asked-for";

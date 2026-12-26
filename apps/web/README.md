@@ -1,281 +1,56 @@
 # Vaultly Web
 
-Next.js 16 frontend for Vaultly. Provides vault management, secret viewing, access request workflows, the audit log and account settings.
+The web app: vaults and their secrets, access requests, the audit log, and settings. React and TypeScript, built to
+static files by Vite ([ADR 104](../../docs/adr/104-the-web-app-as-files.md)).
 
----
+[CONTEXT.md](CONTEXT.md) says how it works; this page says how to work on it.
 
-## Overview
+## Setup
 
-| Aspect           | Details                        |
-| ---------------- | ------------------------------ |
-| Framework        | Next.js 16 (App Router)        |
-| Language         | TypeScript                     |
-| Styling          | TailwindCSS + Base UI          |
-| State Management | Zustand (client state)         |
-| Data Fetching    | TanStack Query + Next.js fetch |
-| Forms            | React Hook Form + Zod          |
-| HTTP Client      | Axios                          |
-
----
-
-## Project Structure
-
-```
-apps/web/
-├── app/
-│   ├── (auth)/               # Auth layout
-│   │   ├── signin/page.tsx
-│   │   └── signup/page.tsx
-│   ├── (app)/                # Authenticated app shell
-│   │   ├── layout.tsx        # Sidebar + page bar
-│   │   ├── dashboard/
-│   │   ├── vaults/
-│   │   ├── audit-log/
-│   │   ├── access-requests/
-│   │   ├── admin/
-│   │   └── settings/
-│   └── share/[token]/        # Public share link viewer
-├── components/
-│   ├── app/                  # Shared building blocks
-│   └── vaults/, secrets/, …  # One folder per area
-├── lib/
-│   ├── auth/                 # Session: tokens, refresh, interceptors
-│   └── vaults/, secrets/, …  # Query hooks and helpers per area
-├── services/                 # API calls (Axios)
-├── hooks/                    # Custom React hooks
-├── types/                    # Shared TypeScript types
-└── proxy.ts                  # Auth guard (middleware)
-```
-
----
-
-## Local Development
-
-### Prerequisites
-
-- Node.js 24 (`.nvmrc`)
-- Vaultly API server running on http://localhost:8080
-
-### Setup
-
-1. **Install dependencies**
+Node.js 24 (`.nvmrc`). From the repository's root, `make setup` and `make dev` start everything. For the web app alone,
+with an API on http://localhost:8080:
 
 ```bash
 cd apps/web
 npm install
+cp .env.local.example .env.local   # the defaults fit a local API
+npm run dev                        # http://localhost:3000
 ```
 
-2. **Configure environment**
+## Commands
 
-```bash
-cp .env.local.example .env.local
-# Edit .env.local with your configuration
-```
+| Command            | What it does                                                          |
+| ------------------ | --------------------------------------------------------------------- |
+| `npm run dev`      | Development server                                                    |
+| `npm run build`    | Build to `dist/`                                                      |
+| `npm start`        | Serve `dist/` as the image does: its Caddy and `Caddyfile`, in Docker |
+| `npm run validate` | Types, lint and format                                                |
+| `npm test`         | Unit tests (Vitest)                                                   |
+| `npm run test:e2e` | Browser tests (Playwright) against a real API; needs Docker           |
+| `npm run unused`   | Unused files, exports and packages (knip)                             |
 
-The defaults work with a local API: `NEXT_PUBLIC_API_URL` is
-`http://localhost:8080/api/v1`. OAuth needs nothing here; the API runs it.
-
-3. **Run the development server**
-
-```bash
-npm run dev
-```
-
-The app will be available at http://localhost:3000.
-
----
-
-## Development Commands
-
-| Command              | Description                  |
-| -------------------- | ---------------------------- |
-| `npm run dev`        | Start development server     |
-| `npm run build`      | Build for production         |
-| `npm run start`      | Start production server      |
-| `npm run lint`       | Run ESLint                   |
-| `npm run type-check` | Run TypeScript type checking |
-
----
-
-## Architecture
-
-### App Router Structure
-
-Next.js uses route groups to organize layouts:
-
-- **(auth)**: Signin/signup pages with centered card layout.
-- **(app)**: Authenticated pages with sidebar navigation. Requires valid session.
-- **share/[token]**: Public share link viewer — no auth required.
-
-### Data Fetching Strategy
-
-| Context           | Method                    | Notes                           |
-| ----------------- | ------------------------- | ------------------------------- |
-| Server Components | `fetch()` directly to API | No client JS; cached by Next.js |
-| Client Components | TanStack Query + Axios    | SWR caching; optimistic updates |
-| Middleware        | Server-side fetch         | Token refresh; auth guard       |
-
-### Authentication Flow
+## Where things are
 
 ```
-User navigates to /vaults
-    ↓
-Next.js middleware checks session
-    ↓
-If no session: redirect to /signin
-If session expired: call /auth/refresh server-side
-    ↓
-Server Component fetches initial data
-    ↓
-Client Component mounts with Zustand + TanStack Query
+app/          main.tsx, router.tsx (every page), session.ts, layouts/, pages/, globals.css
+components/   app/ has the shared pieces; the rest is one folder per area
+hooks/        Hooks more than one area uses
+lib/          auth/ is the session; the rest is queries and helpers per area
+services/     API calls (Axios)
+types/        Types shared with the API's responses
+e2e/          Browser tests
+public/       Icons, the theme script, robots.txt
+Caddyfile     The web server: security headers, caching, /healthz, /config.json
 ```
 
-The refresh token is stored in an `HttpOnly; Secure; SameSite=Strict` cookie managed by middleware. Access tokens live in memory only (Zustand store).
+## Adding a page
 
-### Live updates
+1. Write its component in `components/<area>/`.
+2. Add a line to `app/router.tsx`: the address, the title, the component. Under `app` it needs a session.
+3. If its first path segment is new and it needs a session, add it to `lib/auth/routes.ts`. A test says so if you forget.
 
-Open pages hear over server-sent events that something changed, and refetch
-it (`lib/live/`, [ADR-077](../../docs/adr/077-live-updates.md)). Views that
-change under you also poll with TanStack Query's `refetchInterval` (the bell,
-badges and counts every minute), for when the stream is down.
+If the address has a parameter, a small file in `app/pages/` reads it with `useParams({ from: … })`; the address is
+checked when the app is type-checked.
 
----
-
-## Component Patterns
-
-### Server Components
-
-Use for:
-
-- Share link viewer (public, SEO-sensitive)
-- Initial data loading in app layout
-
-### Client Components
-
-Use for:
-
-- Interactive forms (signin, secret creation)
-- Data that refreshes (polling)
-- User-specific state (Zustand stores)
-
-```typescript
-// app/(app)/vaults/[id]/page.tsx
-'use client';
-
-export default function VaultDetail() {
-  const { data } = useVaultSecrets(vaultId);
-  return <SecretList secrets={data} />;
-}
-```
-
----
-
-## State Management
-
-### Zustand Stores
-
-- `lib/auth/store.ts` — session: user and access token; use `useSession()`
-- `lib/workspace/store.ts` — the chosen workspace
-
-### TanStack Query
-
-Handles server state with caching and invalidation:
-
-```typescript
-const { data, refetch } = useQuery({
-  queryKey: ["vaults", workspaceId],
-  queryFn: () => api.vaults.list(workspaceId),
-});
-```
-
----
-
-## Forms
-
-All forms use React Hook Form + Zod validation:
-
-```typescript
-const schema = z.object({
-  email: z.string().email(),
-  password: z.string().min(8),
-});
-
-const { signup, handleSubmit } = useForm({ schema });
-```
-
----
-
-## Styling
-
-- **TailwindCSS**: Utility-first CSS framework
-- **Base UI** (`@base-ui/react`): unstyled dialogs and menus
-- **Theme**: Configured in `app/globals.css`
-- **Shared pieces**: `components/app/` (buttons, dialogs, empty states)
-
----
-
-## HTTP & Session
-
-The app talks to the Go API through a single shared Axios instance
-(`services/api-client.ts`), which is deliberately free of auth concerns. The
-session module (`lib/auth/`) enhances it:
-
-- **Request interceptor** — attaches a fresh `Authorization: Bearer <token>`,
-  refreshing proactively if the access token is missing or within its 60s skew
-  (single-flighted, since refresh tokens rotate).
-- **Response interceptor** — on a 401, refreshes once and retries the original
-  request; a 401 on `/auth/refresh` itself clears the session and redirects to
-  `/signin`.
-- **Error decoding** — `lib/api-errors.ts` (`getErrorMessage`/`getErrorCode`)
-  surfaces the API's standard error shape to forms.
-
-Interceptors are registered exactly once by `<SessionProvider>` (mounted in
-`app/layout.tsx`). Components read session state through `useSession()`. See
-[ADR 012](../../docs/adr/012-web-session-module.md).
-
----
-
-## TypeScript Types
-
-Shared types live in `types/`:
-
-- `api/auth.ts` — auth request/response shapes
-- `api/common.ts` — `ApiResponse`, `ApiError`, `ErrorResponse` envelope
-- `entities/user.ts` — `User` entity + zod schema
-
-These stay in sync with the backend API spec.
-
----
-
-## Edge Proxy (`proxy.ts`)
-
-`proxy.ts` handles:
-
-1. **Auth guard**: Redirects unauthenticated users from protected routes to `/signin`
-2. **Auth redirect**: Redirects authenticated users from `/signin` to `/dashboard`
-
----
-
-## Pages
-
-### Public Pages
-
-| Route            | Purpose                               |
-| ---------------- | ------------------------------------- |
-| `/`              | Redirects to the dashboard or sign-in |
-| `/signin`        | Email/password, OAuth, SSO            |
-| `/signup`        | New user signup                       |
-| `/share/[token]` | Public share link viewer              |
-
-### App Pages (authenticated)
-
-| Route                      | Purpose                                |
-| -------------------------- | -------------------------------------- |
-| `/dashboard`               | Dashboard with recent activity         |
-| `/vaults`                  | Vault list and search                  |
-| `/vaults/[id]`             | Vault detail with secrets              |
-| `/vaults/[id]/secrets/new` | Create new secret                      |
-| `/access-requests`         | My access requests                     |
-| `/audit-log`               | Audit log viewer (filtered by role)    |
-| `/admin`                   | Instance admin: users, audit, settings |
-| `/settings/*`              | Profile, 2FA, workspace, members       |
+Link with `<Link href>` from `components/link.tsx`, and go somewhere from code with `useRouter()` from
+`lib/navigation.ts`. Nothing inline: the Content-Security-Policy refuses inline scripts and `<style>` elements.

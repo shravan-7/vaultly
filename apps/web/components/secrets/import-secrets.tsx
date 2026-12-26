@@ -1,8 +1,6 @@
-"use client";
-
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Link } from "@/components/link";
+import { useRouter } from "@/lib/navigation";
 import { FileUp } from "lucide-react";
 import {
   PageHeader,

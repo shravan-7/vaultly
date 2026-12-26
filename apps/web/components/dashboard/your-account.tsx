@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { LoadError } from "@/components/app";
 import { Loading } from "@/components/app/loading";

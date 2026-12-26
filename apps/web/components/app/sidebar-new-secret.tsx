@@ -1,6 +1,4 @@
-"use client";
-
-import { useParams, usePathname } from "next/navigation";
+import { useParams, usePathname } from "@/lib/navigation";
 import { NewSecret } from "@/components/secrets/new-secret";
 import { useVault } from "@/lib/vaults/hooks";
 import { useCan } from "@/lib/workspace/permissions";

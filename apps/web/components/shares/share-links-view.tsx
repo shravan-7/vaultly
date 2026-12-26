@@ -1,5 +1,3 @@
-"use client";
-
 import { useDeferredValue, useState } from "react";
 import { Inbox, Search } from "lucide-react";
 import { PageHeader, buttonStyles, fieldStyles, chipStyle } from "@/components/app";

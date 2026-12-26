@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { Menu } from "@base-ui/react/menu";
 import { ChevronRight, MoreHorizontal, Search, UserRound } from "lucide-react";

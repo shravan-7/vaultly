@@ -33,11 +33,11 @@ async function persistedSession(page: Page): Promise<{ isAuthenticated?: boolean
 
 /**
  * No error surface is showing: the (app) error boundary, a toast, or any
- * alert other than Next's route announcer (which always holds the page title).
+ * alert.
  */
 async function expectNoErrorUI(page: Page): Promise<void> {
   await expect(page.getByText("This page failed to load")).toHaveCount(0);
-  await expect(page.locator('[role="alert"]:not(#__next-route-announcer__)')).toHaveCount(0);
+  await expect(page.locator('[role="alert"]')).toHaveCount(0);
   await expect(messages(page)).toHaveCount(0);
 }
 
@@ -210,8 +210,7 @@ test.describe("access-token expiry recovery against the live API", () => {
     await expect.poll(() => traffic.refreshes).toEqual([200, 401]);
     await expect(page).toHaveURL(/\/signin$/);
     expect((await persistedSession(page))?.isAuthenticated).toBeFalsy();
-    // The API cleared the dead cookie. If it stayed, the edge proxy would
-    // bounce /signin back to a signed-out /dashboard.
+    // The API cleared the dead cookie.
     expect(await refreshCookie()).toBeUndefined();
 
     // Reuse detection revoked the whole family: even the legitimately rotated

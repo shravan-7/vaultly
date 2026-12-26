@@ -2,7 +2,7 @@
 
 **Version:** 1.0
 **Last Updated:** 2026-05-16
-**Applies to:** `apps/api` (API server + Worker — shared `.env`) and `apps/web` (Next.js frontend — `.env.local`)
+**Applies to:** `apps/api` (API server + Worker — shared `.env`) and `apps/web` (web app — `.env.local`)
 
 ---
 
@@ -24,7 +24,7 @@
    - 3.11 [Rate Limiting](#311-rate-limiting)
    - 3.11a [Signup](#311a-signup-adr-056)
    - 3.11b [Share links](#311b-share-links)
-4. [Web (Next.js) Variables](#4-web-nextjs-variables)
+4. [Web Variables](#4-web-variables)
    - 4.1 [API Connection](#41-api-connection)
    - 4.2 [OAuth (Client-side)](#42-oauth-client-side)
    - 4.3 [App Config](#43-app-config)
@@ -42,9 +42,9 @@ Vaultly uses environment variables for all runtime configuration — no values a
 | File         | Location              | Used by                                             |
 | ------------ | --------------------- | --------------------------------------------------- |
 | `.env`       | `apps/api/.env`       | Go API server + Go Worker (both read the same file) |
-| `.env.local` | `apps/web/.env.local` | Next.js frontend                                    |
+| `.env.local` | `apps/web/.env.local` | The web app, in development                         |
 
-Variables prefixed with `NEXT_PUBLIC_` are embedded into the browser bundle at build time and are **visible to end users** — never put secrets there. All other `apps/web` variables are server-side only (Next.js middleware, API routes, server components).
+Variables prefixed with `VITE_` are embedded into the browser bundle at build time and are **visible to end users** — never put secrets there. The others are read by the web server when it starts (`apps/web/Caddyfile`).
 
 ---
 
@@ -68,7 +68,7 @@ The `Config` struct in `internal/config/config.go` is the single source of truth
 
 ### Web (`apps/web`)
 
-Next.js loads `.env.local` automatically. `NEXT_PUBLIC_` variables are inlined at build time. Server-only variables (no prefix) are available in server components, middleware, and API routes — never in client components.
+Vite loads `.env.local` automatically and inlines `VITE_` variables at build time. The web image reads `PORT`, `SOURCE_URL` and `CONNECT_SRC` when it starts.
 
 ---
 
@@ -350,19 +350,19 @@ Who may create an account, by password or Google/GitHub. On an instance with no 
 
 ---
 
-## 4. Web (Next.js) Variables
+## 4. Web Variables
 
 ### 4.1 API Connection
 
 | Variable              | Type     | Required | Default               | Visible in browser | Description                                                                                                                                                                                                                         |
 | --------------------- | -------- | -------- | --------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_API_URL` | `string` | No       | `http://localhost:8080/api/v1` | **Yes** (build time) | Base URL of the Go API, used by client components for Axios requests. The container image builds with `/api/v1`: the browser calls the API on its own origin through the reverse proxy, so one image serves any domain (Slice 6.3). Set it only for development or a build whose API lives on another origin. |
+| `VITE_API_URL`        | `string` | No       | `http://localhost:8080/api/v1` | **Yes** (build time) | Base URL of the Go API, used by client components for Axios requests. The container image builds with `/api/v1`: the browser calls the API on its own origin through the reverse proxy, so one image serves any domain (Slice 6.3). Set it only for development or a build whose API lives on another origin; run that image with `CONNECT_SRC` set to the origin, for the Content-Security-Policy. |
 
 ---
 
 ### 4.2 OAuth (Client-side)
 
-None. "Continue with Google" is a link to the API (`NEXT_PUBLIC_API_URL`), which runs the whole flow and redirects back to the web app (`APP_WEB_URL`); the button shows when the API says Google is on (ADR-053).
+None. "Continue with Google" is a link to the API (`VITE_API_URL`), which runs the whole flow and redirects back to the web app (`APP_WEB_URL`); the button shows when the API says Google is on (ADR-053).
 
 ---
 
@@ -483,7 +483,7 @@ Quick reference — all variables, their service, and whether they are required.
 | `API_METRICS_ADDR`                   | api         | ❌       |
 | `WORKER_METRICS_ADDR`                | worker      | ❌       |
 | `OTEL_*`                             | api, worker | ❌       |
-| `NEXT_PUBLIC_API_URL`                | web         | ❌       |
+| `VITE_API_URL`                       | web         | ❌       |
 | `SOURCE_URL`                         | web         | ❌       |
 
 \*Required only with the driver or feature that uses it.
@@ -534,11 +534,11 @@ The config loader must not log any variable values on startup — not even parti
 **`VAULT_MASTER_KEY` is critical infrastructure.**
 Treat it like a database root password. In any non-local environment, load it from a secrets manager (AWS Secrets Manager, HashiCorp Vault) rather than a flat `.env` file. Losing this key means losing all encrypted secrets — there is no recovery path in v1.
 
-**`NEXT_PUBLIC_` variables are public.**
-Anything prefixed with `NEXT_PUBLIC_` is embedded in the JavaScript bundle served to browsers. Never put API keys, secrets, or private URLs in `NEXT_PUBLIC_` variables.
+**`VITE_` variables are public.**
+Anything prefixed with `VITE_` is embedded in the JavaScript bundle served to browsers. Never put API keys, secrets, or private URLs in `VITE_` variables.
 
 **OAuth client secrets never go in the web app.**
-`GOOGLE_CLIENT_SECRET` and `GITHUB_CLIENT_SECRET` belong only in `apps/api/.env`. The Next.js app needs neither the secret nor the client ID: the API runs the OAuth flow (ADR-053).
+`GOOGLE_CLIENT_SECRET` and `GITHUB_CLIENT_SECRET` belong only in `apps/api/.env`. The web app needs neither the secret nor the client ID: the API runs the OAuth flow (ADR-053).
 
 **JWT private key is API-only.**
 `JWT_PRIVATE_KEY` is only needed by the API server to sign tokens. The worker only verifies tokens and only needs `JWT_PUBLIC_KEY`. Do not put the private key in `apps/web`.
