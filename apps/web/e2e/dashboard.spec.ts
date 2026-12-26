@@ -115,6 +115,12 @@ test("whoever runs the workspace decides from the dashboard; a viewer sees their
   await activity.getByRole("button", { name: /^Added or changed 2/ }).click();
   await expect(day.getByRole("cell")).toHaveText("2");
   await expect(activity.getByText(/^Busiest day, .*: added or changed 2 times$/)).toBeVisible();
+  // The page ends where its content does, however many days the chart's hidden table has.
+  await activity.getByRole("button", { name: "90 days" }).click();
+  await expect(activity.getByRole("table").getByRole("row")).toHaveCount(91);
+  const pastTheEnd = () =>
+    page.evaluate(() => document.documentElement.scrollHeight - document.body.offsetHeight);
+  expect(await pastTheEnd()).toBe(0);
   await activity.getByRole("button", { name: "7 days" }).click();
   await expect(activity.getByRole("table").getByRole("row")).toHaveCount(8);
 

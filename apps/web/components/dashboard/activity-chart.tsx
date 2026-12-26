@@ -160,23 +160,27 @@ function Bars({ days, measure }: { days: DashboardActivity["days"]; measure: Mea
           </div>
         </div>
       </div>
-      <table className="sr-only">
-        <caption>{`${measure.label}, by day`}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Day</th>
-            <th scope="col">Times</th>
-          </tr>
-        </thead>
-        <tbody>
-          {values.map((v) => (
-            <tr key={v.date}>
-              <th scope="row">{shortDay(v.date)}</th>
-              <td>{v.n}</td>
+      {/* Hidden by a box around it: a table is always as tall as its rows, and
+          would lengthen the page. */}
+      <div className="sr-only">
+        <table>
+          <caption>{`${measure.label}, by day`}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Day</th>
+              <th scope="col">Times</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {values.map((v) => (
+              <tr key={v.date}>
+                <th scope="row">{shortDay(v.date)}</th>
+                <td>{v.n}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }

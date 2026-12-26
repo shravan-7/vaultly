@@ -30,6 +30,8 @@ refuses a tag without one.
 
 - Reloading or leaving pages in quick succession could sign you out on every
   device, mostly in Firefox: the browser dropped the renewed session on its way.
+- The dashboard no longer scrolls on into empty space below the page and the
+  sidebar.
 
 ## [0.8.0] - 2026-12-25
 
