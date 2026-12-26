@@ -36,10 +36,13 @@ async function onRequest(config: InternalAxiosRequestConfig): Promise<InternalAx
   try {
     const token = await ensureValidAccessToken();
     config.headers.Authorization = `Bearer ${token}`;
-  } catch {
-    // Proactive refresh failed. The refresh request's own 401 already routed
-    // to logout, so let this request proceed unauthenticated (it will be moot
-    // once the redirect lands).
+  } catch (err) {
+    // No answer, as when the page is being left: this request fails for that
+    // reason. Sent without a token it would get a 401 and refresh once more,
+    // and the API makes up for only one lost refresh (API ADR-037).
+    if (!isSessionOver(err)) throw err;
+    // Refused: that 401 already routed to logout, so let this request proceed
+    // unauthenticated (it will be moot once the redirect lands).
   }
   return config;
 }

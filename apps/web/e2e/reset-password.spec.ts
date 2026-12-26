@@ -24,6 +24,8 @@ test("forgot password, reset by email, sign in with the new password", async ({
     }
     await page.waitForURL("**/forgot-password", { timeout: 3_000 });
   }).toPass();
+  // The address changes first; until the page does, #email is still sign-in's.
+  await expect(page.getByRole("heading", { name: "Forgot your password?" })).toBeVisible();
   await page.locator("#email").fill(email);
   await page.getByRole("button", { name: "Send reset link" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
