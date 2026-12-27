@@ -42,11 +42,28 @@ const personName = (p: { fullName: string; email: string }) => p.fullName || p.e
 
 type View = GrantSort | "mine";
 
-const parseView = (params: URLSearchParams): View => {
+/** The view and what narrows it: one address, so neither drops the other. */
+interface AccessState extends GrantFilters {
+  view: View;
+}
+
+const parseState = (params: URLSearchParams): AccessState => {
   const view = params.get("view");
-  return view === "mine" || view === "vault" ? view : "person";
+  return {
+    view: view === "mine" || view === "vault" ? view : "person",
+    vaultId: params.get("vaultId") ?? "",
+    userId: params.get("userId") ?? "",
+    expiring: params.get("expiring") === "7d" ? "7d" : "",
+  };
 };
-const serializeView = (view: View) => new URLSearchParams(view === "person" ? {} : { view });
+
+function serializeState({ view, ...filters }: AccessState): URLSearchParams {
+  const params = new URLSearchParams(view === "person" ? {} : { view });
+  // One's own access isn't narrowed.
+  if (view === "mine") return params;
+  for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
+  return params;
+}
 
 /**
  * AccessView - who can open what (Slice 3.4)
@@ -66,11 +83,15 @@ export function AccessView() {
 
 function AccessTabs({ workspace }: { workspace: Workspace }) {
   const manages = can(workspace.role, "manage_vault_access");
-  const [view, setView] = useUrlState(parseView, serializeView);
+  const [{ view, ...filters }, setState] = useUrlState(parseState, serializeState);
   const current = manages ? view : "mine";
   return (
     <>
-      <PageHeader title="Access" description={`Who can open which vaults in ${workspace.name}.`} />
+      <PageHeader
+        title="Access"
+        description={`Who can open which vaults in ${workspace.name}.`}
+        actions={manages && <AccessActions filters={filters} />}
+      />
       {manages && (
         <div role="tablist" aria-label="Access views" className={"mt-7 flex flex-wrap gap-2"}>
           {(
@@ -86,7 +107,7 @@ function AccessTabs({ workspace }: { workspace: Workspace }) {
               role="tab"
               aria-selected={current === value}
               className={chipStyle(current === value)}
-              onClick={() => setView(value)}
+              onClick={() => setState({ ...filters, view: value })}
             >
               {label}
             </button>
@@ -96,35 +117,22 @@ function AccessTabs({ workspace }: { workspace: Workspace }) {
       {current === "mine" ? (
         <MyAccessList />
       ) : (
-        <Grants key={current} workspace={workspace} by={current} />
+        <Grants
+          key={current}
+          workspace={workspace}
+          by={current}
+          filters={filters}
+          setFilters={(next) => setState({ ...next, view: current })}
+        />
       )}
     </>
   );
 }
 
-const parseGrantFilters = (params: URLSearchParams): GrantFilters => ({
-  vaultId: params.get("vaultId") ?? "",
-  userId: params.get("userId") ?? "",
-  expiring: params.get("expiring") === "7d" ? "7d" : "",
-});
-
-function serializeGrantFilters(f: GrantFilters): URLSearchParams {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(f)) if (value) params.set(key, value);
-  return params;
-}
-
-function Grants({ workspace, by }: { workspace: Workspace; by: GrantSort }) {
-  const [filters, setFilters] = useUrlState(parseGrantFilters, serializeGrantFilters);
+/** Grants access, and exports what the filters leave. */
+function AccessActions({ filters }: { filters: GrantFilters }) {
   const [exporting, setExporting] = useState(false);
   const [granting, setGranting] = useState(false);
-  const query = useGrants(filters, by);
-  const vaults = useAllVaults();
-  const people = useGrantees();
-
-  const set = (key: keyof GrantFilters) => (value: string) =>
-    setFilters({ ...filters, [key]: value });
-  const narrowed = Object.values(filters).some(Boolean);
 
   const exportCsv = async () => {
     setExporting(true);
@@ -137,6 +145,45 @@ function Grants({ workspace, by }: { workspace: Workspace; by: GrantSort }) {
       setExporting(false);
     }
   };
+
+  return (
+    <>
+      <button
+        type="button"
+        className={buttonStyles.outline}
+        disabled={exporting}
+        onClick={() => void exportCsv()}
+      >
+        <Download size={17} strokeWidth={1.75} aria-hidden="true" />
+        {exporting ? "Exporting…" : "Export CSV"}
+      </button>
+      <button type="button" className={buttonStyles.primary} onClick={() => setGranting(true)}>
+        <UserPlus size={17} strokeWidth={1.75} aria-hidden="true" />
+        Grant access
+      </button>
+      {granting && <GrantDialog onClose={() => setGranting(false)} />}
+    </>
+  );
+}
+
+function Grants({
+  workspace,
+  by,
+  filters,
+  setFilters,
+}: {
+  workspace: Workspace;
+  by: GrantSort;
+  filters: GrantFilters;
+  setFilters: (next: GrantFilters) => void;
+}) {
+  const query = useGrants(filters, by);
+  const vaults = useAllVaults();
+  const people = useGrantees();
+
+  const set = (key: keyof GrantFilters) => (value: string) =>
+    setFilters({ ...filters, [key]: value });
+  const narrowed = Object.values(filters).some(Boolean);
 
   const grants = query.data?.pages.flatMap((p) => p.grants) ?? [];
   const groups = groupGrants(grants, by);
@@ -190,21 +237,7 @@ function Grants({ workspace, by }: { workspace: Workspace; by: GrantSort }) {
           />
           Expiring within 7 days
         </label>
-        <button
-          type="button"
-          className={`${buttonStyles.outline} sm:ml-auto`}
-          disabled={exporting}
-          onClick={() => void exportCsv()}
-        >
-          <Download size={17} strokeWidth={1.75} aria-hidden="true" />
-          {exporting ? "Exporting…" : "Export CSV"}
-        </button>
-        <button type="button" className={buttonStyles.primary} onClick={() => setGranting(true)}>
-          <UserPlus size={17} strokeWidth={1.75} aria-hidden="true" />
-          Grant access
-        </button>
       </div>
-      {granting && <GrantDialog onClose={() => setGranting(false)} />}
       <div className="mt-9">
         {query.isPending ? (
           <Loading className="border-border bg-card h-32 rounded-xl border" />
@@ -437,7 +470,7 @@ function MyAccessList() {
             <Link href="/vaults" className="text-brand underline">
               Request access
             </Link>{" "}
-            button in its page.
+            button on its page.
           </p>
         ) : (
           <ul

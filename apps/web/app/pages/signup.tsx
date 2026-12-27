@@ -261,7 +261,6 @@ export default function SignupPage() {
                   aria-describedby={errors.password ? "password-error" : undefined}
                   {...register("password")}
                   className={`${fieldStyles} pr-14`}
-                  placeholder="••••••••"
                 />
                 <button
                   type="button"
@@ -314,7 +313,6 @@ export default function SignupPage() {
                   aria-describedby={errors.confirmPassword ? "confirmPassword-error" : undefined}
                   {...register("confirmPassword")}
                   className={`${fieldStyles} pr-14`}
-                  placeholder="••••••••"
                 />
                 <button
                   type="button"

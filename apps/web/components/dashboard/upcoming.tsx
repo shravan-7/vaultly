@@ -73,7 +73,7 @@ function Timeline({ data, textOf, now }: Parts) {
   return (
     <div className="hidden xl:block">
       <div className="divide-border border-border divide-y border-t">
-        {LANES.map((lane) => {
+        {LANES.filter((lane) => data.totals[lane.total] > 0).map((lane) => {
           const events = data.events.filter((e) => e.kind === lane.kind);
           const { placed, lines } = placeOnLines(events, textOf, now);
           const more = data.totals[lane.total] - placed.length;

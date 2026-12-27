@@ -35,7 +35,7 @@ export function CopySecret({
       />
       {/* A note is one value, and the button has it. The gap keeps rows in line. */}
       {secret.type === "secure_note" ? (
-        <span className="w-5.5 shrink-0" />
+        <span className="w-7.5 shrink-0 lg:w-5.5" />
       ) : (
         <CopyMenu secret={secret} className={className} />
       )}
@@ -52,7 +52,7 @@ function CopyMenu({ secret, className }: { secret: ActionTarget; className: stri
     <Menu.Root open={open} onOpenChange={setOpen}>
       <Menu.Trigger
         aria-label={`More to copy from ${secret.label}`}
-        className={`text-muted-foreground hover:text-foreground hover:bg-muted -ml-1.5 flex h-10 w-7 shrink-0 items-center justify-center rounded-lg transition-colors ${className}`}
+        className={`text-muted-foreground hover:text-foreground hover:bg-muted -ml-1.5 flex h-11 w-9 shrink-0 items-center justify-center rounded-lg transition-colors lg:h-10 lg:w-7 ${className}`}
       >
         <ChevronDown size={15} strokeWidth={1.75} aria-hidden="true" />
       </Menu.Trigger>

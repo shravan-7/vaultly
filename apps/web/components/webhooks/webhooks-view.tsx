@@ -73,7 +73,7 @@ function WebhooksTable({ webhooks }: { webhooks: Webhook[] }) {
     <section
       tabIndex={0}
       aria-label="Webhooks"
-      className="border-border bg-card overflow-x-auto rounded-xl border"
+      className="border-border bg-card relative overflow-x-auto rounded-xl border"
     >
       <table className="w-full min-w-[560px] text-left">
         <thead>

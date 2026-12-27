@@ -64,7 +64,7 @@ export function ListRow({
   return (
     <li className="flex flex-wrap items-center gap-x-5 gap-y-2.5 py-3.5">
       <div className="min-w-0 flex-1 basis-48">
-        <p className="text-foreground truncate text-base font-semibold">{title}</p>
+        <p className="text-foreground text-base font-semibold break-words">{title}</p>
         {detail && <p className="text-muted-foreground text-sm break-words">{detail}</p>}
       </div>
       {status}

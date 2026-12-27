@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@/components/link";
-import { Download, ScrollText, X } from "lucide-react";
+import { Download, ScrollText, SlidersHorizontal, X } from "lucide-react";
 import {
   EmptyState,
   LoadError,
@@ -87,6 +87,9 @@ function Log() {
   const log = useAuditLog(apiFilters);
   const { data: actors } = useAuditActors();
   const [exporting, setExporting] = useState(false);
+  const [choosing, setChoosing] = useState(
+    () => !!(filters.actorId || filters.vaultId || filters.action || filters.resourceType),
+  );
   const sentinel = useRef<HTMLDivElement>(null);
 
   const entries = log.data?.pages.flatMap((p) => p.entries) ?? [];
@@ -206,7 +209,21 @@ function Log() {
         )}
       </div>
 
-      <fieldset className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-6 lg:items-end">
+      <button
+        type="button"
+        className={`${buttonStyles.outline} mt-3 sm:hidden`}
+        aria-expanded={choosing}
+        aria-controls="audit-filters"
+        onClick={() => setChoosing(!choosing)}
+      >
+        <SlidersHorizontal size={17} strokeWidth={1.75} aria-hidden="true" />
+        Filters
+      </button>
+      {/* On a phone the log comes first, and these when they're asked for. */}
+      <fieldset
+        id="audit-filters"
+        className={`mt-4 grid-cols-2 gap-3 sm:grid lg:grid-cols-6 lg:items-end ${choosing ? "grid" : "hidden"}`}
+      >
         <legend className="sr-only">Filters</legend>
         <Filter label="Who" id="f-actor">
           <select

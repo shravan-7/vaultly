@@ -85,10 +85,10 @@ function SignedOut() {
         You&apos;ll come back here to accept it.
       </p>
       <div className="mt-6 flex flex-wrap gap-3">
-        <Link href="/signin?next=/invite" className={`${buttonStyles.primary}`}>
+        <Link href="/signin?next=/invite" className={buttonStyles.primary}>
           Sign in
         </Link>
-        <Link href="/signup?next=/invite" className={`${buttonStyles.outline}`}>
+        <Link href="/signup?next=/invite" className={buttonStyles.outline}>
           Create account
         </Link>
       </div>
@@ -215,12 +215,12 @@ function Invitation({ token }: { token: string }) {
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <button
               type="button"
-              className={`${buttonStyles.primary} h-8 px-3 text-sm`}
+              className={`${buttonStyles.primary} text-sm`}
               onClick={() => void queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY })}
             >
               I&apos;ve verified
             </button>
-            <ResendVerification className={`${buttonStyles.outline} h-8 px-3 text-sm`} />
+            <ResendVerification className={`${buttonStyles.outline} text-sm`} />
           </div>
         </div>
       )}

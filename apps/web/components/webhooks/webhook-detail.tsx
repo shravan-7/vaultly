@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useDocumentTitle } from "@/hooks/use-document-title";
 import { Link } from "@/components/link";
 import { useRouter } from "@/lib/navigation";
 import { ArrowLeft, Webhook as WebhookIcon } from "lucide-react";
@@ -54,6 +55,7 @@ const WHY_OFF = {
 } as const;
 
 function WebhookPage({ webhook }: { webhook: WebhookDetail }) {
+  useDocumentTitle(webhook.name);
   const router = useRouter();
   const actions = useWebhookActions();
   const [editing, setEditing] = useState(false);
@@ -90,7 +92,7 @@ function WebhookPage({ webhook }: { webhook: WebhookDetail }) {
         </Link>
         <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="truncate text-2xl">{webhook.name}</h2>
+            <h2 className="text-2xl break-words">{webhook.name}</h2>
             <p className="text-muted-foreground mt-1 font-mono text-sm break-all">
               {WEBHOOK_FORMATS[webhook.format]?.label ?? webhook.format} · {webhook.host}
             </p>
@@ -343,7 +345,7 @@ function DeliveryRow({
       {mayResend && (
         <button
           type="button"
-          className={`${buttonStyles.ghost} h-8 px-3`}
+          className={buttonStyles.ghost}
           aria-label={`Send again: ${name}`}
           disabled={redeliver.isPending}
           onClick={() => void again()}

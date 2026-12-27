@@ -48,6 +48,15 @@ test("an admin finds a member's grant in the overview by filtering, and revokes 
     page.getByRole("list", { name: "Grants: Production" }).getByRole("listitem"),
   ).toHaveCount(2);
 
+  // Narrowing the list keeps it by vault.
+  await page.getByLabel("Vault", { exact: true }).selectOption({ label: "Staging" });
+  await expect(vaults.locator("summary")).toHaveCount(1);
+  await expect(page.getByRole("tab", { name: "By vault" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await page.getByLabel("Vault", { exact: true }).selectOption({ label: "All vaults" });
+
   // Two people get Staging at once; one has it already.
   await page.getByRole("button", { name: "Grant access" }).click();
   const grant = page.getByRole("dialog", { name: "Grant access" });

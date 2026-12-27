@@ -86,7 +86,7 @@ function GroupList({ groups }: { groups: Group[] }) {
           <li key={g.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3.5">
             <Link
               href={`/settings/groups/${g.id}`}
-              className="text-foreground min-w-0 flex-1 basis-56 truncate text-base font-semibold hover:underline"
+              className="text-foreground min-w-0 flex-1 basis-56 text-base font-semibold break-words hover:underline"
             >
               {g.name}
             </Link>

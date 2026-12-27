@@ -19,6 +19,12 @@ import { WorkspaceSwitcher } from "./workspace-switcher";
  * takes its place.
  */
 
+/** Pages the sidebar doesn't list. */
+const ELSEWHERE: Record<string, string> = {
+  "/workspaces": "Workspaces",
+  "/device": "Sign in the CLI",
+};
+
 export function TopBar() {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -55,7 +61,9 @@ export function TopBar() {
   const close = () => setOpen(false);
 
   const place =
-    areaOf(pathname)?.label ?? NAV_ENTRIES.find((e) => isCurrentPath(pathname, e.href))?.label;
+    ELSEWHERE[pathname] ??
+    areaOf(pathname)?.label ??
+    NAV_ENTRIES.find((e) => isCurrentPath(pathname, e.href))?.label;
 
   return (
     <>

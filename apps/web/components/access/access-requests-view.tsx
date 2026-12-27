@@ -216,7 +216,7 @@ function MyRequests() {
             <Link href="/vaults" className="text-brand underline">
               Request access
             </Link>{" "}
-            button in its page.
+            button on its page.
           </p>
         ) : (
           <>
@@ -250,7 +250,7 @@ function MyRequests() {
                   {(r.status === "rejected" ||
                     r.status === "expired" ||
                     r.status === "withdrawn") && (
-                    <Link href={`/vaults/${r.vaultId}`} className={`${buttonStyles.ghost}`}>
+                    <Link href={`/vaults/${r.vaultId}`} className={buttonStyles.ghost}>
                       Request again
                     </Link>
                   )}

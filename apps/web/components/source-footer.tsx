@@ -7,9 +7,10 @@ import { useSourceUrl } from "@/lib/source-url";
  */
 export function SourceFooter() {
   const sourceUrl = useSourceUrl();
-  const link = "hover:text-foreground underline-offset-4 hover:underline transition-colors";
+  const link =
+    "inline-flex min-h-11 items-center hover:text-foreground underline-offset-4 hover:underline transition-colors";
   return (
-    <footer className="text-muted-foreground flex items-center justify-center gap-5 px-4 py-6 text-sm">
+    <footer className="text-muted-foreground flex items-center justify-center gap-5 px-4 py-3 text-sm">
       <a href={sourceUrl} className={link}>
         Source code
       </a>

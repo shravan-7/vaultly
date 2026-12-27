@@ -32,7 +32,7 @@ export function WorkspaceGate({
         title="Create your first workspace"
         description="Vaults and secrets live inside a workspace. Name one to get started."
         action={
-          <Link href="/workspaces?new=1" className={`${buttonStyles.primary}`}>
+          <Link href="/workspaces?new=1" className={buttonStyles.primary}>
             Create workspace
           </Link>
         }

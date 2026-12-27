@@ -85,8 +85,10 @@ export function TwoFactorSettings() {
       </ul>
       {on && (
         <div className="border-border flex flex-wrap items-center gap-3 border-t py-4">
-          <p className="text-muted-foreground min-w-0 flex-1 text-sm">
-            {backupCodesLeft} of 10 backup codes left.
+          <p className="text-muted-foreground min-w-0 flex-1 basis-60 text-sm">
+            {backupCodesLeft === 0
+              ? "You have no backup codes left. Make new ones, so losing your phone doesn't lock you out."
+              : `${backupCodesLeft} of 10 backup codes left.`}
           </p>
           <button
             type="button"
@@ -167,7 +169,7 @@ function MethodRow({
 }) {
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-4">
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 flex-1 basis-60">
         <span className="text-foreground block text-base font-semibold">
           {name}{" "}
           <span className="text-muted-foreground text-sm font-normal">· {on ? "on" : "off"}</span>

@@ -25,7 +25,7 @@ export const buttonStyles = {
 
 /** Text input / textarea / select. */
 export const fieldStyles =
-  "bg-input border-field text-foreground placeholder:text-faint focus:border-brand w-full rounded-lg border px-3.5 py-2.5 text-base transition-colors focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-error";
+  "bg-input border-field text-foreground placeholder:text-faint focus:border-brand w-full rounded-lg border px-3.5 py-2.5 text-base transition-colors focus-visible:outline-offset-0 disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-error";
 
 /** For what's read character by character: secret values, codes, keys, addresses. */
 export const codeFieldStyles = `${fieldStyles} font-mono tabular-nums`;

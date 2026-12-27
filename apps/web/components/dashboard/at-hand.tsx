@@ -77,6 +77,7 @@ function Item({ secret: s, mayCopy }: { secret: SecretAtHand; mayCopy: boolean }
         {/* The whole card is the link, but for the copy button on it. */}
         <Link
           href={`/vaults/${s.vaultId}/secrets/${s.id}`}
+          title={s.label}
           className="text-foreground block truncate text-base font-semibold after:absolute after:inset-0 after:rounded-xl"
         >
           {s.label}

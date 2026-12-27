@@ -153,7 +153,7 @@ function Jobs({ jobs }: { jobs: JobHealth }) {
           role="region"
           aria-label="Queues, scrolls sideways"
           tabIndex={0}
-          className="border-border bg-card overflow-x-auto rounded-xl border"
+          className="border-border bg-card relative overflow-x-auto rounded-xl border"
         >
           <table className="w-full text-left text-sm tabular-nums">
             <caption className="sr-only">Queues</caption>

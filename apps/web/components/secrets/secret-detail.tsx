@@ -80,6 +80,8 @@ function SecretBody({ vault, secretId }: { vault: Vault; secretId: string }) {
     error,
     refetch,
   } = useSecret(vault.id, secretId);
+  // Asked for along with the secret, so its values are listed once, not twice.
+  const outline = useSecretOutline(vault.id, secretId, useCan()("reveal_secrets"));
   const router = useRouter();
   // It may have been moved since this address was saved.
   const missing = isError && getErrorCode(error) === "not_found";
@@ -92,13 +94,19 @@ function SecretBody({ vault, secretId }: { vault: Vault; secretId: string }) {
   // title ("Secret | Vaultly") stands.
   useDocumentTitle(secret?.label);
 
-  if (isPending || (missing && (moved.isPending || movedTo))) {
+  const outlining = outline.isLoading && outline.failureCount === 0;
+  if (
+    isPending ||
+    (!missing && !isError && outlining) ||
+    (missing && (moved.isPending || movedTo))
+  ) {
     return <Loading className="bg-muted h-40 rounded-sm" />;
   }
   if (missing) {
     return (
       <>
         <EmptyState
+          headingLevel={1}
           icon={KeyRound}
           title="Secret not found"
           description="It isn't in this vault. It may be in one you can't open, or the link is wrong."
@@ -221,7 +229,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
               {allowed("edit_secrets") && (
                 <Link
                   href={`/vaults/${vault.id}/secrets/${secret.id}/edit`}
-                  className={`${buttonStyles.outline}`}
+                  className={buttonStyles.outline}
                 >
                   <Pencil size={17} strokeWidth={1.75} aria-hidden="true" />
                   Edit

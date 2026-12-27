@@ -93,7 +93,7 @@ export function HiddenValues({
                   aria-label={`${open ? "Hide" : "Show"} ${label}`}
                   disabled={isPending}
                   onClick={() => (open ? setShown(null) : void show(field.name))}
-                  className="text-muted-foreground hover:text-foreground hover:bg-muted flex size-10 items-center justify-center rounded-lg transition-colors"
+                  className="text-muted-foreground hover:text-foreground hover:bg-muted flex size-11 items-center justify-center rounded-lg transition-colors lg:size-10"
                 >
                   {open ? (
                     <EyeOff size={17} strokeWidth={1.75} />

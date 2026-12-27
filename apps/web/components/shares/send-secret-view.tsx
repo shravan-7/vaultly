@@ -65,7 +65,7 @@ export function SendSecretView({ token }: { token: string }) {
         <span className="text-muted-foreground text-sm">Send a secret</span>
       </div>
       {phase.kind === "loading" && (
-        <Loading className="bg-card border-border h-48 rounded-xl border" />
+        <Loading className="bg-card border-border h-120 rounded-xl border" />
       )}
       {phase.kind === "asking" && (
         <SendForm

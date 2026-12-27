@@ -5,9 +5,13 @@ import { EntryText } from "./entry-text";
 import { sentence } from "./sentence";
 
 /** One audit log entry in a short list: what happened, and when. */
-export function ActivityRow({ entry: e }: { entry: AuditEntry }) {
+export function ActivityRow({ entry: e, times = 1 }: { entry: AuditEntry; times?: number }) {
   const tellingEmail = useTellingEmail();
-  const detail = [tellingEmail(e.actorId, e.actorEmail), sentence(e).detail]
+  const detail = [
+    tellingEmail(e.actorId, e.actorEmail),
+    sentence(e).detail,
+    times > 1 && `${times} times`,
+  ]
     .filter(Boolean)
     .join(" · ");
   return (

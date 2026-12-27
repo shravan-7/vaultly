@@ -5,6 +5,8 @@ import {
   REFRESH_SUPERSEDED_RETRY_MS,
 } from "@/lib/auth/constants";
 import { authStore } from "@/lib/auth/store";
+import { ME_QUERY_KEY } from "@/lib/account/hooks";
+import { queryClient } from "@/lib/query-client";
 import { API_BASE_URL } from "@/lib/api-base-url";
 import { sameSitePath } from "@/lib/use-location";
 import type { RefreshResponse, User } from "@/types";
@@ -59,7 +61,10 @@ async function adopt(accessToken: string, signal: AbortSignal): Promise<Answer> 
     signal,
   });
   if (!me.ok) return "unknown";
-  session.setSession(accessToken, ((await me.json()) as { data: User }).data);
+  const user = ((await me.json()) as { data: User }).data;
+  // What the gates ask before they show a page: here already, so not asked twice.
+  queryClient.setQueryData(ME_QUERY_KEY, user);
+  session.setSession(accessToken, user);
   return "open";
 }
 

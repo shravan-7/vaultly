@@ -38,9 +38,7 @@ export function FirstSteps({
             <span
               aria-hidden="true"
               className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border ${
-                step.done
-                  ? "bg-primary text-primary-foreground border-transparent"
-                  : "border-border"
+                step.done ? "bg-primary text-primary-foreground border-transparent" : "border-faint"
               }`}
             >
               {step.done && <Check size={12} strokeWidth={2.5} />}

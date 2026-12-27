@@ -243,20 +243,22 @@ function UserRow({
   return (
     <li className="flex items-start gap-2">
       <details className="group min-w-0 flex-1">
-        <summary className="hover:bg-muted -mx-3 flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 rounded-lg px-3 py-3 transition-colors [&::-webkit-details-marker]:hidden">
-          <div className="min-w-0 flex-1 basis-56">
-            <p className="text-foreground flex flex-wrap items-center gap-2 text-base font-medium">
-              <span className="truncate">{user.fullName || user.email}</span>
-              {user.isInstanceAdmin && <Mark tone="brand">Admin</Mark>}
-              {user.disabledAt && <Mark tone="error">Disabled</Mark>}
-              {!user.emailVerified && <Mark tone="warning">Unverified</Mark>}
-              {self && <Mark>You</Mark>}
-            </p>
-            <p className="text-muted-foreground mt-0.5 truncate text-sm">{user.email}</p>
+        <summary className="hover:bg-muted -mx-3 flex cursor-pointer list-none items-center gap-x-4 rounded-lg px-3 py-3 transition-colors [&::-webkit-details-marker]:hidden">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-0.5">
+            <div className="min-w-0 flex-1 basis-56">
+              <p className="text-foreground flex flex-wrap items-center gap-2 text-base font-medium">
+                <span className="truncate">{user.fullName || user.email}</span>
+                {user.isInstanceAdmin && <Mark tone="brand">Admin</Mark>}
+                {user.disabledAt && <Mark tone="error">Disabled</Mark>}
+                {!user.emailVerified && <Mark tone="warning">Unverified</Mark>}
+                {self && <Mark>You</Mark>}
+              </p>
+              <p className="text-muted-foreground mt-0.5 truncate text-sm">{user.email}</p>
+            </div>
+            <span className="text-muted-foreground text-sm">
+              {user.lastSeenAt ? `seen ${relativeDays(user.lastSeenAt)}` : "never seen"}
+            </span>
           </div>
-          <span className="text-muted-foreground text-sm">
-            {user.lastSeenAt ? `seen ${relativeDays(user.lastSeenAt)}` : "never seen"}
-          </span>
           <ChevronRight
             size={17}
             strokeWidth={1.75}

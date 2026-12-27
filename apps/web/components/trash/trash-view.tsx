@@ -1,5 +1,5 @@
 import { useDeferredValue, useState } from "react";
-import { RotateCcw, Trash2 } from "lucide-react";
+import { RotateCcw, Search, Trash2 } from "lucide-react";
 import {
   ConfirmDialog,
   EmptyState,
@@ -112,15 +112,23 @@ function TrashContents() {
   return (
     <div className="mt-7 space-y-12">
       <div className="space-y-3">
-        <input
-          type="search"
-          autoComplete="off"
-          aria-label="Find in the trash"
-          placeholder="Find"
-          value={find}
-          onChange={(event) => setFind(event.target.value)}
-          className={`${fieldStyles} max-w-sm`}
-        />
+        <div className="relative max-w-sm">
+          <Search
+            size={17}
+            strokeWidth={1.75}
+            aria-hidden="true"
+            className="text-muted-foreground pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2"
+          />
+          <input
+            type="search"
+            autoComplete="off"
+            aria-label="Find in the trash"
+            placeholder="Find in the trash"
+            value={find}
+            onChange={(event) => setFind(event.target.value)}
+            className={`${fieldStyles} pl-10.5`}
+          />
+        </div>
         {chosen.length > 0 && <ChosenBar chosen={chosen} onClear={() => setTicked(new Set())} />}
       </div>
       {empty && (

@@ -290,7 +290,8 @@ export function useSecretVersions(vaultId: string, id: string, filter?: Partial<
       "secret",
       id,
       "versions",
-      filter ?? {},
+      // No filter and an empty one are the same list, asked for once.
+      { q: filter?.q ?? "", from: filter?.from ?? "", to: filter?.to ?? "" },
     ),
     queryFn: () => secretService.versions(vaultId, id, filter),
     enabled: !!current,

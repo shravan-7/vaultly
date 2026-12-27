@@ -110,7 +110,7 @@ export function SettingsNav() {
   return (
     <nav
       aria-label="Settings sections"
-      className="-mx-4 flex [scrollbar-width:none] gap-1 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 lg:flex-col lg:gap-7 lg:overflow-visible lg:pb-0"
+      className="relative -mx-4 flex [scrollbar-width:none] gap-1 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 lg:flex-col lg:gap-7 lg:overflow-visible lg:pb-0"
     >
       {[
         { label: "Your account", sections: YOURS },
@@ -128,7 +128,7 @@ export function SettingsNav() {
                 ref={current ? open : undefined}
                 href={href}
                 aria-current={current ? "page" : undefined}
-                className={`flex h-10 shrink-0 items-center gap-3 rounded-lg px-3 text-base font-medium whitespace-nowrap transition-colors ${rowTone(current)}`}
+                className={`flex h-11 shrink-0 items-center gap-3 rounded-lg px-3 text-base font-medium whitespace-nowrap transition-colors lg:h-10 ${rowTone(current)}`}
               >
                 <Icon
                   size={18}

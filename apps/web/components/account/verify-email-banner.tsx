@@ -34,7 +34,7 @@ export function VerifyEmailBanner() {
             You&apos;ll need it to use workspaces.
           </span>
         </p>
-        <ResendVerification className={`${buttonStyles.outline} h-8 px-3 text-sm`} />
+        <ResendVerification className={`${buttonStyles.outline} text-sm`} />
       </div>
     </div>
   );

@@ -53,7 +53,7 @@ function VerificationWall({ email }: { email: string }) {
         <ResendVerification className={buttonStyles.primary} />
       </div>
       <div className="mt-6 flex flex-wrap justify-center gap-3">
-        <Link href="/settings/profile" className={`${buttonStyles.ghost}`}>
+        <Link href="/settings/profile" className={buttonStyles.ghost}>
           Account settings
         </Link>
         <button type="button" className={buttonStyles.ghost} onClick={() => void logout()}>

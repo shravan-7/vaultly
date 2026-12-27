@@ -69,7 +69,7 @@ export function ShareLinkList({
               {showSecret && (
                 <Link
                   href={`/vaults/${l.vaultId}/secrets/${l.secretId}`}
-                  className="text-foreground block truncate text-base font-semibold"
+                  className="text-foreground block text-base font-semibold break-words"
                 >
                   {l.secretLabel}
                 </Link>

@@ -4,6 +4,7 @@ import { usePathname } from "@/lib/navigation";
 import { UserPlus } from "lucide-react";
 import { GrantDialog } from "@/components/access/grant-dialog";
 import { buttonStyles } from "@/components/app";
+import { Loading } from "@/components/app/loading";
 import { count } from "@/lib/format";
 import { initialsFor } from "@/lib/initials";
 import { useVaultAccess } from "@/lib/vaults/hooks";
@@ -13,7 +14,7 @@ const FACES = 4;
 
 /** Who can open the vault, at a glance, and a way to let someone else in. For owners and admins. */
 export function VaultPeople({ vault }: { vault: Vault }) {
-  const { data } = useVaultAccess(vault.id, true);
+  const { data, isPending } = useVaultAccess(vault.id, true);
   const pathname = usePathname();
   const [granting, setGranting] = useState(false);
   // Someone with a grant of their own and one through a group is one person.
@@ -22,6 +23,7 @@ export function VaultPeople({ vault }: { vault: Vault }) {
     : [];
   return (
     <>
+      {isPending && <Loading className="bg-muted mr-1 h-11 w-36 rounded-lg" />}
       {people.length > 0 && (
         <Link
           href={`${pathname}?tab=access`}
